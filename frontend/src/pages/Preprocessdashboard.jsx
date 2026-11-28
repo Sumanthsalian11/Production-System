@@ -697,7 +697,7 @@ function PreprocessDashboard() {
       "Customer": e.customerName || "-",
       "Job Name": e.jobName || "-",
       "Machine": e.machine?.length ? e.machine.join(", ") : "-",
-      "Produced": e.producedQty ?? "-",
+      "Produced": e.producedQty || "-",
       "Wastage": e.wastageQty || "-",
       "Reason": e.reason || "-",
       "Remark": e.remark || "-",
@@ -2075,7 +2075,7 @@ function PreprocessDashboard() {
                         <td style={truncCellStyle(`${e._id}-customer`)} onClick={() => setExpandedCellKey(k => k === `${e._id}-customer` ? null : `${e._id}-customer`)} title={e.customerName}>{e.customerName || "-"}</td>
                         <td style={truncCellStyle(`${e._id}-job`)} onClick={() => setExpandedCellKey(k => k === `${e._id}-job` ? null : `${e._id}-job`)} title={e.jobName}>{e.jobName || "-"}</td>
                         <td style={truncCellStyle(`${e._id}-machine`)} onClick={() => setExpandedCellKey(k => k === `${e._id}-machine` ? null : `${e._id}-machine`)} title={e.machine?.join(", ")}>{e.machine?.length ? e.machine.join(", ") : "-"}</td>
-                        <td>{e.producedQty ?? "-"}</td>
+                        <td>{e.producedQty || "-"}</td>
                         <td>{e.wastageQty || "-"}</td>
                         <td style={truncCellStyle(`${e._id}-reason`)} onClick={() => setExpandedCellKey(k => k === `${e._id}-reason` ? null : `${e._id}-reason`)} title={e.reason}>{e.reason || "-"}</td>
                         <td style={truncCellStyle(`${e._id}-remark`)} onClick={() => setExpandedCellKey(k => k === `${e._id}-remark` ? null : `${e._id}-remark`)} title={e.remark}>{e.remark || "-"}</td>
