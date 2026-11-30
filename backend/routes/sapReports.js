@@ -463,7 +463,7 @@ async function runReport(user, body) {
   const logicTpl = String(logicId) === String(tpl._id) ? tpl : await SapTemplate.findById(logicId).select("ruleSet").lean();
   const rules = (() => {
     const list = (logicTpl?.ruleSet || baseRules).map(ruleToEngine);
-    const used = new Set(list.map((r) => r.key)); 
+    const used = new Set(list.map((r) => r.key));
     return list.map((r) => {
       if (["rc", "dg", "wa", "tr", "ot"].includes(r.key)) return r;
       const n = norm(r.name);
