@@ -209,12 +209,7 @@ router.post('/logic/parse', logicWorkbookUpload.single('file'), (req, res) => {
   const ruleKey = value => {
     const text = String(value || '').trim().toLowerCase();
     const known = { receipt: 'rc', receipts: 'rc', dispatch: 'dg', dispatches: 'dg', issue: 'dg', wastage: 'wa', waste: 'wa', transfer: 'tr' };
-    if (known[text]) return known[text];
-    if (/receipt/.test(text)) return 'rc';
-    if (/dispatch|despatch/.test(text)) return 'dg';
-    if (/wast/.test(text)) return 'wa';
-    if (/transfer/.test(text)) return 'tr';
-    return text.replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+    return known[text] || text.replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
   };
   let rulesRows = null;
   let mapRows = null;
@@ -300,7 +295,7 @@ router.post('/logic/parse', logicWorkbookUpload.single('file'), (req, res) => {
     previousKey = key;
     previousName = ruleName;
   }
-  const rules = [...grouped.values()].filter(rule => rule.rows.length);
+  const rules = [...grouped.values()];
   if (!rules.length) throw httpError(400, 'The Rules sheet has no movement rules');
   if (new Set(rules.map(rule => rule.key)).size !== rules.length) throw httpError(400, 'Rule keys must be unique');
 
