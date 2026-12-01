@@ -739,22 +739,22 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
               <div style={{ padding: "0 16px 16px" }}>
                 <SapField label="Report category name"><input className="pro-input" value={r.name} onChange={(e) => setR(i, "name", e.target.value)} /></SapField>
                 <div style={{ ...sapScroll, maxHeight: 340, overflowX: "auto", marginTop: 12 }}>
-                  <table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse" }}>
+                  <table style={{ width: "100%", minWidth: 720, borderCollapse: "collapse" }}>
                     <thead>
                       <tr>
-                        {["Movement Type Name", "From Location", "To Location", "Stock Type", "Product Category", ""].map((h, k) => <th key={k} style={sapTh}>{h}</th>)}
+                        {["Movement Type Name", "From Location", "To Location", "Stock Type", ""].map((h, k) => <th key={k} style={sapTh}>{h}</th>)}
                       </tr>
                     </thead>
                     <tbody>
                       {r.rows.map((row, rowIndex) => (
                         <tr key={`${r.key}-${rowIndex}`}>
-                          {["mt", "fr", "to", "st", "pc"].map((field, j) => (
+                          {["mt", "fr", "to", "st"].map((field, j) => (
                             <td key={field} style={sapTd}>
                               <textarea
                                 className="pro-input"
                                 rows={4}
                                 style={{ minWidth: 170 }}
-                                placeholder={["Movement type", "From location", "To location", "Stock type", "Product category"][j]}
+                                placeholder={["Movement type", "From location", "To location", "Stock type"][j]}
                                 value={row[field] || ""}
                                 onChange={(e) => setRuleRow(i, rowIndex, field, e.target.value)}
                               />
