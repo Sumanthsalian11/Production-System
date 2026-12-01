@@ -14,6 +14,14 @@ function ShreddingDashboard() {
 
   const [loggedInUser, setLoggedInUser] = useState("");
 
+  // ── Reels / Plates mode ──
+  const [mode, setMode] = useState("reels");
+  const [plateRows, setPlateRows] = useState([]);
+  const [plateHistory, setPlateHistory] = useState([]);
+  const [plateReasons, setPlateReasons] = useState([]);
+  const [plateQty, setPlateQty] = useState({});
+  const [plateReasonSel, setPlateReasonSel] = useState({});
+
   const showAlert = (msg, icon = "success") => {
     Swal.fire({
       toast: true,
@@ -45,6 +53,7 @@ function ShreddingDashboard() {
   }, []);
 
   const fetchWO = async () => {
+    if (mode === "plates") return fetchPlates();
     if (!woNumber) {
       return showAlert("Enter WO Number", "error");
     }
@@ -153,6 +162,129 @@ function ShreddingDashboard() {
       );
     }
   };
+
+  // ── Plate tracker reasons (same list as Plate Request page) ──
+  useEffect(() => {
+    axios
+      .get(`${BASE_URL}/api/platerequest/reasons`, getAuthConfig())
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : res.data?.reasons || [];
+        setPlateReasons(
+          list
+            .map((x) =>
+              typeof x === "string" ? x : x.reason || x.name || x.label || x.text || ""
+            )
+            .filter(Boolean)
+        );
+      })
+      .catch(() => setPlateReasons([]));
+  }, []);
+
+  const fetchPlates = async (silent = false) => {
+    try {
+      const wo = String(woNumber || "").trim();
+      const cfg = { ...getAuthConfig(), params: wo ? { wo } : {} };
+
+      const [rowsRes, histRes] = await Promise.all([
+        axios.get(`${BASE_URL}/api/shredding/plates/pending`, cfg),
+        axios.get(`${BASE_URL}/api/shredding/plates/history`, cfg).catch(() => ({ data: [] })),
+      ]);
+
+      const rows = rowsRes.data || [];
+      setPlateRows(rows);
+      setPlateHistory(histRes.data || []);
+
+      if (silent !== true) {
+        setPlateQty({});
+        if (rows.length === 0) {
+          showAlert(wo ? "No plates pending for this Work Order" : "No plates pending to shred", "error");
+        } else {
+          showAlert("Plate details loaded successfully", "success");
+        }
+      }
+    } catch (err) {
+      setPlateRows([]);
+      setPlateHistory([]);
+      showAlert(err.response?.data?.message || "Error loading plates", "error");
+    }
+  };
+
+  // Plates tab opens -> load everything automatically (no fetch needed)
+  useEffect(() => {
+    if (mode === "plates") fetchPlates(true);
+  }, [mode]);
+
+  const fetchPlatesOld = async (silent = false) => {
+    if (!woNumber) {
+      return showAlert("Enter WO Number", "error");
+    }
+
+    try {
+      const [rowsRes, histRes] = await Promise.all([
+        axios.get(`${BASE_URL}/api/shredding/plates/wo/${woNumber}`, getAuthConfig()),
+        axios
+          .get(`${BASE_URL}/api/shredding/plates/history/${woNumber}`, getAuthConfig())
+          .catch(() => ({ data: [] })),
+      ]);
+
+      const rows = rowsRes.data || [];
+
+      if (rows.length === 0) {
+        setPlateRows([]);
+        setPlateHistory([]);
+        return showAlert(
+          "No plate requests found for this Work Order. Plates are requested from the planning portal first.",
+          "error"
+        );
+      }
+
+      setPlateRows(rows);
+      setPlateHistory(histRes.data || []);
+      if (silent !== true) {
+        setPlateQty({});
+        setPlateReasonSel({});
+        showAlert("Plate details loaded successfully", "success");
+      }
+    } catch (err) {
+      setPlateRows([]);
+      setPlateHistory([]);
+      showAlert(err.response?.data?.message || "Work Order does not exist", "error");
+    }
+  };
+
+  const savePlate = async (row) => {
+    if (!shreddingDate) return showAlert("Select Date", "error");
+    if (!shreddingTime) return showAlert("Select Time", "error");
+
+    const pending = row.qty - row.shredded;
+    const qty = Number(plateQty[row._id] ?? pending);
+
+    if (!Number.isInteger(qty) || qty < 1 || qty > pending) {
+      return showAlert(`Enter 1 to ${pending} plates`, "error");
+    }
+
+    try {
+      await axios.post(
+        `${BASE_URL}/api/shredding/plates`,
+        {
+          plateRequestId: row._id,
+          qty,
+          reason: plateReasonSel[row._id] ?? row.reason ?? "",
+          shreddingDate: `${shreddingDate}T${shreddingTime}`,
+        },
+        getAuthConfig()
+      );
+
+      showAlert("Saved Successfully");
+      setPlateQty((p) => ({ ...p, [row._id]: undefined }));
+      fetchPlates(true);
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Error Saving", "error");
+    }
+  };
+
+  const plateIssued = plateRows.filter((r) => r.isIssued).reduce((a, r) => a + r.qty, 0);
+  const plateDone = plateRows.reduce((a, r) => a + r.shredded, 0);
 
   // Excel (CSV Format) Export function
   const exportToExcel = () => {
@@ -608,6 +740,11 @@ function ShreddingDashboard() {
         .shredding-dashboard-wrapper .custom-table tbody tr:nth-child(8)  { animation-delay: 0.45s; }
         .shredding-dashboard-wrapper .custom-table tbody tr:nth-child(n+9) { animation-delay: 0.50s; }
 
+        /* plates mode: hide reel cards, keep the retrieval card and plate cards */
+        .shredding-dashboard-wrapper .plates-mode > .forge-card:not(.plate-card):not(:first-child) {
+          display: none;
+        }
+
         /* respect users who disable motion */
         @media (prefers-reduced-motion: reduce) {
           .shredding-dashboard-wrapper,
@@ -617,7 +754,7 @@ function ShreddingDashboard() {
         }
       `}</style>
 
-      <div className="shred-shell">
+      <div className={"shred-shell" + (mode === "plates" ? " plates-mode" : "")}>
   
         {/* ── Step 1: Work Order Retrieval ── */}
         <div className="forge-card">
@@ -630,6 +767,27 @@ function ShreddingDashboard() {
               </div>
               <h4>Work Order Retrieval</h4>
             </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "24px", marginBottom: "14px" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 700, fontSize: "13px", cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="shredMode"
+                checked={mode === "reels"}
+                onChange={() => setMode("reels")}
+              />
+              Reels
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 700, fontSize: "13px", cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="shredMode"
+                checked={mode === "plates"}
+                onChange={() => setMode("plates")}
+              />
+              Plates
+            </label>
           </div>
 
           <div className="row align-items-end g-3">
@@ -664,6 +822,225 @@ function ShreddingDashboard() {
             </div>
           </div>
         </div>
+
+        {/* ── PLATES MODE ── */}
+        {mode === "plates" && (
+          <>
+            <div className="forge-card plate-card">
+              <div className="card-heading-row">
+                <div className="heading-with-icon">
+                  <div className="heading-icon-badge">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>
+                    </svg>
+                  </div>
+                  <h4 className="card-title-accent">Plate Shredding Processing</h4>
+                </div>
+              </div>
+
+              <div className="date-time-selection-bar">
+                <div className="selection-instructions">Step 1: Set Shredding Date &amp; Time</div>
+                <div className="row g-3">
+                  <div className="col-md-6 custom-input-group mb-0">
+                    <label>Shredding Date</label>
+                    <input
+                      type="date"
+                      className="custom-input"
+                      value={shreddingDate}
+                      onChange={(e) => setShreddingDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-md-6 custom-input-group mb-0">
+                    <label>Shredding Time</label>
+                    <input
+                      type="time"
+                      className="custom-input"
+                      value={shreddingTime}
+                      onChange={(e) => setShreddingTime(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {plateRows.length > 0 && (
+                <div style={{ display: "flex", gap: "28px", marginBottom: "12px", flexWrap: "wrap" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: "#374151" }}>
+                    PLATES ISSUED
+                    <div style={{ fontSize: "20px", color: "#000" }}>{plateIssued}</div>
+                  </div>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: "#374151" }}>
+                    SHREDDED
+                    <div style={{ fontSize: "20px", color: "#000" }}>{plateDone}</div>
+                  </div>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: "#374151" }}>
+                    PENDING
+                    <div style={{ fontSize: "20px", color: "#000" }}>{plateIssued - plateDone}</div>
+                  </div>
+                </div>
+              )}
+
+              <div className="custom-table-container">
+                <table className="custom-table">
+                  <thead>
+                    <tr>
+                      <th>Plate Set</th>
+                      <th>Machine</th>
+                      <th>Issued On</th>
+                      <th>Issued</th>
+                      <th>Shredded</th>
+                      <th>Pending</th>
+                      <th>Shred Now</th>
+                      <th>Reason</th>
+                      <th style={{ textAlign: "center" }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plateRows.length === 0 ? (
+                      <tr>
+                        <td colSpan="9" className="no-records-cell">
+                          No Records. Enter WO Number above and click "Fetch Details".
+                        </td>
+                      </tr>
+                    ) : (
+                      plateRows.map((r) => {
+                        const pending = r.qty - r.shredded;
+                        const can = r.isIssued && pending > 0;
+                        const options = [...new Set([r.reason, ...plateReasons].filter(Boolean))];
+                        return (
+                          <tr key={r._id}>
+                            <td style={{ fontWeight: "700" }}>{r.requestNo}</td>
+                            <td>{r.machine}</td>
+                            <td>
+                              {r.isIssued && r.issuedAt
+                                ? new Date(r.issuedAt).toLocaleString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : "-"}
+                            </td>
+                            <td>{r.isIssued ? r.qty : "-"}</td>
+                            <td>{r.shredded}</td>
+                            <td style={{ fontWeight: "800" }}>{r.isIssued ? pending : "-"}</td>
+                            <td>
+                              {can ? (
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max={pending}
+                                  className="custom-input"
+                                  style={{ width: "90px", height: "32px", padding: "4px 8px" }}
+                                  value={plateQty[r._id] ?? pending}
+                                  onChange={(e) =>
+                                    setPlateQty((p) => ({ ...p, [r._id]: e.target.value }))
+                                  }
+                                />
+                              ) : !r.isIssued ? (
+                                <span className="user-badge">Awaiting Prepress</span>
+                              ) : (
+                                <span className="user-badge">Fully shredded</span>
+                              )}
+                            </td>
+                            <td>
+                              {can ? (
+                                <><span style={{ fontWeight: 600 }}>{r.reason || "-"}</span><select hidden
+                                  className="custom-input"
+                                  style={{ height: "32px", padding: "4px 8px", minWidth: "160px" }}
+                                  value={plateReasonSel[r._id] ?? r.reason ?? ""}
+                                  onChange={(e) =>
+                                    setPlateReasonSel((p) => ({ ...p, [r._id]: e.target.value }))
+                                  }
+                                >
+                                  {options.map((o) => (
+                                    <option key={o} value={o}>
+                                      {o}
+                                    </option>
+                                  ))}
+                                </select></>
+                              ) : (
+                                "-"
+                              )}
+                            </td>
+                            <td style={{ textAlign: "center" }}>
+                              {can ? (
+                                <button className="btn-forge-success" onClick={() => savePlate(r)}>
+                                  Shred
+                                </button>
+                              ) : (
+                                "-"
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="forge-card plate-card">
+              <div className="card-heading-row">
+                <div className="heading-with-icon">
+                  <div className="heading-icon-badge">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                  </div>
+                  <h4 className="card-title-accent">
+                    Plate Shredding History {woNumber ? `(WO #${woNumber})` : ""}
+                  </h4>
+                </div>
+              </div>
+
+              <div className="custom-table-container">
+                <table className="custom-table">
+                  <thead>
+                    <tr>
+                      <th>WO</th>
+                      <th>Plate Set</th>
+                      <th>Machine</th>
+                      <th>Plates Shredded</th>
+                      <th>Reason</th>
+                      <th>User</th>
+                      <th>Date Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plateHistory.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="no-records-cell">No Records</td>
+                      </tr>
+                    ) : (
+                      plateHistory.map((h) => (
+                        <tr key={h._id}>
+                          <td style={{ fontWeight: "700" }}>{h.efiWoNumber}</td>
+                          <td>{h.requestNo}</td>
+                          <td>{h.machine}</td>
+                          <td style={{ fontWeight: "800" }}>{h.qty}</td>
+                          <td>{h.reason}</td>
+                          <td>
+                            <span className="user-badge">{h.planningUser}</span>
+                          </td>
+                          <td>
+                            {new Date(h.shreddingDate).toLocaleString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* ── Step 2: Reel Waste Processing ── */}
         <div className="forge-card">

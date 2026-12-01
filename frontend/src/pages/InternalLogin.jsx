@@ -621,7 +621,7 @@ function InternalLogin() {
 
           <div className="release-badge-bar">
             <span className="release-pill">
-              <FaTag /> V1.1.7
+              <FaTag /> V1.1.8
             </span>
             <p className="ann-copyright">© 2026 Manipal Payment and Identity Solutions</p>
           </div>

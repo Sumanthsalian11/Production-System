@@ -24,4 +24,12 @@ router.get(
   shreddingController.getShreddingByWO
 );
 
+const plateShreddingController = require("../controllers/plateShreddingController");
+
+router.get("/plates/pending", authMiddleware, plateShreddingController.getPendingPlates);
+router.get("/plates/history", authMiddleware, plateShreddingController.getPlateHistory);
+router.get("/plates/wo/:wo", authMiddleware, plateShreddingController.getPlatesByWO);
+router.post("/plates", authMiddleware, plateShreddingController.savePlateShredding);
+router.get("/plates/history/:wo", authMiddleware, plateShreddingController.getPlateHistoryByWO);
+
 module.exports = router;
