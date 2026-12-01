@@ -179,6 +179,7 @@ function CustomerDashboard() {
   const [infoChatOpen, setInfoChatOpen] = useState(false);
   const [selectedIndent, setSelectedIndent] = useState(null);
   const [orFilter, setOrFilter] = useState({
+    artwork: "Pending",
     productCode: "",
     productType: "",
     location: "",
@@ -887,6 +888,15 @@ const PAGE_SIZE = 30;
     let newErrors = {};
     if (!indentForm.orderType) newErrors.orderType = "Required";
     if (!indentForm.orderNature) newErrors.orderNature = "Required";
+    if (!editingId) {
+      const baseQty = Number(selectedIndent?.items?.[0]?.quantity) || 0;
+      const typedQty = Number(indentForm.qtyWithWaste);
+      if (indentForm.qtyWithWaste === "" || indentForm.qtyWithWaste == null) {
+        newErrors.qtyWithWaste = "Required";
+      } else if (!Number.isInteger(typedQty) || typedQty < baseQty) {
+        newErrors.qtyWithWaste = `Enter a whole number, at least ${baseQty}`;
+      }
+    }
     if (indentForm.wastePct === "" || indentForm.wastePct === null || indentForm.wastePct === undefined) {
       newErrors.wastePct = "Required";
     } else if (!Number.isFinite(Number(indentForm.wastePct)) || Number(indentForm.wastePct) < 0) {
@@ -913,6 +923,26 @@ const PAGE_SIZE = 30;
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  // user types Order Qty (with waste) -> Waste % is worked out from it
+  const handleQtyWithWasteChange = (e) => {
+    const v = e.target.value;
+    const b = Number(selectedIndent?.items?.[0]?.quantity) || 0;
+    const q = Number(v);
+    let p = "";
+    if (v !== "" && b > 0 && Number.isFinite(q)) {
+      if (q > b) {
+        p = ((q - b) / b) * 100;
+        p = Math.floor(p * 1e6) / 1e6;
+        // keep the server's own rounding (ceil) landing exactly on the typed qty
+        if (Math.ceil(b + (b * p) / 100) > q) p = Math.max(0, p - 1e-6);
+      } else {
+        p = 0;
+      }
+    }
+    setIndentForm((prev) => ({ ...prev, qtyWithWaste: v, wastePct: p }));
+    setErrors((prev) => ({ ...prev, qtyWithWaste: "", wastePct: "" }));
   };
 
   const handleProcessIndent = async (e) => {
@@ -1363,7 +1393,25 @@ const PAGE_SIZE = 30;
   const orLocOpts = orOptions((i) => i.location?.locationName);
   const orCustOpts = orOptions((i) => i.items?.[0]?.customerName);
 
-  const filteredIndents = groupIndents(indentRequests).filter((i) => {
+  // sample indents live in the Sample tab only
+  const isSampleIndent = (i) => String(i.indentType || "").toLowerCase() === "sample";
+  const isSampleView = viewMode === "sample";
+  const prodGroups = groupIndents(indentRequests.filter((i) => !isSampleIndent(i)));
+  const sampleGroups = groupIndents(indentRequests.filter(isSampleIndent));
+  const viewGroups = isSampleView ? sampleGroups : prodGroups;
+
+  // artwork status as shown in the table: Pending / Approved / Rejected / None
+  const artStatusOf = (ind) => {
+    const it = ind.items?.[0] || {};
+    const vs = it.artworkVersions || [];
+    if (!vs.length) return "None";
+    const last =
+      [...vs].reverse().find((x) => x.status !== "Superseded") || vs[vs.length - 1];
+    return last.status;
+  };
+
+  const filteredIndents = viewGroups.filter((i) => {
+    if (orFilter.artwork && artStatusOf(i) !== orFilter.artwork) return false;
     const it = i.items?.[0] || {};
     if (
       orFilter.productCode &&
@@ -2352,6 +2400,8 @@ const PAGE_SIZE = 30;
         .customer-dashboard-universe .po-filter {
           animation: none !important;
         }
+        .art-review-scroll thead th { position: sticky; top: 0; z-index: 2; }
+
         @media (prefers-reduced-motion: reduce) {
           .customer-dashboard-universe,
           .customer-dashboard-universe * {
@@ -2724,6 +2774,29 @@ const PAGE_SIZE = 30;
           ====================================================================== */}
       <div className="mode-toggle-bar">
         <button
+          className={`mode-pill-btn position-relative ${
+            viewMode === "sample" ? "warning-active" : ""
+          }`}
+          style={{ order: 3 }}
+          onClick={() => {
+            if (viewMode !== "sample") {
+              setViewMode("sample");
+              setShowEntryForm(false);
+              setEditingId(null);
+              setSelectedIndent(null);
+            }
+            fetchIndentRequests();
+            fetchPendingArtworks();
+          }}
+        >
+          Sample
+          {viewMode !== "sample" && sampleGroups.length > 0 && (
+            <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger shadow">
+              {sampleGroups.length}
+            </span>
+          )}
+        </button>
+        <button
           className={`mode-pill-btn ${
             viewMode === "purchaseOrder" && showEntryForm ? "active" : ""
           }`}
@@ -2758,9 +2831,9 @@ const PAGE_SIZE = 30;
           }}
         >
           Order Requests
-          {viewMode !== "orderRequests" && indentRequests.length > 0 && (
+          {viewMode !== "orderRequests" && prodGroups.length > 0 && (
             <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger shadow">
-              {groupIndents(indentRequests).length}
+              {prodGroups.length}
             </span>
           )}
         </button>
@@ -2776,7 +2849,7 @@ const PAGE_SIZE = 30;
       {/* ======================================================================
           ORDER REQUESTS VIEW
           ====================================================================== */}
-      {viewMode === "orderRequests" && (
+      {(viewMode === "orderRequests" || viewMode === "sample") && (
         <>
           {!selectedIndent && (
             <div className="po-filter">
@@ -2786,7 +2859,7 @@ const PAGE_SIZE = 30;
                   <span>Filters</span>
                 </div>
                 <span className="po-filter-count">
-                  {filteredIndents.length} of {groupIndents(indentRequests).length} requests
+                  {filteredIndents.length} of {viewGroups.length} requests
                 </span>
               </div>
 
@@ -2870,12 +2943,34 @@ const PAGE_SIZE = 30;
                   </select>
                 </PoField>
 
+                <PoField
+                  className="col-6 col-lg-2"
+                  icon="bi-image"
+                  label="Artwork Status"
+                  alwaysFloat
+                  caret
+                >
+                  <select
+                    className="po-input"
+                    value={orFilter.artwork}
+                    onChange={(e) =>
+                      setOrFilter((p) => ({ ...p, artwork: e.target.value }))
+                    }
+                  >
+                    <option value="">All Status</option>
+                    <option value="Pending">Pending</option>
+                    
+                    <option value="Rejected">Rejected</option>
+                    <option value="None">No Artwork / Old file</option>
+                  </select>
+                </PoField>
+
                 <div className="col-12 col-lg-2 d-flex">
                   <button
                     type="button"
                     className="po-fbtn clear"
                     onClick={() =>
-                      setOrFilter({ productCode: "", productType: "", location: "", customer: "" })
+                      setOrFilter({ artwork: "", productCode: "", productType: "", location: "", customer: "" })
                     }
                   >
                     <i className="bi bi-x-circle"></i> Clear
@@ -2889,7 +2984,7 @@ const PAGE_SIZE = 30;
           {!selectedIndent && (
             <div className="card shadow-lg mb-4">
               <div className="card-header text-center">
-                <strong>New Indent Requests</strong>
+                <strong>{isSampleView ? "Sample Requests" : "New Indent Requests"}</strong>
               </div>
 
               <div
@@ -3195,7 +3290,16 @@ const PAGE_SIZE = 30;
                   return (
                     <>
                       <div className="po-section">Artwork Review</div>
-                      <div className="table-responsive" style={{ fontSize: "12px" }}>
+                      <div
+                        className="table-responsive art-review-scroll"
+                        style={{ fontSize: "12px", maxHeight: "260px", overflowY: "auto" }}
+                        ref={(el) => {
+                          if (el && !el.dataset.sc) {
+                            el.dataset.sc = "1";
+                            el.scrollTop = el.scrollHeight;
+                          }
+                        }}
+                      >
                         <table className="table table-bordered table-sm align-middle mb-2">
                           <thead>
                             <tr>
@@ -3479,7 +3583,14 @@ const PAGE_SIZE = 30;
                           min="0"
                           name="wastePct"
                           className="po-input"
-                          value={shownWaste()}
+                          value={
+                            editingId
+                              ? shownWaste()
+                              : indentForm.wastePct === "" || indentForm.wastePct == null
+                              ? ""
+                              : Number(indentForm.wastePct).toFixed(2)
+                          }
+                          readOnly={!editingId}
                           onChange={handleIndentFormChange}
                           onWheel={(e) => e.currentTarget.blur()}
                           aria-required="true"
@@ -3492,9 +3603,24 @@ const PAGE_SIZE = 30;
                         className="col-md-4"
                         icon="bi-123"
                         label="Order Quantity (with waste)"
+                        required={!editingId}
+                        error={errors.qtyWithWaste}
                         alwaysFloat
                       >
-                        <input className="po-input" value={orderQtyWithWaste()} readOnly />
+                        {editingId ? (
+                          <input className="po-input" value={orderQtyWithWaste()} readOnly />
+                        ) : (
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            className="po-input"
+                            value={indentForm.qtyWithWaste ?? ""}
+                            onChange={handleQtyWithWasteChange}
+                            onWheel={(e) => e.currentTarget.blur()}
+                            
+                          />
+                        )}
                       </PoField>
                     )}
 
