@@ -1,3 +1,6 @@
+
+///sap upload
+
 // Stock Reconciliation Reports  ->  mounted at  /api/sap-reports
 // Builds the opening / receipt / dispatch / wastage / closing report from the uploaded SAP data
 // (collection sap_movements) using the bank/product template, its movement rules and its variant map.
@@ -461,7 +464,18 @@ async function runReport(user, body) {
   // movement logic: the bank/product the data was uploaded with, else the selected template, else the shared defaults
   const logicId = dataset.logicTemplateId || tpl._id;
   const logicTpl = String(logicId) === String(tpl._id) ? tpl : await SapTemplate.findById(logicId).select("ruleSet").lean();
-  const rules = (logicTpl?.ruleSet || baseRules).map(ruleToEngine);
+  const rules = (() => {
+    const list = (logicTpl?.ruleSet || baseRules).map(ruleToEngine);
+    const used = new Set(list.map((r) => r.key)); 
+    return list.map((r) => {
+      if (["rc", "dg", "wa", "tr", "ot"].includes(r.key)) return r;
+      const n = norm(r.name);
+      const k = /receipt/.test(n) ? "rc" : /dispatch|despatch/.test(n) ? "dg" : /wast/.test(n) ? "wa" : /transfer/.test(n) ? "tr" : null;
+      if (!k || used.has(k)) return r;
+      used.add(k);
+      return { ...r, key: k };
+    });
+  })();
 
   return build({
     user: { username: userName(user), is_admin: isAdmin(user), locations: ["*"] },
