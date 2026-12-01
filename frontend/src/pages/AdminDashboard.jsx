@@ -5,6 +5,7 @@ import "../styles/adminPro.css";
 import BASE_URL from "../config/api";
 import { getAllModules } from "../config/menuItems";
 import * as XLSX from "xlsx";
+import { CardTrackerAdminMaster } from "./CardTracker";
 
 import { motion } from "framer-motion";
 import {
@@ -2536,6 +2537,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { id: "spMaps", label: "Stock: Variant Maps", icon: Layers },
     { id: "spTemplates", label: "Stock: Report Templates", icon: Layers },
     { id: "spAudit", label: "Stock: Audit Trail", icon: Activity },
+    { id: "cardTrackerMaster", label: "Card Tracker Master", icon: Layers },
   ];
 
   const MASTER_LISTS = {
@@ -3392,7 +3394,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
         const MetaIcon = meta ? meta.icon : Layers;
         return (
       <div className="ad-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSection(); }}>
-        <div className={`ad-modal ${activeSection === "spLogic" ? "ad-modal-wide" : ""}`}>
+        <div className={`ad-modal ${["spLogic", "cardTrackerMaster"].includes(activeSection) ? "ad-modal-wide" : ""}`}>
 
           {/* LEFT: brand panel */}
           <div className="ad-left">
@@ -3416,6 +3418,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
           <div className="ad-right">
             <button type="button" className="ad-close" onClick={closeSection} aria-label="Close">✕</button>
 
+      {activeSection === "cardTrackerMaster" && <CardTrackerAdminMaster />}
       {activeSection === "paperGroupMaster" && renderPaperGroup()}
 
       {/* 1. PRIORITIES */}

@@ -2,6 +2,40 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios";
 import toastLib from "react-hot-toast";
 import { jwtDecode } from "jwt-decode";
+import * as XLSX from "xlsx";
+import {
+  AlertCircle,
+  AlertOctagon,
+  AlertTriangle,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Database,
+  Download,
+  Factory,
+  FileSpreadsheet,
+  FileText,
+  FolderKanban,
+  Info,
+  Layers,
+  LayoutDashboard,
+  Link2,
+  Minus,
+  PackageCheck,
+  Plus,
+  Printer,
+  Save,
+  Search,
+  Sliders,
+  Star,
+  Trash2,
+  Truck,
+  Upload,
+  UploadCloud,
+  UserPlus,
+} from "lucide-react";
 import BASE_URL from "../config/api";
 
 /* ---------- API (same token / BASE_URL as the rest of the app) ---------- */
@@ -14,534 +48,1086 @@ const fail = (e) => {
   }
   if (!e?.response) return new Error("Cannot reach server. Check your connection.");
   const d = e.response.data;
-  let msg = d?.error || d?.message;
-  if (!msg && d instanceof Blob) msg = "Download failed";
-  return new Error(msg || e.message);
+  return Object.assign(new Error(d?.error || d?.message || e.message), { data: d });
 };
 const api = {
   get: (p) => axios.get(API + p, authCfg()).then((r) => r.data).catch((e) => { throw fail(e); }),
+  put: (p, body) => axios.put(API + p, body, authCfg()).then((r) => r.data).catch((e) => { throw fail(e); }),
   upload: (p, form) => axios.post(API + p, form, authCfg({ timeout: 0 })).then((r) => r.data).catch((e) => { throw fail(e); }),
   del: (p) => axios.delete(API + p, authCfg()).then((r) => r.data).catch((e) => { throw fail(e); }),
-  async download(p, { body, fallback = "download.xlsx" } = {}) {
-    let res;
-    try { res = await axios.post(API + p, body, authCfg({ responseType: "blob", timeout: 0 })); }
-    catch (e) {
-      if (e?.response?.data instanceof Blob) {
-        try { throw new Error(JSON.parse(await e.response.data.text()).error || "Download failed"); }
-        catch (x) { throw x instanceof SyntaxError ? new Error("Download failed") : x; }
-      }
-      throw fail(e);
-    }
-    const m = String(res.headers["content-disposition"] || "").match(/filename="([^"]+)"/);
-    const url = URL.createObjectURL(res.data);
-    const a = document.createElement("a");
-    a.href = url; a.download = m ? m[1] : fallback;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  },
 };
 
 // stable function (it is listed in useEffect dependency arrays below)
 const toast = (m) => {
   const msg = typeof m === "string" ? m : m?.message || String(m);
-  if (/fail|error|invalid|not |cannot|could not|missing|expired|denied|too large/i.test(msg)) toastLib.error(msg, { duration: 5000 });
-  else if (/loaded|deleted|started|saved/i.test(msg)) toastLib.success(msg, { duration: 3500 });
+  if (/fail|error|invalid|not |cannot|could not|missing|expired|denied|too large|no sheet/i.test(msg)) toastLib.error(msg, { duration: 5000 });
+  else if (/loaded|deleted|started|saved|reset|imported/i.test(msg)) toastLib.success(msg, { duration: 3500 });
   else toastLib(msg, { duration: 4000 });
 };
 
-
+/* ---------- small helpers ---------- */
 const DAY = 864e5;
-const RENDER_LIMIT = 1000;
-const num = x => (Number(x) || 0).toLocaleString('en-IN');
-const fmtD = iso => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '');
-const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
-const fifo = (a, b) => (Date.parse(a.recv) - Date.parse(b.recv)) || (a.ts - b.ts) || (a.i - b.i);
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const p2 = (n) => String(n).padStart(2, "0");
+const fmt = (n) => (Number(n) || 0).toLocaleString("en-IN");
+const fd = (ms) => { if (ms == null) return ""; const d = new Date(ms); return `${p2(d.getUTCDate())}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
+const fdt = (ms) => { const d = new Date(ms); return `${fd(ms)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const sumBy = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const minPd = (rows) => rows.reduce((m, r) => (r.pd != null && (m == null || r.pd < m) ? r.pd : m), null);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+const splitList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
+const RENDER_LIMIT = 5000;
 
 const TABS = [
-  ['pn', 'Stage Pending (FIFO)'],
-  ['ov', 'Overview'],
-  ['bt', 'Batches'],
-  ['sc', 'Daily Capacity Plan'],
-  ['dp', 'Dispatched'],
-  ['jb', 'All Jobs']
+  ["sum", "Stage Summary"],
+  ["pro", "Production Pending"],
+  ["ful", "Fulfilment Pending"],
+  ["dis", "Dispatch Pending"],
 ];
+const TAB_ICONS = {
+  sum: LayoutDashboard,
+  pro: Factory,
+  ful: PackageCheck,
+  dis: Truck,
+};
 
-const Chip = ({ tone = 'mt', children }) => <span className={`ct-chip t-${tone}`}>{children}</span>;
+const Chip = ({ tone = "mt", icon: Icon, children }) => (
+  <span className={`ct-chip t-${tone}`}>
+    {Icon && <Icon size={12} strokeWidth={2.3} aria-hidden="true" />}
+    <span>{children}</span>
+  </span>
+);
+const TAT_TONE = { Breach: "wr", "Due <=24h": "am", OK: "ok", "No TAT": "mt" };
+const TAT_ICON = { Breach: AlertOctagon, "Due <=24h": Clock, OK: CheckCircle2, "No TAT": Minus };
 
-function Table({ cols, rows, empty = 'Nothing matches the current selection.', limit = RENDER_LIMIT }) {
-  const shown = rows.slice(0, limit);
-  return (
-    <>
-      <div className="scroll" style={{ maxHeight: 560 }}>
-        <table className="ct-table">
-          <thead><tr>{cols.map((c, i) => <th key={i} className={c.n ? 'ct-num' : ''}>{c.h}</th>)}</tr></thead>
-          <tbody>
-            {shown.length ? shown.map((r, ri) => (
-              <tr key={r.i ?? r.key ?? ri}>{cols.map((c, ci) => <td key={ci} className={c.n ? 'ct-num' : ''}>{c.f(r, ri)}</td>)}</tr>
-            )) : <tr><td colSpan={cols.length} className="mt" style={{ textAlign: 'center', padding: 22 }}>{empty}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > limit && <div className="ct-note">Showing the first {num(limit)} of {num(rows.length)} rows (FIFO order). Use the filters or export for the full list.</div>}
-    </>
-  );
-}
-
-function CardTrackerInner({ user }) {
+function CardTrackerInner({ user, adminMasterOnly = false }) {
   const fileRef = useRef(null);
+  const tatRef = useRef(null);
+  const customerRef = useRef(null);
   const [boot, setBoot] = useState(null);
   const [datasetId, setDatasetId] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [dragOn, setDragOn] = useState(false);
-  const [asOf, setAsOf] = useState('');
-  const [tab, setTab] = useState('pn');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [stageSel, setStageSel] = useState('ALL');
-  const [flt, setFlt] = useState({ bank: '', lot: '', pri: '', q: '' });
-  const [caps, setCaps] = useState({});
-  const [todayOnly, setTodayOnly] = useState(true);
-  const [jobQ, setJobQ] = useState('');
-  const [jobStage, setJobStage] = useState('');
+  const [tab, setTab] = useState("sum");
+  const [asOn, setAsOn] = useState(nowLocal);
+  const [flt, setFlt] = useState({ bank: "", bk: "", fu: "all", br: false, q: "" });
+  const [searchDraft, setSearchDraft] = useState("");
+  const [top6, setTop6] = useState(false);
+  const [cfg, setCfg] = useState(null);       // working copy of the configuration (Admin Master edits it live)
+  const [customerToAdd, setCustomerToAdd] = useState("");
+  const [savedJson, setSavedJson] = useState("");
+  const [ver, setVer] = useState(0);          // bumps when the configuration is replaced
+  const dirtyRef = useRef(false);             // unsaved Admin Master edits must survive an upload / dataset refresh
+  const forceCfgRef = useRef(false);
 
   const loadBoot = useCallback(async (selectId) => {
-    const b = await api.get('/card-tracker/config');
+    const b = await api.get("/card-tracker/config");
     setBoot(b);
-    setDatasetId(cur => selectId ?? (b.datasets.some(d => d.id === cur) ? cur : b.datasets[0]?.id ?? null));
+    setDatasetId((cur) => selectId ?? (b.datasets.some((d) => d.id === cur) ? cur : b.datasets[0]?.id ?? null));
     return b;
   }, []);
 
-  useEffect(() => { loadBoot().catch(e => toast(e.message)); }, [loadBoot, toast]);
+  useEffect(() => { loadBoot().catch((e) => toast(e.message)); }, [loadBoot]);
+
+  useEffect(() => {
+    if (!boot?.config) return;
+    if (dirtyRef.current && !forceCfgRef.current) return;
+    forceCfgRef.current = false;
+    setCfg(clone(boot.config));
+    setSavedJson(JSON.stringify(boot.config));
+    setTop6(!!boot.config.rules?.top6);
+    setVer((v) => v + 1);
+  }, [boot]);
 
   useEffect(() => {
     if (!datasetId) { setData(null); return; }
     setLoading(true);
     api.get(`/card-tracker/datasets/${datasetId}`)
-      .then(d => { setData(d); setAsOf(d.asOf); })
-      .catch(e => { setData(null); toast(e.message); })
+      .then((d) => setData(d))
+      .catch((e) => { setData(null); toast(e.message); })
       .finally(() => setLoading(false));
-  }, [datasetId, toast]);
+  }, [datasetId]);
 
   useEffect(() => {
-    const close = () => setMenuOpen(false);
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, []);
+    const timer = setTimeout(() => setFlt((current) => current.q === searchDraft ? current : { ...current, q: searchDraft }), 160);
+    return () => clearTimeout(timer);
+  }, [searchDraft]);
 
-  const cfg = boot?.config;
-  useEffect(() => {
-    if (cfg) setCaps(Object.fromEntries(cfg.stages.map(s => [s.key, s.dailyCap || ''])));
-  }, [cfg]);
+  const rows = data?.rows;
+  const bankNames = useMemo(() => [...new Set((rows || []).map((r) => r.cust))].sort(), [rows]);
+  const AO = useMemo(() => Date.parse(`${asOn}Z`) || Date.now(), [asOn]);
+  const dirty = !!cfg && JSON.stringify(cfg) !== savedJson;
+  dirtyRef.current = dirty;
 
-  /* ---------- derived data (everything below is driven by the configuration) ---------- */
-  const stages = cfg?.stages || [];
-  const fieldOf = useMemo(() => Object.fromEntries((cfg?.fields || []).map(f => [f.key, f])), [cfg]);
-  const label = k => fieldOf[k]?.label || k;
-  const bands = useMemo(() => [...(cfg?.priorities || [])].sort((a, b) => b.minAge - a.minAge), [cfg]);
-  const topBand = bands[0];
-  const ageOf = j => Math.max(0, Math.round((Date.parse(asOf) - Date.parse(j.recv)) / DAY));
-  const bandOf = j => { const a = ageOf(j); return bands.find(p => a >= p.minAge) || bands[bands.length - 1]; };
-  const jobs = data?.jobs;
+  /* ---------- rules engine (everything comes from the configuration) ---------- */
+  const engine = useMemo(() => {
+    if (!cfg) return null;
+    const thr = Number(cfg.rules.threshold) || 0;
+    const dc = splitList(cfg.rules.dcStatuses).map((s) => s.toLowerCase());
+    const mapIdx = new Map(cfg.map.map((m) => [m[0], [m[1], m[2]]]));
+    let ren = null;
+    try { if (cfg.orderTypes.renewalPattern) ren = new RegExp(cfg.orderTypes.renewalPattern, "i"); } catch { ren = null; }
+    const { defaultLabel, renewalLabel } = cfg.orderTypes;
+    const tatByBank = new Map();
+    cfg.tat.forEach((tat) => {
+      if (!tatByBank.has(tat[0])) tatByBank.set(tat[0], []);
+      tatByBank.get(tat[0]).push(tat);
+    });
+    const resolvedTat = new Map();
 
-  const queues = useMemo(() => {
-    if (!jobs) return {};
-    return Object.fromEntries(stages.map(s => [s.key, jobs.filter(j => j.cur === s.key).sort(fifo).map((j, k) => ({ ...j, rank: k + 1 }))]));
-  }, [jobs, stages]);
+    const tatFor = (r) => {
+      const m = mapIdx.get(r.cust);
+      if (!m || !m[0]) return null;
+      const isRenewal = !!(ren && ren.test(r.fn));
+      const cacheKey = `${r.cust}\u0000${isRenewal ? "renewal" : "default"}`;
+      if (resolvedTat.has(cacheKey)) return resolvedTat.get(cacheKey);
+      const od = isRenewal ? renewalLabel : defaultLabel;
+      const bankRows = tatByBank.get(m[0]) || [];
+      const f = (product, order) => bankRows.find((t) => (!product || t[1] === product) && (!order || t[2] === order));
+      const match = f(m[1], od) || f(m[1], defaultLabel) || f(null, od) || f(null, null) || null;
+      resolvedTat.set(cacheKey, match);
+      return match;
+    };
 
-  const stageOf = k => stages.find(s => s.key === k);
-  const StageChip = ({ k }) => (k ? <Chip tone={stageOf(k)?.tone}>{stageOf(k)?.label}</Chip> : <Chip tone="ok">{label('dispatchQty')}</Chip>);
-  const stateBadge = st => {
-    if (st === 'Completed') return <Chip tone="ok">Done</Chip>;
-    if (st === 'Partial') return <Chip tone="am">Partial</Chip>;
-    if (st === 'N/A') return <Chip tone="mt">N/A</Chip>;
-    return <Chip>Pending</Chip>;
-  };
+    const enr = (r) => {
+      const out = { ...r, bk: r.fq <= thr ? 1 : 2, ag: r.ts == null ? 0 : (AO - r.ts) / 36e5, tt: "No TAT", due: "" };
+      const t = tatFor(r);
+      if (t && r.pd != null) {
+        const [h, m] = (t[4] || "17:30").split(":");
+        const due = r.pd + t[3] * DAY + (+h * 60 + +m) * 6e4;
+        const d = AO - due;
+        out.tt = d > 0 ? "Breach" : -d < DAY ? "Due <=24h" : "OK";
+        out.due = fdt(due);
+      }
+      return out;
+    };
 
-  // One renderer for every configured column source.
-  const cell = (col, j) => {
-    const s = col.source;
-    let out;
-    if (s === 'rank') out = j.rank;
-    else if (s === 'priority') { const b = bandOf(j); out = <Chip tone={b.tone}>{b.label}</Chip>; }
-    else if (s === 'age') out = ageOf(j);
-    else if (s === 'recv') out = fmtD(j.recv);
-    else if (s === 'processed') out = <span className="mt">{[fmtD(j.f.procDate), j.f.procTime].filter(Boolean).join(' ') || '—'}</span>;
-    else if (s === 'pq') out = num(j.pq);
-    else if (s === 'blank') out = '';
-    else if (s.startsWith('state:')) out = stateBadge(j.states[s.slice(6)]);
-    else if (s.includes('/')) out = s.split('/').map(k => num(j.f[k])).join(' / ');
-    else {
-      const t = fieldOf[s]?.type;
-      out = t === 'number' ? num(j.f[s]) : t === 'date' ? fmtD(j.f[s]) : j.f[s];
+    const prio = cfg.priorities.map(([label, pat]) => { let re = null; try { re = new RegExp(pat, "i"); } catch { re = null; } return [label, re]; });
+    return { thr, dc, enr, prio };
+  }, [cfg, AO]);
+
+  // P = QC completed is 0 or below file qty; D = QC started and delivery status is one of the "DC pending" statuses
+  const S = useMemo(() => {
+    if (!engine || !rows) return null;
+    return {
+      P: rows.filter((r) => r.qc < r.fq).map(engine.enr),
+      D: rows.filter((r) => r.qc > 0 && engine.dc.includes(r.del.toLowerCase())).map(engine.enr),
+    };
+  }, [engine, rows]);
+
+  const orderedQueues = useMemo(() => {
+    if (!S) return { P: [], D: [] };
+    const pdv = (r) => r.pd ?? Infinity;
+    return {
+      P: [...S.P].sort((a, b) => a.bk - b.bk || pdv(a) - pdv(b) || cmp(a.cust, b.cust) || cmp(a.pa, b.pa) || cmp(a.fa, b.fa)),
+      D: [...S.D].sort((a, b) => pdv(a) - pdv(b) || cmp(a.cust, b.cust) || cmp(a.pa, b.pa) || cmp(a.fa, b.fa)),
+    };
+  }, [S]);
+
+  const filteredQueues = useMemo(() => {
+    const q = flt.q.trim().toLowerCase();
+    const matches = (r, kind) =>
+      (!flt.bank || r.cust === flt.bank) &&
+      (!flt.bk || String(r.bk) === flt.bk) &&
+      (kind === "P" || flt.fu === "all" || (flt.fu === "Yes") === (r.ful > 0)) &&
+      (!flt.br || r.tt === "Breach") &&
+      (!q || (r.fn + r.pa + r.fa).toLowerCase().includes(q));
+    return {
+      P: orderedQueues.P.filter((row) => matches(row, "P")),
+      D: orderedQueues.D.filter((row) => matches(row, "D")),
+    };
+  }, [orderedQueues, flt]);
+
+  const summaryAggregates = useMemo(() => {
+    const stageLists = S ? { P: S.P, F: S.D.filter((r) => !(r.ful > 0)), D: S.D.filter((r) => r.ful > 0) } : null;
+    if (!stageLists || !rows) return { banks: [], stages: { P: null, F: null, D: null } };
+    const makeStat = () => ({ parents: new Set(), cards: 0, oldest: null });
+    const totals = { P: makeStat(), F: makeStat(), D: makeStat() };
+    const banks = new Map();
+    for (const key of ["P", "F", "D"]) {
+      const cardQty = (r) => key === "P" ? r.fq - r.qc : r.fq;
+      for (const r of stageLists[key]) {
+        let bank = banks.get(r.cust);
+        if (!bank) { bank = { P: makeStat(), F: makeStat(), D: makeStat() }; banks.set(r.cust, bank); }
+        for (const stat of [bank[key], totals[key]]) {
+          stat.parents.add(r.pa);
+          stat.cards += cardQty(r);
+          if (r.pd != null && (stat.oldest == null || r.pd < stat.oldest)) stat.oldest = r.pd;
+        }
+      }
     }
-    if (col.bold) out = <b>{out}</b>;
-    return col.badgeWhenPartial && j.partial ? <>{out} <Chip tone="am">Partial</Chip></> : out;
-  };
-  const toCols = list => list.map(c => ({ h: c.label || label(c.source), n: c.numeric, f: j => cell(c, j) }));
+    const finish = (stat) => ({ pa: stat.parents.size, c: stat.cards, o: stat.oldest });
+    return {
+      banks: [...banks.entries()].sort(([a], [b]) => cmp(a, b)).map(([name, stats]) => ({ name, stats: { P: finish(stats.P), F: finish(stats.F), D: finish(stats.D) } })),
+      stages: { P: finish(totals.P), F: finish(totals.F), D: finish(totals.D) },
+    };
+  }, [S, rows]);
+
+  const dispatchAggregates = useMemo(() => {
+    if (!S || !engine || !cfg) return { dates: [], keys: [], rows: [], totals: {}, total: 0 };
+    const groups = {}, dates = new Set(), labelCache = {};
+    const labelFor = (row) => {
+      if (labelCache[row.cust]) return labelCache[row.cust];
+      for (const [label, re] of engine.prio) if (re && re.test(row.cust)) return (labelCache[row.cust] = label);
+      return (labelCache[row.cust] = "OTHERS");
+    };
+    S.D.forEach((row) => {
+      if (row.pd == null) return;
+      const key = top6 ? row.cust : labelFor(row);
+      const group = (groups[key] = groups[key] || { total: 0, byDate: {} });
+      group.byDate[row.pd] = (group.byDate[row.pd] || 0) + row.fq;
+      group.total += row.fq;
+      dates.add(row.pd);
+    });
+    const keys = top6
+      ? Object.keys(groups).sort((a, b) => groups[b].total - groups[a].total).slice(0, 6)
+      : cfg.priorities.map((priority) => priority[0]).concat(groups.OTHERS ? ["OTHERS"] : []);
+    const totals = {};
+    let total = 0;
+    const resultRows = keys.map((key) => {
+      const group = groups[key] || { total: 0, byDate: {} };
+      total += group.total;
+      return { key, total: group.total, byDate: group.byDate };
+    });
+    const orderedDates = [...dates].sort((a, b) => a - b);
+    orderedDates.forEach((date) => {
+      totals[date] = resultRows.reduce((sum, row) => sum + (row.byDate[date] || 0), 0);
+    });
+    return { dates: orderedDates, keys, rows: resultRows, totals, total };
+  }, [S, engine, top6, cfg?.priorities]);
 
   /* ---------- actions ---------- */
-  const upload = async file => {
+  const upload = async (file) => {
     if (!file) return;
     setBusy(true);
     try {
       const form = new FormData();
-      form.append('file', file);
-      const r = await api.upload('/card-tracker/datasets', form);
+      form.append("file", file);
+      const r = await api.upload("/card-tracker/datasets", form);
       await loadBoot(r.dataset.id);
-      toast(`Loaded ${num(r.dataset.row_count)} jobs from ${r.dataset.file_name}`);
-    } catch (e) { toast(e.message); } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
+      toast(`Loaded ${fmt(r.dataset.row_count)} rows from ${r.dataset.file_name}`);
+    } catch (e) {
+      toast(e.message);
+    } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
   };
 
   const removeDataset = async () => {
-    const d = boot.datasets.find(x => x.id === datasetId);
+    const d = boot.datasets.find((x) => x.id === datasetId);
     if (!d || !window.confirm(`Delete tracker data "${d.file_name}" permanently?`)) return;
-    try { await api.del(`/card-tracker/datasets/${d.id}`); setDatasetId(null); await loadBoot(); toast('Dataset deleted'); }
+    try { await api.del(`/card-tracker/datasets/${d.id}`); setDatasetId(null); await loadBoot(); toast("Dataset deleted"); }
     catch (e) { toast(e.message); }
   };
 
-  const exportTo = async target => {
-    setMenuOpen(false);
-    const targets = target === 'ALL_SEPARATE' ? stages.map(s => s.key) : [target];
+  const saveCfg = async () => {
+    setSaving(true);
     try {
-      for (const t of targets) {
-        await api.download('/card-tracker/export', { method: 'POST', body: { datasetId, asOf, target: t }, fallback: 'tracker.xlsx' });
-      }
-      toast('Download started');
-    } catch (e) { toast(e.message); }
+      const r = await api.put("/card-tracker/config", { ...cfg, rules: { ...cfg.rules, top6 } });
+      setCfg(clone(r.config));
+      setSavedJson(JSON.stringify(r.config));
+      setVer((v) => v + 1);
+      toast("Settings saved");
+    } catch (e) { toast(e.message); } finally { setSaving(false); }
   };
 
-  /* ---------- gates ---------- */
-  if (!boot) return <div className="ck-card"><p className="mt">Loading Card Job Tracker…</p></div>;
+  // TAT master from a sheet: columns A-E = Bank, Product, Order type, T+N, TAT time (a header row is skipped)
+  const importTat = async (file) => {
+    if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: true });
+      const normalizeHeader = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const headerIndex = data.findIndex((row) => row.some((value) => ["bank", "bankname", "customer", "customername", "tatbank"].includes(normalizeHeader(value))));
+      const header = headerIndex >= 0 ? data[headerIndex].map(normalizeHeader) : [];
+      const findColumn = (names, fallback) => {
+        const index = header.findIndex((value) => names.includes(value));
+        return index >= 0 ? index : fallback;
+      };
+      const col = {
+        bank: findColumn(["bank", "bankname", "tatbank"], 0),
+        product: findColumn(["product", "productname"], 1),
+        order: findColumn(["ordertype", "type"], 2),
+        days: findColumn(["tn", "tatdays", "days"], 3),
+        time: findColumn(["tattime", "cutofftime", "time"], 4),
+        customer: header.findIndex((value) => ["customer", "customername", "customernamefiletrack"].includes(value)),
+      };
+      const toTime = (v) => {
+        if (typeof v === "number") { const s = Math.round((v % 1) * 1440); return `${p2(Math.floor(s / 60))}:${p2(s % 60)}`; }
+        const m = String(v).match(/(\d{1,2}):(\d{2})/);
+        return m ? `${p2(m[1])}:${m[2]}` : "";
+      };
+      const rows = data.filter((_, index) => index !== headerIndex);
+      const list = rows
+        .filter((r) => String(r[col.bank]).trim() && String(r[col.days]).trim() !== "" && Number.isFinite(Number(r[col.days])))
+        .map((r) => [String(r[col.bank]).trim(), String(r[col.product]).trim(), String(r[col.order]).trim(), Number(r[col.days]), toTime(r[col.time])]);
+      if (!list.length) return toast("No TAT rows found. Columns: Bank, Product, Order type, T+N, TAT time");
+      const importedMappings = col.customer >= 0 ? rows
+        .filter((r) => String(r[col.customer] || "").trim() && String(r[col.bank] || "").trim())
+        .map((r) => [String(r[col.customer]).trim(), String(r[col.bank]).trim(), String(r[col.product] || "").trim()]) : [];
+      upd((c) => {
+        c.tat = list;
+        if (importedMappings.length) {
+          const byCustomer = new Map(c.map.map((m) => [m[0], m]));
+          importedMappings.forEach(([customer, bank, product]) => byCustomer.set(customer, [customer, bank, product]));
+          c.map = [...byCustomer.values()];
+          const importedNames = new Set(importedMappings.map(([customer]) => customer));
+          c.mapHidden = (c.mapHidden || []).filter((customer) => !importedNames.has(customer));
+        }
+      });
+      toast(`Imported ${list.length} TAT rows${importedMappings.length ? ` and ${importedMappings.length} customer mappings` : ""}. Press Save settings to keep them`);
+    } catch (e) { toast(`Could not read the file: ${e.message}`); }
+    if (tatRef.current) tatRef.current.value = "";
+  };
 
-  if (!boot.configured) {
-    return <div className="ck-card">
-      <div className="card-h"><h3>Card Job Tracker is not configured</h3></div>
-      <p className="mt">The built-in tracker configuration could not be loaded. Contact your administrator.</p>
-    </div>;
+  const importCustomerNames = async (file) => {
+    if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true });
+      const normalizeHeader = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const headerIndex = data.findIndex((row) => row.some((value) => ["customer", "customername", "customernamefiletrack"].includes(normalizeHeader(value))));
+      let columnIndex = -1;
+      let startIndex = 0;
+      if (headerIndex >= 0) {
+        columnIndex = data[headerIndex].findIndex((value) => ["customer", "customername", "customernamefiletrack"].includes(normalizeHeader(value)));
+        startIndex = headerIndex + 1;
+      } else {
+        const usedColumns = [...new Set(data.flatMap((row) => row.map((value, index) => String(value || "").trim() ? index : -1).filter((index) => index >= 0)))];
+        if (usedColumns.length !== 1) return toast("Use a one-column customer list or include a Customer Name column header.");
+        columnIndex = usedColumns[0];
+      }
+      const names = [...new Set(data.slice(startIndex).map((row) => String(row[columnIndex] || "").trim()).filter(Boolean))];
+      if (!names.length) return toast("No customer names found in the uploaded file.");
+      const existing = new Set(cfg.map.map((row) => row[0].toLowerCase()));
+      const newNames = names.filter((name) => !existing.has(name.toLowerCase()));
+      upd((c) => {
+        newNames.forEach((name) => c.map.push([name, "", ""]));
+        const imported = new Set(names.map((name) => name.toLowerCase()));
+        c.mapHidden = (c.mapHidden || []).filter((name) => !imported.has(name.toLowerCase()));
+      });
+      toast(`Imported ${newNames.length} new customer name(s). Assign Bank and Product, then save settings.`);
+    } catch (e) { toast(`Could not read the customer list: ${e.message}`); }
+    if (customerRef.current) customerRef.current.value = "";
+  };
+
+  const upd = (fn) => setCfg((c) => { const n = clone(c); fn(n); return n; });
+
+  /* ---------- gates ---------- */
+  if (!boot || !cfg) {
+    return (
+      <div className="ck-card ct-loading-card">
+        <div className="ct-loading-spinner" aria-hidden="true" />
+        <div>
+          <div className="ct-loading-title">Loading Card Job Tracker</div>
+          <p className="mt">Fetching configuration and available datasets…</p>
+        </div>
+      </div>
+    );
   }
+
+  const isAdmin = user.is_admin;
+  const tabs = TABS;
+  const activeDs = boot.datasets.find((d) => d.id === datasetId);
 
   const toolbar = (
     <div className="ct-toolbar no-print">
-      {boot.datasets.length > 0 && <label>Dataset
-        <select value={datasetId ?? ''} onChange={e => setDatasetId(e.target.value)}>
-          {boot.datasets.map(d => <option key={d.id} value={d.id}>{d.file_name} · {num(d.row_count)} jobs</option>)}
-        </select>
-      </label>}
-      {data && <label>As-of date
-        <input type="date" value={asOf} onChange={e => e.target.value && setAsOf(e.target.value)} />
-      </label>}
-      <span className="ct-spacer" />
-      {data && <div className="ct-menu-wrap" onClick={e => e.stopPropagation()}>
-        <button onClick={() => setMenuOpen(o => !o)}>Export Excel ▾</button>
-        {menuOpen && <div className="ct-menu">
-          {stages.map(s => <button key={s.key} onClick={() => exportTo(s.key)}>
-            <span>{s.label} Pending (FIFO)</span><Chip tone={s.tone}>{num(queues[s.key]?.length)}</Chip>
-          </button>)}
-          <hr />
-          <button onClick={() => exportTo('ALL_SEPARATE')}><b>Download all {stages.length} stage files</b></button>
-          <button onClick={() => exportTo('COMBINED')}><b>Download full workbook</b></button>
-        </div>}
-      </div>}
-      {user.is_admin && data && <button className="dg" onClick={removeDataset}>Delete dataset</button>}
-      <button className="pri" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Uploading…' : 'Upload sheet'}</button>
-      <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={e => upload(e.target.files?.[0])} />
+      <div className="ct-toolbar-controls">
+        {boot.datasets.length > 0 && (
+          <label className="ct-field-dataset">
+            <span className="ct-lbl"><Database size={13} aria-hidden="true" /> Dataset</span>
+            <select value={datasetId ?? ""} onChange={(e) => setDatasetId(e.target.value)}>
+              {boot.datasets.map((d) => <option key={d.id} value={d.id}>{d.file_name} | {fmt(d.row_count)} rows</option>)}
+            </select>
+          </label>
+        )}
+        <label className="ct-field-ason">
+          <span className="ct-lbl"><CalendarClock size={13} aria-hidden="true" /> As on</span>
+          <input type="datetime-local" value={asOn} onChange={(e) => e.target.value && setAsOn(e.target.value)} />
+        </label>
+        {activeDs && (
+          <div className="ct-ds-meta" title={`Sheet: ${activeDs.sheet_name || "-"}`}>
+            <span className="ct-meta-pill"><FileSpreadsheet size={12} aria-hidden="true" /> {fmt(activeDs.row_count)} rows</span>
+            {activeDs.min_date && activeDs.max_date && (
+              <span className="ct-meta-pill subtle">{activeDs.min_date} → {activeDs.max_date}</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="ct-toolbar-actions">
+        {isAdmin && dirty && (
+          <button className="pri" disabled={saving} onClick={saveCfg}>
+            <Save size={15} aria-hidden="true" />
+            <span>{saving ? "Saving..." : "Save settings"}</span>
+          </button>
+        )}
+        {isAdmin && data && (
+          <button className="dg" onClick={removeDataset}>
+            <Trash2 size={15} aria-hidden="true" />
+            <span>Delete dataset</span>
+          </button>
+        )}
+        <button className="pri" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <Upload size={15} aria-hidden="true" />
+          <span>{busy ? "Uploading..." : "Upload File Track (.xlsx)"}</span>
+        </button>
+        <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={(e) => upload(e.target.files?.[0])} />
+      </div>
     </div>
   );
 
-  if (!boot.datasets.length) {
-    return <>{toolbar}
-      <div className={`ct-drop upload-dropzone ${dragOn ? 'on dragging' : ''}`}
-        role="button"
-        tabIndex={0}
-        onClick={() => !busy && fileRef.current?.click()}
-        onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !busy) { e.preventDefault(); fileRef.current?.click(); } }}
-        onDragOver={e => { e.preventDefault(); setDragOn(true); }} onDragLeave={() => setDragOn(false)}
-        onDrop={e => { e.preventDefault(); setDragOn(false); upload(e.dataTransfer.files?.[0]); }}>
-        <div className="upload-dropzone-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
-        </div>
-        <h3>Drop the tracker sheet here</h3>
-        <p className="mt">.xlsx, .xls or .csv — columns are matched by name (AutoTrackDetails export works as-is).</p>
-      </div></>;
-  }
-  if (loading || !data) return <>{toolbar}<div className="ck-card"><p className="mt">{loading ? 'Loading jobs…' : 'No data to show.'}</p></div></>;
+  const setupMissing = [
+    cfg.rules.threshold ? "" : "qty bucket cut-off",
+    splitList(cfg.rules.dcStatuses).length ? "" : "\"DC pending\" delivery statuses",
+    cfg.tat.length ? "" : "TAT master",
+    cfg.map.length ? "" : "customer to TAT mapping",
+  ].filter(Boolean);
+  const setupBanner = setupMissing.length > 0 && (
+    <div className="ct-warn no-print" role="alert">
+      <div className="ct-warn-ico" aria-hidden="true"><AlertTriangle size={18} /></div>
+      <div>
+        <b>Setup incomplete:</b> {setupMissing.join(", ")} not set yet.{" "}
+        <span className="ct-warn-hint">
+          {isAdmin ? "Fill them in Admin Dashboard > Card Tracker Master." : "Ask an administrator to set them in Admin Dashboard > Card Tracker Master."}
+        </span>
+      </div>
+    </div>
+  );
 
-  /* ---------- tabs ---------- */
-  const open = jobs.filter(j => j.cur);
+  const tabCountFor = (k) => {
+    if (!S) return null;
+    if (k === "pro") return S.P.length;
+    if (k === "ful") return S.D.length;
+    return null;
+  };
 
-  const vPending = () => {
-    const banks = [...new Set(open.map(j => j.f.bank))].sort();
-    const lots = [...new Set(open.map(j => j.f.flag))].sort();
-    const q = flt.q.trim().toLowerCase();
-    const filtered = k => queues[k].filter(j =>
-      (!flt.bank || j.f.bank === flt.bank) && (!flt.lot || j.f.flag === flt.lot) && (!flt.pri || bandOf(j).key === flt.pri) &&
-      (!q || [j.f.bank, j.f.desc, j.f.qcSheet, j.f.auditSheet, j.f.mct, j.f.flag, j.f.dispatchMode].join(' ').toLowerCase().includes(q)));
-    const anyFilter = flt.bank || flt.lot || flt.pri || flt.q;
-
-    return <>
-      <div className="kpis">
-        {stages.map(s => {
-          const L = queues[s.key];
-          const hi = L.filter(j => bandOf(j).key === topBand.key).length;
-          return <div key={s.key} className={`kpi ct-click ${stageSel === s.key ? 'on' : ''}`} onClick={() => setStageSel(s.key)}>
-            <div className="kpi-header"><Chip tone={s.tone}>{s.label}</Chip><span className="ks">Oldest: <b>{L[0] ? fmtD(L[0].recv) : '—'}</b></span></div>
-            <div className="kv">{num(L.length)}</div>
-            <div className="ks">{num(sum(L, j => j.pq))} pending cards{hi ? ` · ${hi} ${topBand.label}` : ''}</div>
-          </div>;
+  const tabBar = (
+    <div className="ct-tabs-bar no-print">
+      <div className="tabs" role="tablist">
+        {tabs.map(([k, l]) => {
+          const Icon = TAB_ICONS[k];
+          const cnt = tabCountFor(k);
+          const active = tab === k;
+          return (
+            <button key={k} type="button" role="tab" aria-selected={active} className={active ? "on" : ""} onClick={() => setTab(k)}>
+              <Icon size={15} aria-hidden="true" />
+              <span>{l}</span>
+              {cnt != null && <span className="ct-tab-count">{fmt(cnt)}</span>}
+            </button>
+          );
         })}
       </div>
-      <div className="ck-card ct-filter-card">
-        <div className="chips ct-stage-chips" style={{ marginBottom: 12 }}>
-          <button className={stageSel === 'ALL' ? 'on' : ''} onClick={() => setStageSel('ALL')}>All stages ({num(open.length)})</button>
-          {stages.map(s => <button key={s.key} className={stageSel === s.key ? 'on' : ''} onClick={() => setStageSel(s.key)}>{s.label} ({num(queues[s.key].length)})</button>)}
+    </div>
+  );
+
+  /* ---------- Admin Master (works without data too) ---------- */
+  const vAdmin = () => {
+    const hiddenCustomers = new Set(cfg.mapHidden || []);
+    const allCustomerNames = [...new Set(cfg.map.map((m) => m[0]).concat((rows || []).map((r) => r.cust), cfg.mapHidden || []).filter(Boolean))].sort();
+    const custNames = allCustomerNames.filter((name) => !hiddenCustomers.has(name));
+    const availableCustomers = allCustomerNames.filter((name) => hiddenCustomers.has(name));
+    const newCustomerName = customerToAdd.trim();
+    const mapIdx = new Map(cfg.map.map((m) => [m[0], m]));
+    const banks = [...new Set(cfg.tat.map((t) => t[0]))].sort();
+    const products = [...new Set(cfg.tat.map((t) => t[1]).filter(Boolean))].sort();
+    const unmapped = cfg.tat.length ? custNames.filter((name) => !mapIdx.get(name)?.[1]) : [];
+    const setMap = (name, idx, value) => upd((c) => {
+      let row = c.map.find((item) => item[0] === name);
+      if (!row) { row = [name, "", ""]; c.map.push(row); }
+      row[idx] = value;
+    });
+    const sel = (options, value, onChange) => (
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {["", ...options].map((item) => <option key={item} value={item}>{item}</option>)}
+      </select>
+    );
+
+    return <>
+      <div className="ct-master-bar">
+        <div className="ct-master-stats">
+          <span className="ct-meta-pill"><Layers size={12} aria-hidden="true" /> {custNames.length} Customers</span>
+          <span className="ct-meta-pill"><Clock size={12} aria-hidden="true" /> {cfg.tat.length} TAT rules</span>
+          <span className="ct-meta-pill"><Star size={12} aria-hidden="true" /> {cfg.priorities.length} Priorities</span>
+          {dirty && <span className="ct-chip t-am">Unsaved changes</span>}
         </div>
-        <div className="ck-row ct-filter-row" style={{ alignItems: 'flex-end' }}>
-          <label>{label('bank')}<select value={flt.bank} onChange={e => setFlt({ ...flt, bank: e.target.value })}><option value="">All</option>{banks.map(b => <option key={b}>{b}</option>)}</select></label>
-          <label>{label('flag')}<select value={flt.lot} onChange={e => setFlt({ ...flt, lot: e.target.value })}><option value="">All</option>{lots.map(l => <option key={l}>{l}</option>)}</select></label>
-          <label>Priority<select value={flt.pri} onChange={e => setFlt({ ...flt, pri: e.target.value })}><option value="">All</option>{cfg.priorities.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
-          <label style={{ flex: 1, minWidth: 220 }}>Search<input value={flt.q} placeholder="Bank, job, QC sheet, audit no, ref…" onChange={e => setFlt({ ...flt, q: e.target.value })} /></label>
-          {anyFilter && <button className="sm" onClick={() => setFlt({ bank: '', lot: '', pri: '', q: '' })}>Reset filters</button>}
-        </div>
+        <button className="sm pri" disabled={!dirty || saving} onClick={saveCfg}>
+          <Save size={14} aria-hidden="true" />
+          <span>{saving ? "Saving…" : "Save settings"}</span>
+        </button>
       </div>
-      {(stageSel === 'ALL' ? stages : [stageOf(stageSel)]).map(s => {
-        const L = filtered(s.key);
-        return <div className="ck-card" key={s.key}>
-          <div className="card-h">
-            <h3><Chip tone={s.tone}>{s.label}</Chip> Pending queue (FIFO)</h3>
-            <div className="ck-row">
-              <span className="mt">Showing <b>{num(L.length)}</b> jobs · <b>{num(sum(L, j => j.pq))}</b> cards</span>
-              <button className="sm pri" disabled={!queues[s.key].length} onClick={() => exportTo(s.key)}>⬇ Export {s.label} Excel</button>
+
+      {unmapped.length > 0 && (
+        <div className="ct-warn" role="alert">
+          <div className="ct-warn-ico" aria-hidden="true"><AlertTriangle size={18} /></div>
+          <div>
+            <b>{unmapped.length} customer name(s) not mapped to the TAT master</b> (no TAT shown): {unmapped.join("; ")}
+          </div>
+        </div>
+      )}
+
+      <div className="ct-g2">
+        <div className="ck-card">
+          <div className="ct-card-head">
+            <div className="ct-card-title">
+              <span className="ct-icon-box ac"><Sliders size={16} aria-hidden="true" /></span>
+              <div>
+                <h3>Rules</h3>
+                <p className="ct-card-sub">Bucket threshold &amp; delivery status criteria</p>
+              </div>
             </div>
           </div>
-          <Table cols={toCols([...cfg.queueColumns, ...s.columns])} rows={L} empty="No pending jobs match the current selection." />
-        </div>;
-      })}
-    </>;
-  };
-
-  const vOverview = () => {
-    const byDate = new Map();
-    open.forEach(j => {
-      const o = byDate.get(j.recv) || { key: j.recv, recv: j.recv, jobs: 0, cards: 0, by: {} };
-      o.jobs++; o.cards += j.pq; o.by[j.cur] = (o.by[j.cur] || 0) + 1;
-      byDate.set(j.recv, o);
-    });
-    const dispatchedCards = sum(jobs.filter(j => j.done || j.partial), j => (j.done ? j.f.qty : j.f.dispatchQty));
-    return <>
-      <div className="kpis">
-        <div className="kpi"><div className="kl">Total Jobs</div><div className="kv">{num(jobs.length)}</div><div className="ks">{num(sum(jobs, j => j.f.qty))} cards</div></div>
-        <div className="kpi"><div className="kl">Cards Dispatched</div><div className="kv">{num(dispatchedCards)}</div><div className="ks">{num(jobs.filter(j => j.done).length)} jobs complete</div></div>
-        <div className="kpi am"><div className="kl">Open Jobs</div><div className="kv">{num(open.length)}</div><div className="ks">{num(sum(open, j => j.pq))} cards pending</div></div>
-        <div className="kpi wr"><div className="kl">High-Priority Open Jobs (Aged 2+ days)</div><div className="kv">{num(open.filter(j => bandOf(j).key === topBand.key).length)}</div></div>
-      </div>
-      <div className="ck-card">
-        <div className="card-h"><h3>Stage-wise progress & active queue</h3></div>
-        <p className="ct-note">A completed later stage marks earlier pending stages as N/A, as set in the stage rules.</p>
-        <Table rows={stages} cols={[
-          { h: 'Stage', f: s => <Chip tone={s.tone}>{s.label}</Chip> },
-          { h: 'Completed', n: 1, f: s => num(jobs.filter(j => j.states[s.key] === 'Completed').length) },
-          { h: 'N/A', n: 1, f: s => num(jobs.filter(j => j.states[s.key] === 'N/A').length) },
-          { h: 'Waiting here', n: 1, f: s => <b>{num(queues[s.key].length)}</b> },
-          { h: 'Cards waiting', n: 1, f: s => <b>{num(sum(queues[s.key], j => j.pq))}</b> },
-          { h: 'Oldest data date', f: s => (queues[s.key][0] ? fmtD(queues[s.key][0].recv) : '—') },
-          { h: 'Completion %', f: s => {
-            const done = jobs.filter(j => j.states[s.key] === 'Completed').length;
-            const app = jobs.length - jobs.filter(j => j.states[s.key] === 'N/A').length;
-            const pct = app ? Math.round(100 * done / app) : 100;
-            return <div className="ct-bar-wrap"><div className="ct-bar"><i style={{ width: `${pct}%` }} /></div><span className="mt">{pct}%</span></div>;
-          } }
-        ]} />
-      </div>
-      <div className="ck-card">
-        <div className="card-h"><h3>Open work by data received date (FIFO ageing)</h3></div>
-        <Table rows={[...byDate.values()].sort((a, b) => a.recv.localeCompare(b.recv))} cols={[
-          { h: label('recvDate'), f: r => fmtD(r.recv) },
-          { h: 'Age', n: 1, f: r => `${Math.max(0, Math.round((Date.parse(asOf) - Date.parse(r.recv)) / DAY))} d` },
-          ...stages.map(s => ({ h: s.label, n: 1, f: r => (r.by[s.key] ? <Chip tone={s.tone}>{num(r.by[s.key])}</Chip> : '—') })),
-          { h: 'Open jobs', n: 1, f: r => <b>{num(r.jobs)}</b> },
-          { h: 'Open cards', n: 1, f: r => <b>{num(r.cards)}</b> }
-        ]} />
-      </div>
-    </>;
-  };
-
-  const vBatches = () => <div className="ck-card">
-    <div className="card-h"><h3>Batches ({label('recvDate')} + {label('flag')})</h3></div>
-    <p className="ct-note">Stage counts show jobs currently waiting at each stage.</p>
-    <Table rows={data.batches.map(b => ({ ...b, key: `${b.recv}|${b.flag}` }))} cols={[
-      { h: label('recvDate'), f: b => fmtD(b.recv) },
-      { h: label('flag'), f: b => b.flag },
-      { h: 'Jobs', n: 1, f: b => num(b.jobs) },
-      { h: 'Cards', n: 1, f: b => num(b.cards) },
-      ...stages.map(s => ({ h: s.label, n: 1, f: b => (b.waiting[s.key] ? <Chip tone={s.tone}>{num(b.waiting[s.key])}</Chip> : <span className="mt">—</span>) })),
-      { h: 'Completed jobs', n: 1, f: b => num(b.done) },
-      { h: `Cards ${label('dispatchQty').toLowerCase()}`, f: b => {
-        const pct = Math.round(100 * b.dispatchedCards / Math.max(b.cards, 1));
-        return <div className="ct-bar-wrap"><div className="ct-bar"><i style={{ width: `${pct}%` }} /></div><span className="mt">{pct}%</span></div>;
-      } },
-      { h: 'Batch status', f: b => { const s = stages.find(x => b.waiting[x.key]); return s ? <Chip tone={s.tone}>{s.label}</Chip> : <Chip tone="ok">{label('dispatchQty')}</Chip>; } }
-    ]} />
-  </div>;
-
-  const vSchedule = () => {
-    const planned = Object.fromEntries(stages.map(s => {
-      const cap = Number(caps[s.key]) || 0;
-      let cum = 0;
-      return [s.key, queues[s.key].map(j => { const slot = (!cap || cum < cap) ? 'Today' : 'Next'; cum += j.pq; return { ...j, slot }; })];
-    }));
-    return <>
-      <div className="ck-card">
-        <div className="ck-row" style={{ alignItems: 'flex-end' }}>
-          {stages.map(s => <label key={s.key}>{s.label}: daily card target (blank = all)
-            <input type="number" min="0" value={caps[s.key] ?? ''} onChange={e => setCaps({ ...caps, [s.key]: e.target.value })} />
-          </label>)}
-          <label>Show<select value={todayOnly ? '1' : '0'} onChange={e => setTodayOnly(e.target.value === '1')}>
-            <option value="1">Today’s FIFO allocation</option><option value="0">All waiting jobs</option>
-          </select></label>
-        </div>
-        <p className="ct-note">Jobs are allocated strictly in FIFO order (oldest data date first, then processed timestamp).</p>
-      </div>
-      {stages.map(s => {
-        const L = planned[s.key], today = L.filter(j => j.slot === 'Today');
-        return <div className="ck-card" key={s.key}>
-          <div className="card-h">
-            <h3><Chip tone={s.tone}>{s.label}</Chip> {num(today.length)} jobs / {num(sum(today, j => j.pq))} cards today · {num(L.length)} waiting</h3>
-            <button className="sm" disabled={!L.length} onClick={() => exportTo(s.key)}>⬇ Export {s.label} Excel</button>
+          <label>Qty bucket cut-off on File Qty (&lt;= goes to Bucket 1)
+            <input type="number" min="1" value={cfg.rules.threshold || ""} onChange={(e) => upd((c) => { c.rules.threshold = Number(e.target.value) || 0; })} />
+          </label>
+          <label>Delivery Status treated as "DC pending" (comma separated)
+            <input value={cfg.rules.dcStatuses} onChange={(e) => upd((c) => { c.rules.dcStatuses = e.target.value; })} />
+          </label>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
+            <button className="sm pri" disabled={!dirty || saving} onClick={saveCfg}>
+              <Save size={14} aria-hidden="true" />
+              <span>{saving ? "Saving…" : "Save settings"}</span>
+            </button>
           </div>
-          <Table rows={todayOnly ? today : L} cols={[
-            { h: 'FIFO #', n: 1, f: j => j.rank },
-            { h: 'Slot', f: j => (j.slot === 'Today' ? <b>Today</b> : <span className="mt">Next</span>) },
-            ...toCols([
-              { source: 'priority', label: 'Priority' }, { source: 'recv', label: label('recvDate') }, { source: 'flag' }, { source: 'bank' },
-              { source: 'desc' }, { source: 'qcSheet' }, { source: 'pq', label: cfg.export.labels.cards, numeric: true, badgeWhenPartial: true }, { source: 'dispatchMode' }
-            ])
-          ]} />
-        </div>;
-      })}
+        </div>
+
+        <div className="ck-card">
+          <div className="ct-card-head">
+            <div className="ct-card-title">
+              <span className="ct-icon-box am"><Star size={16} aria-hidden="true" /></span>
+              <div>
+                <h3>Priority Customers (dispatch matrix)</h3>
+                <p className="ct-card-sub">Label + regex matched on the customer name</p>
+              </div>
+            </div>
+            <span className="ct-meta-pill">{cfg.priorities.length} rules</span>
+          </div>
+          <div className="scroll" style={{ maxHeight: 240 }}>
+            <table className="ct-table">
+              <thead><tr><th>Label</th><th>Regex pattern</th><th style={{ width: 64 }} /></tr></thead>
+              <tbody>
+                {cfg.priorities.map((p, i) => (
+                  <tr key={`${ver}-${i}`}>
+                    <td><input value={p[0]} placeholder="Label" onChange={(e) => upd((c) => { c.priorities[i][0] = e.target.value; })} /></td>
+                    <td><input value={p[1]} placeholder="Regex pattern" onChange={(e) => upd((c) => { c.priorities[i][1] = e.target.value; })} /></td>
+                    <td style={{ textAlign: "right" }}>
+                      <button className="sm dg ct-icon-btn" title="Delete priority" aria-label="Delete priority" onClick={() => upd((c) => { c.priorities.splice(i, 1); })}>
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!cfg.priorities.length && (
+                  <tr><td colSpan={3} className="mt" style={{ textAlign: "center", padding: 18 }}>No priority rules configured yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <button className="sm" style={{ marginTop: 10 }} onClick={() => upd((c) => { c.priorities.push(["", ""]); })}>
+            <Plus size={14} aria-hidden="true" />
+            <span>Add priority</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="ck-card">
+        <div className="ct-card-head">
+          <div className="ct-card-title">
+            <span className="ct-icon-box ac"><Link2 size={16} aria-hidden="true" /></span>
+            <div>
+              <h3>Customer → TAT master mapping</h3>
+              <p className="ct-card-sub">Map File Track customer names to TAT master bank &amp; product</p>
+            </div>
+          </div>
+          <div className="ck-row" style={{ gap: 6 }}>
+            <span className="ct-meta-pill">{custNames.length} listed</span>
+            {unmapped.length > 0 && <span className="ct-chip t-am">{unmapped.length} unmapped</span>}
+          </div>
+        </div>
+
+        <div className="ct-master-subbar">
+          <div className="ck-row">
+            <button className="sm" onClick={() => customerRef.current?.click()}>
+              <Upload size={14} aria-hidden="true" />
+              <span>Import customer names</span>
+            </button>
+            <input ref={customerRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={(e) => importCustomerNames(e.target.files?.[0])} />
+            <span className="mt">Upload a one-column customer list or a sheet with a Customer Name header.</span>
+          </div>
+          <div className="ck-row ct-add-row">
+            <input
+              list="ct-hidden-customers"
+              placeholder="Enter customer name as it appears in File Track"
+              value={customerToAdd}
+              onChange={(e) => setCustomerToAdd(e.target.value)}
+            />
+            <datalist id="ct-hidden-customers">{availableCustomers.map((name) => <option key={name} value={name} />)}</datalist>
+            <button className="sm" disabled={!newCustomerName || custNames.includes(newCustomerName)} onClick={() => {
+              upd((c) => {
+                c.mapHidden = (c.mapHidden || []).filter((name) => name !== newCustomerName);
+                if (!c.map.some((row) => row[0] === newCustomerName)) c.map.push([newCustomerName, "", ""]);
+              });
+              setCustomerToAdd("");
+            }}>
+              <UserPlus size={14} aria-hidden="true" />
+              <span>Add customer mapping</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="scroll" style={{ maxHeight: 340 }}>
+          <table className="ct-table">
+            <thead><tr><th>Customer name (File Track)</th><th>TAT master bank</th><th>Product</th><th style={{ width: 64 }} /></tr></thead>
+            <tbody>
+              {custNames.map((name) => {
+                const row = mapIdx.get(name) || [name, "", ""];
+                const isUnmapped = cfg.tat.length > 0 && !row[1];
+                return <tr key={name} className={isUnmapped ? "ct-row-unmapped" : ""}>
+                  <td>
+                    <span className="ct-cust-cell">
+                      {isUnmapped && <span className="ct-dot am" title="Not mapped to TAT master bank" />}
+                      <span>{name}</span>
+                    </span>
+                  </td>
+                  <td>{sel(banks, row[1], (value) => setMap(name, 1, value))}</td>
+                  <td>{sel(products, row[2], (value) => setMap(name, 2, value))}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <button className="sm dg ct-icon-btn" title="Remove mapping" aria-label="Remove mapping" onClick={() => upd((c) => {
+                      c.map = c.map.filter((item) => item[0] !== name);
+                      c.mapHidden = [...new Set([...(c.mapHidden || []), name])];
+                    })}>
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>;
+              })}
+              {!custNames.length && (
+                <tr><td colSpan={4} className="mt" style={{ textAlign: "center", padding: 20 }}>No customer names yet. Import a list or upload a File Track report.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="ck-card" style={{ marginBottom: 0 }}>
+        <div className="ct-card-head">
+          <div className="ct-card-title">
+            <span className="ct-icon-box ok"><Clock size={16} aria-hidden="true" /></span>
+            <div>
+              <h3>TAT master (T+N and cut-off time of the first lot)</h3>
+              <p className="ct-card-sub">Columns: Bank, Product, Order type, T+N, TAT time. Add an optional Customer Name column to import mappings in bulk.</p>
+            </div>
+          </div>
+          <div className="ck-row">
+            <span className="ct-meta-pill">{cfg.tat.length} rows</span>
+            <button className="sm" onClick={() => tatRef.current?.click()}>
+              <FileSpreadsheet size={14} aria-hidden="true" />
+              <span>Import TAT master from Excel</span>
+            </button>
+            <input ref={tatRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => importTat(e.target.files?.[0])} />
+          </div>
+        </div>
+        <div className="scroll" style={{ maxHeight: 420 }}>
+          <table className="ct-table">
+            <thead><tr><th>Bank</th><th>Product</th><th>Order type</th><th>T+N</th><th>TAT time</th><th style={{ width: 64 }} /></tr></thead>
+            <tbody>
+              {cfg.tat.map((t, i) => (
+                <tr key={`${ver}-${i}`}>
+                  <td><input value={t[0]} onChange={(e) => upd((c) => { c.tat[i][0] = e.target.value; })} /></td>
+                  <td><input value={t[1]} onChange={(e) => upd((c) => { c.tat[i][1] = e.target.value; })} /></td>
+                  <td><input value={t[2]} onChange={(e) => upd((c) => { c.tat[i][2] = e.target.value; })} /></td>
+                  <td><input type="number" min="0" style={{ width: 76 }} value={t[3]} onChange={(e) => upd((c) => { c.tat[i][3] = Number(e.target.value) || 0; })} /></td>
+                  <td><input type="time" value={t[4]} onChange={(e) => upd((c) => { c.tat[i][4] = e.target.value; })} /></td>
+                  <td style={{ textAlign: "right" }}>
+                    <button className="sm dg ct-icon-btn" title="Delete TAT row" aria-label="Delete TAT row" onClick={() => upd((c) => { c.tat.splice(i, 1); })}>
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!cfg.tat.length && (
+                <tr><td colSpan={6} className="mt" style={{ textAlign: "center", padding: 20 }}>No TAT rows configured. Import from Excel or add a row below.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <button className="sm" style={{ marginTop: 10 }} onClick={() => upd((c) => { c.tat.push(["", "", cfg.orderTypes.defaultLabel, 0, "17:30"]); })}>
+          <Plus size={14} aria-hidden="true" />
+          <span>Add TAT row</span>
+        </button>
+      </div>
     </>;
   };
 
-  const vDispatched = () => {
-    const part = jobs.filter(j => j.partial);
-    const byDay = new Map();
-    data.dispatches.forEach(g => {
-      const k = `${g.date}|${g.mode}`;
-      const o = byDay.get(k) || { key: k, date: g.date, mode: g.mode, n: 0, jobs: 0, cards: 0 };
-      o.n++; o.jobs += g.jobs; o.cards += g.cards; byDay.set(k, o);
+  if (adminMasterOnly) return vAdmin();
+
+
+  /* ---------- data gates ---------- */
+  if (!boot.datasets.length) {
+    return <>{toolbar}{tabBar}{setupBanner}
+      <div className={`ct-drop ${dragOn ? "on" : ""}`}
+        role="button" tabIndex={0}
+        onClick={() => !busy && fileRef.current?.click()}
+        onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !busy) { e.preventDefault(); fileRef.current?.click(); } }}
+        onDragOver={(e) => { e.preventDefault(); setDragOn(true); }} onDragLeave={() => setDragOn(false)}
+        onDrop={(e) => { e.preventDefault(); setDragOn(false); upload(e.dataTransfer.files?.[0]); }}>
+        <div className="ct-drop-ico" aria-hidden="true">
+          <UploadCloud size={30} strokeWidth={2} />
+        </div>
+        <h3>Upload the File Track report (.xlsx) to begin</h3>
+        <p className="mt">Drop the file here or click to browse. Uploaded columns are read using the saved File Track setup.</p>
+        <div className="ct-drop-formats">
+          <span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span>
+        </div>
+      </div></>;
+  }
+  if (loading || !data || !S) {
+    return <>{toolbar}{tabBar}{setupBanner}
+      <div className="ck-card ct-loading-card">
+        {loading && <div className="ct-loading-spinner" aria-hidden="true" />}
+        <div>
+          <div className="ct-loading-title">{loading ? "Loading tracker rows…" : "No data to show"}</div>
+          <p className="mt">{loading ? "Preparing production, fulfilment, and dispatch queues." : "Select a dataset or upload a new File Track workbook."}</p>
+        </div>
+      </div>
+    </>;
+  }
+
+  /* ---------- Production / Fulfilment pending ---------- */
+  const queueRows = (kind) => {
+    return kind === "pro" ? filteredQueues.P : filteredQueues.D;
+  };
+
+  const exportXlsx = (kind) => {
+    const L = queueRows(kind);
+    const o = L.map((r) => ({
+      "Process Date": fd(r.pd), "Bank name": r.cust, "File name": r.fn, "Perso Audit Sheet No": r.pa, "File Audit Sheet No": r.fa,
+      Qty: r.fq, "QC Qty": r.qc, "Ageing (Hrs)": Math.round(r.ag), "Qty bucket": r.bk === 1 ? `<=${engine.thr}` : `>${engine.thr}`,
+      "TAT status": r.tt, "TAT due": r.due, "Completed Status": "",
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(o), "Checklist");
+    XLSX.writeFile(wb, `Tracker_${kind === "pro" ? "Production" : "Fulfilment"}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const vQueue = (kind) => {
+    const K = kind === "pro";
+    const banks = bankNames;
+    const L = queueRows(kind);
+    const shown = L.slice(0, RENDER_LIMIT);
+    const stx = (r) => (K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
+    const stxTone = (r) => (K ? (r.qc === 0 ? "wr" : "am") : (r.ful > 0 ? "ok" : "am"));
+
+    const body = [];
+    let g = [];
+    const flush = () => {
+      if (g.length) body.push(
+        <tr className="ct-subrow" key={`s${g[0].i}`}>
+          <td colSpan={8}>Parent {g[0].pa} - {g.length} file(s) - Qty {fmt(sumBy(g, (r) => r.fq))}</td>
+          <td className="no-print" colSpan={3} />
+        </tr>);
+      g = [];
+    };
+    shown.forEach((r) => {
+      if (g.length && g[0].pa !== r.pa) flush();
+      g.push(r);
+      const TatIcon = TAT_ICON[r.tt];
+      body.push(
+        <tr key={r.i}>
+          <td className="ct-mono">{fd(r.pd)}</td>
+          <td><b>{r.cust}</b></td>
+          <td className="ct-fn" title={r.fn}>{r.fn}</td>
+          <td className="ct-mono">{r.pa}</td>
+          <td className="ct-mono">{r.fa}</td>
+          <td className="ct-num ct-mono">{fmt(r.fq)}</td>
+          <td className="ct-num ct-mono">{Math.round(r.ag)}</td>
+          <td><span className={`ct-status-pill t-${stxTone(r)}`}>{stx(r)}</span></td>
+          <td className="no-print"><span className="ct-bucket-pill">{r.bk === 1 ? `<=${engine.thr}` : `>${engine.thr}`}</span></td>
+          <td className="no-print ct-num ct-mono">{fmt(r.qc)}</td>
+          <td className="no-print">
+            <span className="ct-tat-cell">
+              <Chip tone={TAT_TONE[r.tt]} icon={TatIcon}>{r.tt}</Chip>
+              {r.due && <span className="ct-due-txt">{r.due}</span>}
+            </span>
+          </td>
+        </tr>);
+    });
+    flush();
+
+    return <>
+      <div className="ck-card ct-filter-card no-print">
+        <div className="ck-row ct-filter-row" style={{ alignItems: "flex-end" }}>
+          <label>
+            <span className="ct-lbl"><Building2 size={13} aria-hidden="true" /> Bank</span>
+            <select value={flt.bank} onChange={(e) => setFlt({ ...flt, bank: e.target.value })}>
+              <option value="">All banks</option>{banks.map((b) => <option key={b}>{b}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="ct-lbl"><Layers size={13} aria-hidden="true" /> Qty bucket</span>
+            <select value={flt.bk} onChange={(e) => setFlt({ ...flt, bk: e.target.value })}>
+              <option value="">All qty buckets</option>
+              <option value="1">Bucket 1: File Qty &lt;= {engine.thr}</option>
+              <option value="2">Bucket 2: File Qty &gt; {engine.thr}</option>
+            </select>
+          </label>
+          {!K && (
+            <label>
+              <span className="ct-lbl"><PackageCheck size={13} aria-hidden="true" /> Fulfilment</span>
+              <select value={flt.fu} onChange={(e) => setFlt({ ...flt, fu: e.target.value })}>
+                <option value="all">Fulfilment: All</option><option value="Yes">Fulfilment: Yes</option><option value="No">Fulfilment: No</option>
+              </select>
+            </label>
+          )}
+          <label className="ct-search-wrap" style={{ flex: 1, minWidth: 220 }}>
+            <span className="ct-lbl"><Search size={13} aria-hidden="true" /> Search</span>
+            <div className="ct-input-ico-box">
+              <Search size={15} className="ct-input-ico" aria-hidden="true" />
+              <input value={searchDraft} placeholder="Search file / audit sheet" onChange={(e) => setSearchDraft(e.target.value)} />
+            </div>
+          </label>
+          <label className={`ct-check ct-check-pill ${flt.br ? "active" : ""}`}>
+            <input type="checkbox" checked={flt.br} onChange={(e) => setFlt({ ...flt, br: e.target.checked })} />
+            <AlertCircle size={14} aria-hidden="true" />
+            <span>TAT breach only</span>
+          </label>
+          <div className="ct-filter-actions">
+            <button onClick={() => exportXlsx(kind)}>
+              <Download size={15} aria-hidden="true" />
+              <span>Export xlsx</span>
+            </button>
+            <button className="pri" onClick={() => window.print()}>
+              <Printer size={15} aria-hidden="true" />
+              <span>Print checklist</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="kpis no-print">
+        <div className="kpi">
+          <div className="kpi-header"><span className="kl">Files</span><span className="kpi-ico ac"><FileText size={16} aria-hidden="true" /></span></div>
+          <div className="kv">{fmt(L.length)}</div>
+        </div>
+        <div className="kpi info">
+          <div className="kpi-header"><span className="kl">Pending cards</span><span className="kpi-ico info"><CreditCard size={16} aria-hidden="true" /></span></div>
+          <div className="kv">{fmt(sumBy(L, (r) => (K ? r.fq - r.qc : r.fq)))}</div>
+        </div>
+        <div className="kpi am">
+          <div className="kpi-header"><span className="kl">Parent audit sheets</span><span className="kpi-ico am"><FolderKanban size={16} aria-hidden="true" /></span></div>
+          <div className="kv">{fmt(new Set(L.map((r) => r.pa)).size)}</div>
+        </div>
+        <div className="kpi wr">
+          <div className="kpi-header"><span className="kl">Oldest process date</span><span className="kpi-ico wr"><CalendarClock size={16} aria-hidden="true" /></span></div>
+          <div className="kv">{fd(minPd(L)) || "-"}</div>
+        </div>
+      </div>
+
+      <div className="scroll" style={{ maxHeight: "72vh" }}>
+        <table className="ct-table">
+          <thead><tr>
+            <th>Process Date</th><th>Bank name</th><th>File name</th><th>Perso Audit Sheet No</th><th>File Audit Sheet No</th>
+            <th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th><th>Completed Status</th>
+            <th className="no-print">Bucket</th><th className="no-print ct-num">QC Qty</th><th className="no-print">TAT</th>
+          </tr></thead>
+          <tbody>{body.length ? body : <tr><td colSpan={11} className="mt ct-empty-row">Nothing matches the current selection.</td></tr>}</tbody>
+        </table>
+      </div>
+      {L.length > RENDER_LIMIT && (
+        <div className="ct-note ct-limit-note">
+          <Info size={14} aria-hidden="true" />
+          <span>Showing first {fmt(RENDER_LIMIT)} rows — use filters or export for the rest.</span>
+        </div>
+      )}
+    </>;
+  };
+
+  /* ---------- Stage Summary ---------- */
+  const vSummary = () => {
+    const nm = { P: "Production pending", F: "Fulfilment pending", D: "Dispatch pending" };
+    const stageMeta = {
+      P: { tone: "am", tag: "Stage 1 · QC Queue", Icon: Factory },
+      F: { tone: "info", tag: "Stage 2 · Fulfilment", Icon: PackageCheck },
+      D: { tone: "ok", tag: "Stage 3 · Ready for DC", Icon: Truck },
+    };
+    const lines = [];
+    summaryAggregates.banks.forEach(({ name, stats }) => {
+      const c = [stats.P, stats.F, stats.D];
+      if (c.every((x) => !x.pa)) return;
+      lines.push(
+        <tr key={name}>
+          <td className="ct-bank-col"><b>{name}</b></td>
+          {c.map((x, i) => x.pa
+            ? [
+              <td key={`a${i}`} className="ct-num ct-mono ct-grp-start">{fmt(x.pa)}</td>,
+              <td key={`b${i}`} className="ct-num ct-mono"><b>{fmt(x.c)}</b></td>,
+              <td key={`c${i}`} className="ct-mono">{fd(x.o)}</td>,
+            ]
+            : [
+              <td key={`a${i}`} className="ct-num ct-dash ct-grp-start">—</td>,
+              <td key={`b${i}`} className="ct-num ct-dash">—</td>,
+              <td key={`c${i}`} className="ct-dash">—</td>,
+            ])}
+        </tr>);
     });
     return <>
-      <div className="kpis">
-        <div className="kpi"><div className="kl">{label('dispatchNo')}s</div><div className="kv">{num(data.dispatches.length)}</div></div>
-        <div className="kpi"><div className="kl">Jobs</div><div className="kv">{num(sum(data.dispatches, g => g.jobs))}</div></div>
-        <div className="kpi"><div className="kl">Cards</div><div className="kv">{num(sum(data.dispatches, g => g.cards))}</div></div>
-        <div className="kpi am"><div className="kl">Partial</div><div className="kv">{num(part.length)}</div><div className="ks">balance still pending</div></div>
+      <div className="ct-stage-grid">
+        {Object.keys(stageMeta).map((k) => {
+          const s = summaryAggregates.stages[k];
+          const { tone, tag, Icon } = stageMeta[k];
+          return (
+            <div className={`ck-card ct-stage-card st-${tone}`} key={k}>
+              <div className="ct-stage-head">
+                <div className="ct-card-title">
+                  <span className={`ct-icon-box ${tone}`}><Icon size={18} aria-hidden="true" /></span>
+                  <div>
+                    <div className="ct-stage-title">{nm[k]}</div>
+                    <span className="ct-stage-tag">{tag}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="ct-stage-kpis">
+                <div className="ct-mini-kpi">
+                  <div className="kl">Pending parent sheets</div>
+                  <div className="kv">{fmt(s.pa)}</div>
+                </div>
+                <div className="ct-mini-kpi">
+                  <div className="kl">Pending cards</div>
+                  <div className="kv">{fmt(s.c)}</div>
+                </div>
+                <div className="ct-mini-kpi">
+                  <div className="kl">Oldest data date</div>
+                  <div className="kv ct-kv-date">{fd(s.o) || "-"}</div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <div className="ck-card">
-        <div className="card-h"><h3>By {label('dispatchDate').toLowerCase()} and {label('dispatchMode').toLowerCase()}</h3></div>
-        <Table rows={[...byDay.values()].sort((a, b) => b.date.localeCompare(a.date) || a.mode.localeCompare(b.mode))} cols={[
-          { h: label('dispatchDate'), f: r => fmtD(r.date) || '—' }, { h: label('dispatchMode'), f: r => r.mode },
-          { h: `${label('dispatchNo')}s`, n: 1, f: r => num(r.n) }, { h: 'Jobs', n: 1, f: r => num(r.jobs) }, { h: 'Cards', n: 1, f: r => num(r.cards) }
-        ]} />
+
+      <div className="ct-info-strip">
+        <Info size={15} className="ct-info-ico" aria-hidden="true" />
+        <span>
+          Completed items removed. <b>Production</b> = QC Qty is 0 or below File Qty. <b>Fulfilment</b> = QC done, DC pending, fulfilment not confirmed. <b>Dispatch</b> = QC done, DC pending, fulfilment confirmed.
+        </span>
       </div>
-      <div className="ck-card">
-        <div className="card-h"><h3>{label('dispatchNo')}s</h3></div>
-        <Table rows={data.dispatches.map(g => ({ ...g, key: `${g.no}|${g.date}` }))} cols={[
-          { h: label('dispatchNo'), f: g => g.no }, { h: label('dispatchDate'), f: g => fmtD(g.date) || '—' }, { h: label('dispatchMode'), f: g => g.mode },
-          { h: 'Jobs', n: 1, f: g => num(g.jobs) }, { h: 'Cards', n: 1, f: g => num(g.cards) }, { h: label('bank') + 's', f: g => g.banks.join(', ') },
-          { h: 'Status', f: g => (g.partial ? <Chip tone="am">Partial</Chip> : <Chip tone="ok">Complete</Chip>) }
-        ]} />
-      </div>
-      <div className="ck-card">
-        <div className="card-h"><h3>Partial: balance pending</h3></div>
-        <Table rows={part} cols={[
-          { h: label('bank'), f: j => j.f.bank }, { h: label('desc'), f: j => j.f.desc }, { h: label('dispatchNo'), f: j => j.f.dispatchNo },
-          { h: label('qty'), n: 1, f: j => num(j.f.qty) }, { h: label('dispatchQty'), n: 1, f: j => num(j.f.dispatchQty) }, { h: 'Balance', n: 1, f: j => <b>{num(j.pq)}</b> }
-        ]} />
+
+      <div className="scroll">
+        <table className="ct-table ct-summary-table">
+          <thead>
+            <tr>
+              <th rowSpan={2} className="ct-bank-col">Bank</th>
+              <th colSpan={3} className="ct-grp-th ct-grp-am ct-grp-start">Production</th>
+              <th colSpan={3} className="ct-grp-th ct-grp-info ct-grp-start">Fulfilment</th>
+              <th colSpan={3} className="ct-grp-th ct-grp-ok ct-grp-start">Dispatch</th>
+            </tr>
+            <tr>{[0, 1, 2].flatMap((i) => [
+              <th key={`p${i}`} className="ct-num ct-grp-start">Parent sheets</th>,
+              <th key={`c${i}`} className="ct-num">Cards</th>,
+              <th key={`o${i}`}>Oldest</th>,
+            ])}</tr>
+          </thead>
+          <tbody>{lines.length ? lines : <tr><td colSpan={10} className="mt ct-empty-row">No pending items found across any bank.</td></tr>}</tbody>
+        </table>
       </div>
     </>;
   };
 
-  const vJobs = () => {
-    const q = jobQ.trim().toLowerCase();
-    const L = jobs.filter(j =>
-      (!jobStage || (jobStage === '__done' ? !j.cur : j.cur === jobStage)) &&
-      (!q || [j.f.bank, j.f.desc, j.f.qcSheet, j.f.auditSheet, j.f.dispatchNo, j.f.flag].join(' ').toLowerCase().includes(q))).sort(fifo);
-    return <div className="ck-card">
-      <div className="ck-row" style={{ alignItems: 'flex-end', marginBottom: 10 }}>
-        <label style={{ flex: 1, minWidth: 220 }}>Search<input value={jobQ} onChange={e => setJobQ(e.target.value)} placeholder="Bank, job, QC sheet, audit no, dispatch no" /></label>
-        <label>Current stage<select value={jobStage} onChange={e => setJobStage(e.target.value)}>
-          <option value="">All</option>{stages.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}<option value="__done">{label('dispatchQty')}</option>
-        </select></label>
+  /* ---------- Dispatch Pending matrix ---------- */
+  const vDispatch = () => {
+    const { dates: d, rows: matrixRows, totals: tot, total: tt } = dispatchAggregates;
+    const lines = matrixRows.map((row) => {
+      return <tr key={row.key}>
+        <td className="ct-sticky-col"><b>{row.key}</b></td>
+        {d.map((x) => <td key={x} className="ct-num ct-mono">{row.byDate[x] ? fmt(row.byDate[x]) : ""}</td>)}
+        <td className="ct-num ct-mono ct-col-tot"><b>{row.total ? fmt(row.total) : ""}</b></td>
+      </tr>;
+    });
+    return <>
+      <div className="ck-card ct-filter-card no-print">
+        <div className="ck-row" style={{ justifyContent: "space-between", gap: 14 }}>
+          <label className={`ct-check ct-check-pill ${top6 ? "active" : ""}`}>
+            <input type="checkbox" checked={top6} onChange={(e) => setTop6(e.target.checked)} />
+            <Star size={14} aria-hidden="true" />
+            <span>Top 6 by pending qty (instead of Priority Customers)</span>
+          </label>
+          <div className="ct-inline-info">
+            <Info size={14} aria-hidden="true" />
+            <span>Dispatch pending = QC done and DC pending ({cfg.rules.dcStatuses}). Sum of File Qty by Process Date.</span>
+          </div>
+        </div>
       </div>
-      <div className="ct-note">{num(L.length)} jobs</div>
-      <Table limit={500} rows={L} cols={[
-        ...toCols([{ source: 'recv', label: label('recvDate') }, { source: 'flag' }, { source: 'bank' }, { source: 'desc' }, { source: 'qcSheet' }, { source: 'qty', numeric: true }]),
-        ...stages.map(s => ({ h: s.label, f: j => stateBadge(j.states[s.key]) })),
-        { h: 'Current stage', f: j => <StageChip k={j.cur} /> },
-        { h: label('dispatchNo'), f: j => j.f.dispatchNo }
-      ]} />
-    </div>;
+
+      <div className="ck-card ct-table-card" style={{ marginBottom: 0 }}>
+        <div className="ct-card-head">
+          <div className="ct-card-title">
+            <span className="ct-icon-box ok"><Truck size={16} aria-hidden="true" /></span>
+            <div>
+              <h3>Dispatch Pending Matrix</h3>
+              <p className="ct-card-sub">{top6 ? "Top 6 customers ranked by pending dispatch quantity" : "Grouped by configured Priority Customers"}</p>
+            </div>
+          </div>
+          <span className="ct-meta-pill">{fmt(tt)} total cards</span>
+        </div>
+        <div className="scroll">
+          <table className="ct-table">
+            <thead>
+              <tr>
+                <th className="ct-sticky-col">Customer name</th>
+                {d.map((x) => <th key={x} className="ct-num">{fd(x)}</th>)}
+                <th className="ct-num ct-col-tot">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines}
+              <tr className="ct-tot-row">
+                <td className="ct-sticky-col"><b>Total</b></td>
+                {d.map((x) => <td key={x} className="ct-num ct-mono"><b>{fmt(tot[x] || 0)}</b></td>)}
+                <td className="ct-num ct-mono ct-col-tot"><b>{fmt(tt)}</b></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>;
   };
 
   return <>
     {toolbar}
-    <div className="tabs no-print" style={{ marginBottom: 18 }}>
-      {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-    </div>
-    {{ pn: vPending, ov: vOverview, bt: vBatches, sc: vSchedule, dp: vDispatched, jb: vJobs }[tab]()}
+    {tabBar}
+    {setupBanner}
+    {tab === "sum" ? vSummary() : tab === "dis" ? vDispatch() : vQueue(tab === "ful" ? "ful" : "pro")}
   </>;
 }
 
 const CSS = `
-/* Card Job Tracker styles: every rule is scoped under .ctk-root so nothing leaks into the rest of the app */
-.ctk-root { box-sizing: border-box; padding: 4px 2px 24px; color: var(--tx); font-family: var(--font-sans); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
-.ctk-root *, .ctk-root *::before, .ctk-root *::after { box-sizing: border-box; }
-.ctk-root button, .ctk-root input, .ctk-root select, .ctk-root textarea { font-family: inherit; font-size: inherit; line-height: inherit; }
-.ctk-root h1, .ctk-root h2, .ctk-root h3 { font-family: var(--font-display); color: var(--tx); font-weight: 700; letter-spacing: -0.025em; margin: 0; }
-.ctk-root hr { border: 0; border-top: 1px solid var(--bd2); margin: 16px 0; }
-.ctk-root label { margin-bottom: 0; }
-.ctk-root p { margin-bottom: 0; }
-.ctk-root .ck-card { display: block; }
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+/* Card Tracker styles: every rule is scoped under .ctk-root so nothing leaks into the rest of the app */
 .ctk-root {
+  box-sizing: border-box;
+  padding: 6px 4px 28px;
+  color: var(--tx);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
   color-scheme: light;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-
-  
-  --sidebar-w: 256px;
-  --sidebar-collapsed-w: 72px;
-  --topbar-h: 64px;
-
-  
-  --bg: #f4f6f6;
-  --bg-mesh:
-    radial-gradient(880px 400px at 10% -6%, rgba(13, 148, 136, 0.08), transparent 65%),
-    radial-gradient(760px 380px at 94% 8%, rgba(245, 158, 11, 0.06), transparent 65%);
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sf: #ffffff;
   --sf2: #f7fafa;
   --sf-hover: #eef7f6;
-  --sf-glass: rgba(255, 255, 255, 0.86);
   --zebra: #f9fbfb;
   --on-ac: #ffffff;
-
-  
   --tx: #112224;
   --tx-muted: #334e52;
   --mt: #5f7a7e;
   --mt-light: #8ea5a8;
-
-  
   --bd: #d2e0e0;
   --bd2: #e3ecec;
-
-  
   --ac: #0d9488;
   --ac-h: #0f766e;
   --ac2: #e6f7f5;
@@ -549,133 +1135,181 @@ const CSS = `
   --ac-gradient: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
   --ac-gradient-hover: linear-gradient(135deg, #0d9488 0%, #115e59 100%);
   --ac-ring: rgba(13, 148, 136, 0.2);
-  --ac-glow: 0 8px 20px -6px rgba(13, 148, 136, 0.45);
-  --gold: #fbbf24;
-  --gold-warm: #f59e0b;
-
-  
-  --side-bg:
-    radial-gradient(280px 220px at 0% 0%, rgba(20, 184, 166, 0.22), transparent 70%),
-    radial-gradient(260px 220px at 100% 100%, rgba(245, 158, 11, 0.12), transparent 70%),
-    linear-gradient(180deg, #081c20 0%, #0d282e 56%, #11353c 100%);
-  --side-tx: #e0f2f1;
-  --side-mt: #8db3b6;
-  --side-hover: rgba(255, 255, 255, 0.08);
-  --side-active: linear-gradient(135deg, rgba(20, 184, 166, 0.26) 0%, rgba(245, 158, 11, 0.1) 100%);
-  --side-active-bd: rgba(94, 234, 212, 0.38);
-  --side-bd: rgba(255, 255, 255, 0.09);
-  --side-card: rgba(255, 255, 255, 0.06);
-  --side-icon-bg: rgba(255, 255, 255, 0.07);
-  --side-indicator: linear-gradient(180deg, #fbbf24 0%, #2dd4bf 100%);
-  --side-indicator-glow: rgba(251, 191, 36, 0.6);
-
-  
-  --hero-bg: linear-gradient(125deg, #081c20 0%, #0f333a 55%, #115e59 100%);
-  --hero-tx: #ffffff;
-  --hero-mt: rgba(224, 242, 241, 0.85);
-  --hero-glow-a: rgba(20, 184, 166, 0.38);
-  --hero-glow-b: rgba(245, 158, 11, 0.24);
-  --hero-grid: rgba(255, 255, 255, 0.05);
-
-  
+  --ac-glow: 0 8px 20px -6px rgba(13, 148, 136, 0.42);
   --th-bg: #edf5f5;
   --th-tx: #143337;
-
-  
-  --violet: #7c3aed;
-  --violet-bg: #f3e8ff;
-  --violet-bd: #ddd6fe;
-  --cyan: #0284c7;
-  --cyan-bg: #e0f2fe;
-  --cyan-bd: #bae6fd;
-  --teal: #0d9488;
-  --teal-bg: #ccfbf1;
-  --teal-bd: #99f6e4;
-
-  
   --ok: #059669;
   --ok-bg: #ecfdf5;
   --ok-bd: #a7f3d0;
-  --ok-gradient: linear-gradient(135deg, #10b981 0%, #059669 100%);
-
+  --info: #0284c7;
+  --info-bg: #e0f2fe;
+  --info-bd: #bae6fd;
   --am: #d97706;
   --am-bg: #fffbeb;
   --am-bd: #fde68a;
-  --am-gradient: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-
   --wr: #e11d48;
   --wb: #fff1f2;
   --wb-bd: #fecdd3;
-  --wr-gradient: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-
-  
-  --toast-bg: #0c2328;
-  --toast-tx: #f0fdfa;
-  --toast-ok: #34d399;
-  --toast-er: #fb7185;
-  --toast-wn: #fbbf24;
-  --toast-in: #2dd4bf;
-  --toast-close: #94b3b6;
-
-  
-  --scrim: rgba(7, 20, 24, 0.62);
-
-  
   --sh-xs: 0 1px 2px 0 rgba(12, 35, 40, 0.04);
   --sh-sm: 0 1px 3px 0 rgba(12, 35, 40, 0.06), 0 1px 2px -1px rgba(12, 35, 40, 0.04);
   --sh: 0 4px 12px -2px rgba(12, 35, 40, 0.07), 0 2px 5px -2px rgba(12, 35, 40, 0.04);
   --sh-md: 0 12px 26px -6px rgba(12, 35, 40, 0.12), 0 4px 10px -4px rgba(12, 35, 40, 0.05);
-  --sh-lg: 0 20px 40px -10px rgba(12, 35, 40, 0.16), 0 8px 16px -6px rgba(12, 35, 40, 0.07);
-  --sh-xl: 0 28px 56px -12px rgba(12, 35, 40, 0.25), 0 10px 20px -8px rgba(12, 35, 40, 0.1);
-
-  
-  --rad-xs: 4px;
   --rad-sm: 8px;
   --rad-md: 12px;
   --rad-lg: 16px;
-  --rad-xl: 22px;
   --rad-full: 9999px;
-
-  
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --trans: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .ctk-root *, .ctk-root *::before, .ctk-root *::after { box-sizing: border-box; }
-.ctk-root button, .ctk-root input, .ctk-root select, .ctk-root textarea {
-  font-family: inherit;
-  font-size: inherit;
-  line-height: inherit;
-}
-.ctk-root button {
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-}
+.ctk-root button, .ctk-root input, .ctk-root select { font-family: inherit; font-size: inherit; line-height: inherit; }
 .ctk-root ::-webkit-scrollbar { width: 8px; height: 8px; }
 .ctk-root ::-webkit-scrollbar-track { background: transparent; }
-.ctk-root ::-webkit-scrollbar-thumb {
-  background: var(--bd);
-  border-radius: var(--rad-full);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
+.ctk-root ::-webkit-scrollbar-thumb { background: var(--bd); border-radius: var(--rad-full); border: 2px solid transparent; background-clip: padding-box; }
 .ctk-root ::-webkit-scrollbar-thumb:hover { background: var(--mt-light); background-clip: padding-box; }
-.ctk-root :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
-.ctk-root h1, .ctk-root h2, .ctk-root h3, .ctk-root h4, .ctk-root h5, .ctk-root h6 {
-  font-family: var(--font-display);
-  color: var(--tx);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+
+.ctk-root h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--tx);
+  line-height: 1.3;
 }
-.ctk-root a { color: var(--ac); text-decoration: none; transition: color var(--trans); }
-.ctk-root a:hover { color: var(--ac-h); }
-.ctk-root hr { border: 0; border-top: 1px solid var(--bd2); margin: 16px 0; }
-.ctk-root ::selection { background: var(--ac-ring); }
+.ctk-root p { margin: 0; }
+.ctk-root .mt { color: var(--mt); font-size: 12.5px; }
+.ctk-root .ct-mono { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Cards & headers */
+.ctk-root .ck-card {
+  position: relative;
+  display: block;
+  margin: 0 0 18px;
+  padding: 20px 22px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-lg);
+  background: var(--sf);
+  box-shadow: var(--sh-sm);
+  transition: border-color var(--trans), box-shadow var(--trans);
+}
+.ctk-root .ck-card:hover { border-color: var(--bd); }
+.ctk-root .ck-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ctk-root .ct-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--bd2);
+}
+.ctk-root .ct-card-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.ctk-root .ct-card-sub { margin-top: 2px; font-size: 12px; color: var(--mt); font-weight: 500; }
+.ctk-root .ct-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+.ctk-root .ct-icon-box.ac { background: var(--ac2); color: var(--ac); border-color: var(--ac-bd); }
+.ctk-root .ct-icon-box.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
+.ctk-root .ct-icon-box.info { background: var(--info-bg); color: var(--info); border-color: var(--info-bd); }
+.ctk-root .ct-icon-box.am { background: var(--am-bg); color: var(--am); border-color: var(--am-bd); }
+.ctk-root .ct-icon-box.wr { background: var(--wb); color: var(--wr); border-color: var(--wb-bd); }
+
+/* Toolbar */
+.ctk-root .ct-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-lg);
+  background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
+  box-shadow: var(--sh-sm);
+}
+.ctk-root .ct-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  flex: 1 1 440px;
+  min-width: 0;
+}
+.ctk-root .ct-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ctk-root .ct-toolbar-controls > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--mt);
+}
+.ctk-root .ct-field-dataset { flex: 1 1 260px; max-width: 420px; min-width: 210px; }
+.ctk-root .ct-field-ason { flex: 0 0 auto; min-width: 205px; }
+.ctk-root .ct-toolbar-controls > label select,
+.ctk-root .ct-toolbar-controls > label input { min-height: 38px; margin-top: 2px; }
+.ctk-root .ct-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tx-muted);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.ctk-root .ct-ds-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+.ctk-root .ct-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: var(--rad-full);
+  background: var(--ac2);
+  color: var(--ac-h);
+  border: 1px solid var(--ac-bd);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ctk-root .ct-meta-pill.subtle {
+  background: var(--sf);
+  color: var(--mt);
+  border-color: var(--bd2);
+  font-weight: 600;
+}
+
+/* Tabs */
+.ctk-root .ct-tabs-bar { margin-bottom: 16px; }
 .ctk-root .tabs {
   display: inline-flex;
   gap: 5px;
   flex-wrap: wrap;
-  margin: 0 0 22px;
   padding: 5px;
   border: 1px solid var(--bd2);
   border-radius: var(--rad-lg);
@@ -684,7 +1318,7 @@ const CSS = `
 }
 .ctk-root .tabs button {
   min-height: 36px;
-  padding: 6px 16px;
+  padding: 6px 14px;
   border: 0;
   border-radius: var(--rad-md);
   background: transparent;
@@ -693,112 +1327,53 @@ const CSS = `
   font-weight: 600;
   box-shadow: none;
   cursor: pointer;
-  transition: all var(--trans);
 }
-.ctk-root .tabs button:hover { color: var(--ac); background: var(--ac2); box-shadow: none; border: 0; }
+.ctk-root .tabs button:hover { color: var(--ac); background: var(--ac2); transform: none; }
 .ctk-root .tabs button.on {
   background: var(--ac-gradient);
   color: var(--on-ac);
   font-weight: 700;
   box-shadow: var(--ac-glow);
-  transform: none;
 }
-.ctk-root .ck-card {
-  position: relative;
-  margin: 0 0 22px;
-  padding: 24px 26px;
-  border: 1px solid var(--bd2);
-  border-radius: var(--rad-lg);
-  background: var(--sf);
-  box-shadow: var(--sh-sm);
-  transition: border-color var(--trans), box-shadow var(--trans);
-}
-.ctk-root .ck-card:hover { box-shadow: var(--sh); border-color: var(--bd); }
-.ctk-root .card-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--bd2);
-}
-.ctk-root h3 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 12px;
-  color: var(--tx);
-  font-size: 16px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  line-height: 1.35;
-}
-.ctk-root .card-h h3 { margin: 0; }
-.ctk-root .mt { color: var(--mt); font-size: 12.5px; }
-.ctk-root p.mt { max-width: 90ch; line-height: 1.65; margin: 6px 0 14px; }
-.ctk-root .upload-dropzone {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 30px 24px;
-  border: 2px dashed var(--ac-bd);
-  border-radius: var(--rad-lg);
-  background: linear-gradient(180deg, var(--ac2) 0%, var(--sf2) 100%);
-  text-align: center;
-  cursor: pointer;
-  transition: border-color var(--trans), background var(--trans), transform var(--trans), box-shadow var(--trans);
-}
-.ctk-root .upload-dropzone:hover, .ctk-root .upload-dropzone.dragging {
-  border-color: var(--ac);
-  background: var(--ac2);
-  transform: translateY(-1px);
-  box-shadow: 0 10px 24px -10px var(--ac-ring);
-}
-.ctk-root .upload-dropzone-icon {
+.ctk-root .tabs button.on:hover { background: var(--ac-gradient-hover); color: var(--on-ac); }
+.ctk-root .ct-tab-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  background: var(--ac-gradient);
-  color: var(--on-ac);
-  box-shadow: var(--ac-glow);
-}
-.ctk-root .upload-dropzone strong {
-  font-family: var(--font-display);
-  font-size: 15px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--rad-full);
+  background: var(--sf2);
+  border: 1px solid var(--bd2);
+  color: var(--tx-muted);
+  font-size: 11px;
   font-weight: 750;
-  color: var(--tx);
+  font-variant-numeric: tabular-nums;
 }
-.ctk-root .upload-dropzone span {
-  font-size: 12.5px;
-  color: var(--mt);
+.ctk-root .tabs button.on .ct-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: var(--on-ac);
 }
+
+/* Buttons */
 .ctk-root button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 8px 18px;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 16px;
   border: 1px solid var(--bd);
   border-radius: var(--rad-md);
   background: var(--sf);
   color: var(--tx);
   font-size: 13px;
   font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
   cursor: pointer;
   box-shadow: var(--sh-xs);
-  transition: background-color var(--trans), border-color var(--trans),
-              box-shadow var(--trans), transform var(--trans), color var(--trans);
+  transition: all var(--trans);
 }
 .ctk-root button:hover {
   background: var(--sf2);
@@ -807,44 +1382,25 @@ const CSS = `
   box-shadow: var(--sh-sm);
 }
 .ctk-root button:active { transform: translateY(1px); }
-.ctk-root button.on, .ctk-root button.pri {
+.ctk-root button.pri {
   background: var(--ac-gradient);
   color: var(--on-ac);
-  border: 1px solid transparent;
+  border-color: transparent;
   box-shadow: var(--ac-glow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
-.ctk-root button.on:hover, .ctk-root button.pri:hover {
+.ctk-root button.pri:hover {
   background: var(--ac-gradient-hover);
   color: var(--on-ac);
   border-color: transparent;
-  box-shadow: var(--ac-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transform: translateY(-1px);
 }
-.ctk-root button.on:active, .ctk-root button.pri:active { transform: translateY(1px); }
-.ctk-root button.sm {
-  min-height: 32px;
-  padding: 4px 12px;
-  font-size: 12px;
-  border-radius: var(--rad-sm);
-  font-weight: 600;
-}
-.ctk-root button.dg {
-  color: var(--wr);
-  border-color: var(--wb-bd);
-  background: transparent;
-}
-.ctk-root button.dg:hover {
-  background: var(--wb);
-  color: var(--wr);
-  border-color: var(--wr);
-}
-.ctk-root button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none !important;
-  box-shadow: none !important;
-  pointer-events: none;
-}
+.ctk-root button.sm { min-height: 32px; padding: 4px 12px; font-size: 12px; border-radius: var(--rad-sm); font-weight: 600; }
+.ctk-root button.ct-icon-btn { width: 32px; padding: 0; }
+.ctk-root button.dg { color: var(--wr); border-color: var(--wb-bd); background: var(--sf); }
+.ctk-root button.dg:hover { background: var(--wb); border-color: var(--wr); color: var(--wr); }
+.ctk-root button:disabled { opacity: 0.48; cursor: not-allowed; pointer-events: none; box-shadow: none; }
+
+/* Inputs & Labels */
 .ctk-root label {
   display: block;
   margin-bottom: 14px;
@@ -853,91 +1409,198 @@ const CSS = `
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.ctk-root input, .ctk-root select, .ctk-root textarea {
+.ctk-root input, .ctk-root select {
   width: 100%;
-  min-height: 44px;
-  margin-top: 6px;
-  padding: 10px 14px;
+  min-height: 38px;
+  margin-top: 5px;
+  padding: 7px 12px;
   border: 1px solid var(--bd);
   border-radius: var(--rad-md);
   outline: none;
   background: var(--sf);
   color: var(--tx);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
-  transition: border-color var(--trans), box-shadow var(--trans), background-color var(--trans);
+  transition: border-color var(--trans), box-shadow var(--trans);
 }
-.ctk-root input:hover, .ctk-root select:hover, .ctk-root textarea:hover { border-color: var(--ac-bd); }
-.ctk-root input:focus, .ctk-root select:focus, .ctk-root textarea:focus {
-  border-color: var(--ac);
-  box-shadow: 0 0 0 4px var(--ac-ring);
-  background: var(--sf);
-}
-.ctk-root input::placeholder, .ctk-root textarea::placeholder { color: var(--mt-light); opacity: 0.9; }
-.ctk-root input[type="checkbox"] {
-  width: 18px;
-  min-height: 18px;
-  height: 18px;
-  margin: 0;
-  border-radius: var(--rad-xs);
-  accent-color: var(--ac);
-  cursor: pointer;
-}
-.ctk-root input[type="file"] {
-  min-height: 72px;
-  padding: 14px 16px;
-  border: 2px dashed var(--ac-bd);
-  border-radius: var(--rad-lg);
-  background: var(--ac2);
-  color: var(--tx-muted);
-  cursor: pointer;
-  transition: all var(--trans);
-}
-.ctk-root input[type="file"]:hover { border-color: var(--ac); background: var(--sf-hover); }
-.ctk-root input[type="file"]::file-selector-button {
-  margin: 0 16px 0 0;
-  padding: 9px 18px;
-  border: 0;
-  border-radius: var(--rad-sm);
-  background: var(--ac-gradient);
-  color: var(--on-ac);
-  font: inherit;
-  font-weight: 700;
-  font-size: 12.5px;
-  cursor: pointer;
-  box-shadow: var(--ac-glow);
-  transition: all var(--trans);
-}
-.ctk-root input[type="file"]::file-selector-button:hover { background: var(--ac-gradient-hover); }
-.ctk-root textarea {
-  min-height: 88px;
-  resize: vertical;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
-}
+.ctk-root input:hover, .ctk-root select:hover { border-color: var(--ac-bd); }
+.ctk-root input:focus, .ctk-root select:focus { border-color: var(--ac); box-shadow: 0 0 0 3px var(--ac-ring); }
 .ctk-root select {
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2362718d' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
-  background-position: right 12px center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%235f7a7e' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center;
   background-repeat: no-repeat;
-  background-size: 18px;
-  padding-right: 38px;
+  background-size: 16px;
+  padding-right: 32px;
   appearance: none;
   -webkit-appearance: none;
 }
-.ctk-root .ck-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ctk-root input[type="checkbox"] { width: 16px; min-height: 16px; height: 16px; margin: 0; accent-color: var(--ac); cursor: pointer; }
+
+.ctk-root .ct-input-ico-box { position: relative; margin-top: 5px; }
+.ctk-root .ct-input-ico-box input { margin-top: 0; padding-left: 34px; }
+.ctk-root .ct-input-ico {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--mt-light);
+  pointer-events: none;
+}
+
+.ctk-root .ct-check { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; cursor: pointer; user-select: none; }
+.ctk-root .ct-check-pill {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--bd);
+  border-radius: var(--rad-md);
+  background: var(--sf2);
+  color: var(--tx-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: all var(--trans);
+}
+.ctk-root .ct-check-pill:hover { border-color: var(--ac-bd); color: var(--tx); }
+.ctk-root .ct-check-pill.active {
+  background: var(--ac2);
+  border-color: var(--ac);
+  color: var(--ac-h);
+}
+
+/* Filter Card */
+.ctk-root .ct-filter-card { padding: 14px 18px; margin-bottom: 16px; }
+.ctk-root .ct-filter-row { gap: 12px; }
+.ctk-root .ct-filter-row label { flex: 1 1 155px; margin: 0; }
+.ctk-root .ct-filter-row label.ct-check { flex: 0 0 auto; }
+.ctk-root .ct-filter-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Warning & Info Banners */
+.ctk-root .ct-warn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--am-bd);
+  border-left: 4px solid var(--am);
+  border-radius: var(--rad-md);
+  background: var(--am-bg);
+  color: #7c4a03;
+  font-size: 13px;
+  box-shadow: var(--sh-xs);
+}
+.ctk-root .ct-warn-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(217, 119, 6, 0.14);
+  color: var(--am);
+  flex-shrink: 0;
+}
+.ctk-root .ct-warn-hint { opacity: 0.9; }
+.ctk-root .ct-info-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-md);
+  background: var(--sf2);
+  color: var(--tx-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ctk-root .ct-info-ico { color: var(--ac); flex-shrink: 0; }
+.ctk-root .ct-inline-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--mt);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ctk-root .ct-inline-info svg { color: var(--ac); flex-shrink: 0; }
+
+/* Stage Summary Cards */
+.ctk-root .ct-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 14px;
+}
+@media (max-width: 1080px) {
+  .ctk-root .ct-stage-grid { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+}
+.ctk-root .ct-stage-card {
+  --stage-ac: var(--ac);
+  margin-bottom: 0;
+  padding: 18px 20px;
+  background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
+  overflow: hidden;
+}
+.ctk-root .ct-stage-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--stage-ac);
+}
+.ctk-root .ct-stage-card.st-am { --stage-ac: var(--am); }
+.ctk-root .ct-stage-card.st-info { --stage-ac: var(--info); }
+.ctk-root .ct-stage-card.st-ok { --stage-ac: var(--ok); }
+.ctk-root .ct-stage-card:hover { transform: translateY(-2px); box-shadow: var(--sh); }
+.ctk-root .ct-stage-head { margin-bottom: 14px; }
+.ctk-root .ct-stage-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--tx);
+  letter-spacing: -0.02em;
+}
+.ctk-root .ct-stage-tag { font-size: 11.5px; font-weight: 650; color: var(--mt); }
+.ctk-root .ct-stage-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bd2);
+}
+.ctk-root .ct-mini-kpi { min-width: 0; }
+.ctk-root .ct-mini-kpi .kl {
+  color: var(--mt);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.25;
+}
+.ctk-root .ct-mini-kpi .kv {
+  margin-top: 5px;
+  color: var(--tx);
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.ctk-root .ct-mini-kpi .kv.ct-kv-date { font-size: 14.5px; padding-top: 3px; }
+
+/* KPI Strip (Production / Fulfilment Pending) */
 .ctk-root .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 16px;
-  margin: 0 0 22px;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 14px;
+  margin: 0 0 16px;
 }
 .ctk-root .kpi {
   --kpi-accent: var(--ac);
   position: relative;
   min-width: 0;
-  padding: 18px 20px 16px;
+  padding: 16px 18px 14px;
   border: 1px solid var(--bd2);
   border-radius: var(--rad-lg);
   background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
@@ -945,93 +1608,87 @@ const CSS = `
   overflow: hidden;
   transition: transform var(--trans), box-shadow var(--trans), border-color var(--trans);
 }
-.ctk-root .kpi::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 4px;
-  background: var(--kpi-accent);
-}
+.ctk-root .kpi::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--kpi-accent); }
 .ctk-root .kpi::after {
   content: "";
   position: absolute;
-  right: -28px;
-  top: -28px;
-  width: 96px;
-  height: 96px;
+  right: -24px;
+  top: -24px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--kpi-accent) 9%, transparent);
   pointer-events: none;
 }
-.ctk-root .kpi:hover { transform: translateY(-3px); box-shadow: var(--sh-md); border-color: var(--ac-bd); }
+.ctk-root .kpi:hover { transform: translateY(-2px); box-shadow: var(--sh); border-color: var(--ac-bd); }
+.ctk-root .kpi.info { --kpi-accent: var(--info); }
+.ctk-root .kpi.am { --kpi-accent: var(--am); }
+.ctk-root .kpi.wr { --kpi-accent: var(--wr); }
 .ctk-root .kpi-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ctk-root .kpi-header svg {
+.ctk-root .kpi-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  padding: 8px;
-  border-radius: 10px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  opacity: 1 !important;
 }
+.ctk-root .kpi-ico.ac { background: var(--ac2); color: var(--ac); }
+.ctk-root .kpi-ico.info { background: var(--info-bg); color: var(--info); }
+.ctk-root .kpi-ico.am { background: var(--am-bg); color: var(--am); }
+.ctk-root .kpi-ico.wr { background: var(--wb); color: var(--wr); }
 .ctk-root .kpi .kl {
   color: var(--mt);
   font-size: 11px;
   font-weight: 750;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 .ctk-root .kpi .kv {
-  margin-top: 10px;
+  margin-top: 8px;
   color: var(--tx);
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
   line-height: 1.15;
-  overflow-wrap: anywhere;
 }
-.ctk-root .kpi .ks {
-  margin-top: 8px;
-  color: var(--mt);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.35;
-}
-.ctk-root .kpi.ok { --kpi-accent: var(--ok); }
-.ctk-root .kpi.ok .kv { color: var(--ok); }
-.ctk-root .kpi.am { --kpi-accent: var(--am); }
-.ctk-root .kpi.am .kv { color: var(--am); }
-.ctk-root .kpi.wr { --kpi-accent: var(--wr); }
-.ctk-root .kpi.wr .kv { color: var(--wr); }
-.ctk-root .chips {
+
+/* Grids & Master Layout */
+.ctk-root .ct-g2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 18px; }
+.ctk-root .ct-g2 > .ck-card { margin-bottom: 0; }
+.ctk-root .ct-master-bar {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
-  max-height: 124px;
-  overflow-y: auto;
-  margin: 18px 0;
-  padding: 4px 2px;
-}
-.ctk-root .chips button {
-  min-height: 32px;
-  padding: 5px 14px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
   border: 1px solid var(--bd2);
-  border-radius: var(--rad-full);
+  border-radius: var(--rad-md);
   background: var(--sf2);
-  color: var(--tx-muted);
-  font-size: 12px;
-  font-weight: 600;
-  box-shadow: none;
 }
-.ctk-root .chips button:hover { background: var(--ac2); color: var(--ac); border-color: var(--ac-bd); }
-.ctk-root .chips button.on {
-  background: var(--ac-gradient);
-  color: var(--on-ac);
-  border-color: transparent;
-  box-shadow: var(--ac-glow);
-  font-weight: 700;
+.ctk-root .ct-master-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctk-root .ct-master-subbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-md);
+  background: var(--sf2);
 }
+.ctk-root .ct-add-row input { flex: 1 1 260px; margin-top: 0; min-height: 34px; }
+.ctk-root .ct-cust-cell { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.ctk-root .ct-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ctk-root .ct-dot.am { background: var(--am); box-shadow: 0 0 0 3px var(--am-bg); }
+.ctk-root .ct-row-unmapped td { background: color-mix(in srgb, var(--am-bg) 45%, var(--sf)) !important; }
+
+/* Tables */
+.ctk-root .ct-table-card { padding: 18px 20px; }
 .ctk-root .scroll {
   overflow: auto;
   max-height: 600px;
@@ -1040,109 +1697,183 @@ const CSS = `
   background: var(--sf);
   box-shadow: var(--sh-xs);
 }
-.ctk-root table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 12.5px;
-  font-family: var(--font-sans);
-}
-.ctk-root td, .ctk-root th {
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--bd2);
-  white-space: nowrap;
-}
+.ctk-root table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.ctk-root td, .ctk-root th { padding: 9px 13px; border-bottom: 1px solid var(--bd2); white-space: nowrap; text-align: left; }
+.ctk-root td input, .ctk-root td select { margin-top: 0; min-height: 34px; padding: 4px 10px; }
 .ctk-root th {
   position: sticky;
   top: 0;
   z-index: 5;
   background: var(--th-bg);
   color: var(--th-tx);
-  text-align: left;
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   border-bottom: 2px solid var(--ac);
 }
-.ctk-root tbody tr:where(:nth-child(even)) td { background: var(--zebra); }
-.ctk-root tbody tr { transition: background-color 0.12s ease; }
+.ctk-root .ct-summary-table thead tr:first-child th { border-bottom: 1px solid var(--bd); text-align: center; }
+.ctk-root .ct-summary-table thead tr:first-child th.ct-bank-col { text-align: left; border-bottom: 2px solid var(--ac); }
+.ctk-root .ct-summary-table thead tr:nth-child(2) th { top: 33px; z-index: 4; }
+.ctk-root .ct-grp-th.ct-grp-am { background: #fef3c7; color: #92400e; }
+.ctk-root .ct-grp-th.ct-grp-info { background: #e0f2fe; color: #075985; }
+.ctk-root .ct-grp-th.ct-grp-ok { background: #d1fae5; color: #065f46; }
+.ctk-root .ct-grp-start { border-left: 2px solid var(--bd2); }
+.ctk-root .ct-dash { color: var(--mt-light); }
+
+.ctk-root tbody tr:nth-child(even) td { background: var(--zebra); }
+.ctk-root tbody tr:hover td { background: var(--sf-hover); }
 .ctk-root tbody tr:last-child td { border-bottom: 0; }
-.ctk-root .ct-chip {
-  display: inline-block; padding: 2px 9px; border-radius: var(--rad-full);
-  font-size: 11.5px; font-weight: 700; border: 1px solid transparent; white-space: nowrap;
+.ctk-root .ct-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ctk-root .ct-fn { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+.ctk-root .ct-subrow td { display: none; background: var(--ac2) !important; font-weight: 650; }
+.ctk-root .ct-empty-row { text-align: center; padding: 28px !important; font-weight: 600; }
+.ctk-root .ct-sticky-col { position: sticky; left: 0; z-index: 3; background: var(--sf); border-right: 1px solid var(--bd2); }
+.ctk-root thead th.ct-sticky-col { z-index: 6; background: var(--th-bg); }
+.ctk-root tbody tr:nth-child(even) td.ct-sticky-col { background: var(--zebra); }
+.ctk-root tbody tr:hover td.ct-sticky-col { background: var(--sf-hover); }
+.ctk-root .ct-col-tot { background: color-mix(in srgb, var(--ac2) 55%, var(--sf)) !important; border-left: 1px solid var(--bd); }
+.ctk-root thead th.ct-col-tot { background: #dff1ef !important; }
+.ctk-root tr.ct-tot-row td {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: var(--ac2) !important;
+  color: var(--tx);
+  border-top: 2px solid var(--ac);
+  border-bottom: 0;
+  font-size: 13px;
 }
-.ctk-root .ct-chip.t-ac { background: var(--ac2); color: var(--ac); border-color: var(--ac-bd); }
-.ctk-root .ct-chip.t-violet { background: var(--violet-bg); color: var(--violet); border-color: var(--violet-bd); }
-.ctk-root .ct-chip.t-cyan { background: var(--cyan-bg); color: var(--cyan); border-color: var(--cyan-bd); }
-.ctk-root .ct-chip.t-teal { background: var(--teal-bg); color: var(--teal); border-color: var(--teal-bd); }
+.ctk-root tr.ct-tot-row td.ct-sticky-col { z-index: 6; background: var(--ac2) !important; }
+
+/* Badges & Chips */
+.ctk-root .ct-note { color: var(--mt); font-size: 12.5px; margin: 6px 0; }
+.ctk-root .ct-limit-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+.ctk-root .ct-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--rad-full);
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
 .ctk-root .ct-chip.t-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
 .ctk-root .ct-chip.t-am { background: var(--am-bg); color: var(--am); border-color: var(--am-bd); }
 .ctk-root .ct-chip.t-wr { background: var(--wb); color: var(--wr); border-color: var(--wb-bd); }
 .ctk-root .ct-chip.t-mt { background: var(--sf2); color: var(--mt); border-color: var(--bd2); }
-.ctk-root .ct-table th, .ctk-root .ct-table td { white-space: nowrap; }
-.ctk-root .ct-table .ct-num { text-align: right; font-variant-numeric: tabular-nums; }
-.ctk-root .ct-note { color: var(--mt); font-size: 12.5px; margin: 6px 0; }
-.ctk-root .ct-bar { height: 7px; min-width: 90px; background: var(--bd2); border-radius: var(--rad-full); overflow: hidden; }
-.ctk-root .ct-bar i { display: block; height: 100%; background: var(--ok); border-radius: var(--rad-full); }
-.ctk-root .ct-bar-wrap { display: flex; align-items: center; gap: 8px; }
-.ctk-root .ct-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: flex-end;
-  margin-bottom: 18px;
-  padding: 14px 18px;
+.ctk-root .ct-tat-cell { display: inline-flex; align-items: center; gap: 7px; }
+.ctk-root .ct-due-txt { font-family: var(--font-mono); font-size: 11.5px; color: var(--mt); }
+.ctk-root .ct-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--rad-full);
+  font-size: 11.5px;
+  font-weight: 650;
+  border: 1px solid transparent;
+}
+.ctk-root .ct-status-pill.t-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
+.ctk-root .ct-status-pill.t-am { background: var(--am-bg); color: var(--am); border-color: var(--am-bd); }
+.ctk-root .ct-status-pill.t-wr { background: var(--wb); color: var(--wr); border-color: var(--wb-bd); }
+.ctk-root .ct-bucket-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--rad-sm);
+  background: var(--sf2);
   border: 1px solid var(--bd2);
-  border-radius: var(--rad-lg);
-  background: var(--sf);
-  box-shadow: var(--sh-sm);
+  color: var(--tx-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
 }
-.ctk-root .ct-toolbar > label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 11.5px; font-weight: 700; color: var(--mt); }
-.ctk-root .ct-toolbar > label select, .ctk-root .ct-toolbar > label input { min-height: 38px; margin-top: 2px; }
-.ctk-root .ct-toolbar .ct-spacer { margin-left: auto; }
-.ctk-root .ct-filter-card { padding: 16px 18px; }
-.ctk-root .ct-filter-card .ct-stage-chips {
-  flex-wrap: nowrap;
-  max-height: none;
-  overflow-x: auto;
-  overflow-y: hidden;
-  margin: 0 0 10px;
-  padding: 2px 1px 6px;
-}
-.ctk-root .ct-filter-card .ct-stage-chips button { flex: 0 0 auto; }
-.ctk-root .ct-filter-row { flex-wrap: nowrap; gap: 10px; }
-.ctk-root .ct-filter-row label { flex: 1 1 0; min-width: 130px; margin: 0; }
-.ctk-root .ct-filter-row label select, .ctk-root .ct-filter-row label input { min-width: 0; }
-@media (max-width: 1100px) {
-.ctk-root .ct-filter-row { flex-wrap: wrap; }
-.ctk-root .ct-filter-row label { flex: 1 1 180px; }
-}
-.ctk-root .ct-menu-wrap { position: relative; display: inline-block; }
-.ctk-root .ct-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 270px; padding: 6px;
-  background: var(--sf); border: 1px solid var(--bd); border-radius: var(--rad-md); box-shadow: var(--sh-lg);
-}
-.ctk-root .ct-menu button {
-  display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; text-align: left;
-  background: none; border: 0; box-shadow: none; padding: 8px 10px; border-radius: var(--rad-sm); color: var(--tx);
-}
-.ctk-root .ct-menu button:hover { background: var(--sf-hover); }
-.ctk-root .ct-menu hr { border: 0; border-top: 1px solid var(--bd2); margin: 4px 0; }
+
+/* Dropzone & Loading */
 .ctk-root .ct-drop {
-  border: 2px dashed var(--bd); border-radius: var(--rad-lg); padding: 48px 20px; text-align: center; background: var(--sf);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 2px dashed var(--ac-bd);
+  border-radius: var(--rad-lg);
+  padding: 54px 24px;
+  text-align: center;
+  background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
+  box-shadow: var(--sh-sm);
+  cursor: pointer;
+  transition: all var(--trans);
 }
-.ctk-root .ct-drop.on { border-color: var(--ac); background: var(--ac2); }
-.ctk-root .kpi.ct-click { cursor: pointer; text-align: left; }
-.ctk-root .kpi.ct-click.on { border-color: var(--ac); background: var(--ac2); }
+.ctk-root .ct-drop-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  background: var(--ac2);
+  color: var(--ac);
+  border: 1px solid var(--ac-bd);
+  transition: all var(--trans);
+}
+.ctk-root .ct-drop.on, .ctk-root .ct-drop:hover {
+  border-color: var(--ac);
+  background: var(--ac2);
+  box-shadow: var(--sh);
+}
+.ctk-root .ct-drop.on .ct-drop-ico, .ctk-root .ct-drop:hover .ct-drop-ico {
+  background: var(--ac-gradient);
+  color: var(--on-ac);
+  border-color: transparent;
+  box-shadow: var(--ac-glow);
+  transform: translateY(-2px);
+}
+.ctk-root .ct-drop h3 { justify-content: center; font-size: 17px; }
+.ctk-root .ct-drop-formats { display: flex; gap: 6px; margin-top: 4px; }
+.ctk-root .ct-drop-formats span {
+  padding: 2px 9px;
+  border-radius: var(--rad-full);
+  background: var(--sf);
+  border: 1px solid var(--bd2);
+  color: var(--mt);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ctk-root .ct-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 24px;
+}
+.ctk-root .ct-loading-title { font-family: var(--font-display); font-weight: 750; color: var(--tx); font-size: 15px; }
+.ctk-root .ct-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid var(--ac-bd);
+  border-top-color: var(--ac);
+  animation: ctSpin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes ctSpin { to { transform: rotate(360deg); } }
 
 @media print {
+  @page { size: A4 landscape; margin: 8mm; }
   body * { visibility: hidden !important; }
   .ctk-root, .ctk-root * { visibility: visible !important; }
-  .ctk-root { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; color: #000 !important; }
+  .ctk-root { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; color: #000 !important; font-size: 10px; }
   .ctk-root .no-print { display: none !important; }
+  .ctk-root .scroll { max-height: none !important; border: 0; box-shadow: none; }
+  .ctk-root .ct-subrow td { display: table-cell; }
+  .ctk-root th { position: static; }
+  .ctk-root .ct-sticky-col { position: static; }
+  .ctk-root .ct-fn { max-width: 260px; }
+  .ctk-root .ck-card { border: 0; box-shadow: none; padding: 0; }
+  .ctk-root .ct-status-pill { border: 1px solid #999; background: transparent !important; color: #000 !important; }
 }
-
 `;
 
 /* ---------- page ---------- */
@@ -1155,6 +1886,16 @@ export default function CardTracker() {
     <div className="ctk-root">
       <style>{CSS}</style>
       <CardTrackerInner user={user} />
+    </div>
+  );
+}
+
+export function CardTrackerAdminMaster() {
+  const user = useMemo(() => ({ is_admin: true }), []);
+  return (
+    <div className="ctk-root">
+      <style>{CSS}</style>
+      <CardTrackerInner user={user} adminMasterOnly />
     </div>
   );
 }
