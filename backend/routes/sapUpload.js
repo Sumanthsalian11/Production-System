@@ -39,7 +39,7 @@ const norm = s => String(s ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').t
 
 // Posting Date -> "YYYY-MM-DD" (Excel serials, Date objects, DD-MM-YYYY, YYYY-MM-DD, DD-Mon-YYYY)
 function dkey(d) {
-  if (d instanceof Date && !isNaN(d)) return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (d instanceof Date && !isNaN(d)) return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   if (typeof d === "number" && d > 25000 && d < 80000) {
     return new Date(Math.round((Math.floor(d) - 25569) * 86400000)).toISOString().slice(0, 10);
   }
@@ -64,6 +64,16 @@ const toQty = (v) => {
 };
 
 /* ---------------- file readers: one object per Excel/CSV row ---------------- */
+// choose the sheet whose header has Posting Date + Card Description (skips LOGIC / pivot sheets)
+function pickSheet(file, preferred) {
+  const wb = XLSX.readFile(file, { sheetRows: 1 });
+  const hasCols = (n) => {
+    const h = (XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })[0] || []).map((x) => String(x).trim());
+    return h.includes("Posting Date") && h.includes("Card Description");
+  };
+  if (preferred && wb.SheetNames.includes(preferred) && hasCols(preferred)) return preferred;
+  return wb.SheetNames.find(hasCols) || wb.SheetNames[0];
+}
 async function* readLegacyExcelRows(file, preferredSheet) {
   const wb = XLSX.readFile(file, {
     cellDates: false,
@@ -74,7 +84,7 @@ async function* readLegacyExcelRows(file, preferredSheet) {
     dense: true
   });
   const pref = (preferredSheet || '').trim();
-  const name = wb.SheetNames.includes(pref) ? pref : wb.SheetNames[0];
+  const name = pickSheet(file, pref);
   const ws = name && wb.Sheets[name];
   if (!ws || !ws['!ref']) return;
 
@@ -111,10 +121,9 @@ function cellValue(value) {
 }
 
 async function* readStreamingExcelRows(file, preferredSheet) {
-  // SheetJS reads only workbook metadata here; worksheet cells are streamed below.
-  const metadata = XLSX.readFile(file, { bookSheets: true });
+  // only the header row of each sheet is read here; worksheet cells are streamed below.
   const preferred = (preferredSheet || '').trim();
-  const name = metadata.SheetNames.includes(preferred) ? preferred : metadata.SheetNames[0];
+  const name = pickSheet(file, preferred);
   if (!name) return;
 
   const workbook = new ExcelJS.stream.xlsx.WorkbookReader(file, {

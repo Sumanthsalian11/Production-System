@@ -456,13 +456,13 @@ async function runReport(user, body) {
   if (!map) throw httpError(400, `The variant map of template "${tpl.name}" no longer exists. Select a map again in Stock: Report Templates.`);
   if (!mapRows.length) throw httpError(400, `The variant map "${map.name}" has no rows.`);
 
-  const [settings, baseRules] = await Promise.all([getSettings(), SapRule.find().sort({ order: 1 }).lean()]);
+  const [settings, sharedRules] = await Promise.all([getSettings(), SapRule.find().sort({ order: 1 }).lean()]);
+  // the bank / product's own saved rules win; shared rules are only the fallback
+  const baseRules = tpl.ruleSet?.length ? tpl.ruleSet : sharedRules;
 
-  // movement logic: the bank/product the data was uploaded with, else the selected template, else the shared defaults
-  const logicId = dataset.logicTemplateId || tpl._id;
-  const logicTpl = String(logicId) === String(tpl._id) ? tpl : await SapTemplate.findById(logicId).select("ruleSet").lean();
+  // Movement classification always uses the shared rules from Master > Stock: Logic & Thresholds.
   const rules = (() => {
-    const list = (logicTpl?.ruleSet || baseRules).map(ruleToEngine);
+    const list = baseRules.map(ruleToEngine);
     const used = new Set(list.map((r) => r.key)); 
     return list.map((r) => {
       if (["rc", "dg", "wa", "tr", "ot"].includes(r.key)) return r;
