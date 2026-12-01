@@ -1,3 +1,6 @@
+
+///sap upload
+
 // Stock Reconciliation Reports  ->  mounted at  /api/sap-reports
 // Builds the opening / receipt / dispatch / wastage / closing report from the uploaded SAP data
 // (collection sap_movements) using the bank/product template, its movement rules and its variant map.
