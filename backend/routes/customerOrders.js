@@ -349,7 +349,9 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
             : undefined,
 
         user,
-        userLocations: userData?.locations || [],
+        ...(req.body.planningLocation
+          ? { userLocations: [req.body.planningLocation] }
+          : {}),
         ...(attachment && { attachment })
       },
       { new: true }

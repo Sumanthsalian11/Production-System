@@ -770,7 +770,7 @@ const PAGE_SIZE = 30;
         locations.find(
           (l) =>
             l.locationName?.toLowerCase() ===
-            (order.userLocations?.[0] || loginLocation || "").toLowerCase()
+            (order.planningLocation || order.userLocations?.[0] || loginLocation || "").toLowerCase()
         )?.locationName || "",
       expectedDeliveryDate: order.expectedDeliveryDate?.slice(0, 10) || "",
       wastePct: order.orderWastePct ?? "",
@@ -915,8 +915,7 @@ const PAGE_SIZE = 30;
 
     if (
       indentForm.orderType === "Inhouse" &&
-      !indentForm.planningLocation &&
-      !editingId
+      !indentForm.planningLocation
     ) {
       newErrors.planningLocation = "Required";
     }
@@ -979,6 +978,8 @@ const PAGE_SIZE = 30;
         if (indentForm.purchaseOrderNo)
           fd.append("purchaseOrderNo", indentForm.purchaseOrderNo);
         if (indentForm.poDate) fd.append("poDate", indentForm.poDate);
+        if (indentForm.planningLocation)
+          fd.append("planningLocation", indentForm.planningLocation);
         fd.append("orderWastePct", indentForm.wastePct);
         if (indentForm.estimatedCost !== "")
           fd.append("estimatedCost", indentForm.estimatedCost);
