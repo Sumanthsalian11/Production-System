@@ -823,6 +823,20 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const L = queueRows(kind);
     const pageCount = Math.max(1, Math.ceil(L.length / QUEUE_PAGE_SIZE));
     const shown = L.slice(queuePage * QUEUE_PAGE_SIZE, (queuePage + 1) * QUEUE_PAGE_SIZE);
+    const printRowsByPa = new Map();
+    L.forEach((r) => {
+      // Keep rows without a parent audit sheet separate; only merge explicit matching numbers.
+      const paKey = String(r.pa ?? "").trim();
+      const key = paKey ? paKey : `__row_${r.i}`;
+      const existing = printRowsByPa.get(key);
+      if (existing) existing.fq += r.fq;
+      else printRowsByPa.set(key, { ...r });
+    });
+    const printRows = [...printRowsByPa.values()];
+    const printSplitIndex = Math.ceil(printRows.length / 2);
+    const printLeftRows = printRows.slice(0, printSplitIndex);
+    const printRightRows = printRows.slice(printSplitIndex);
+    const printRowCount = Math.max(printLeftRows.length, printRightRows.length);
     const stx = (r) => (K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
     const stxTone = (r) => (K ? (r.qc === 0 ? "wr" : "am") : (r.ful > 0 ? "ok" : "am"));
 
@@ -831,8 +845,8 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const flush = () => {
       if (g.length) body.push(
         <tr className="ct-subrow" key={`s${g[0].i}`}>
-          <td colSpan={8}>Parent {g[0].pa} - {g.length} file(s) - Qty {fmt(sumBy(g, (r) => r.fq))}</td>
-          <td className="no-print" colSpan={3} />
+          <td colSpan={5}>Parent {g[0].pa} - {g.length} file(s) - Qty {fmt(sumBy(g, (r) => r.fq))}</td>
+          <td className="no-print" colSpan={6} />
         </tr>);
       g = [];
     };
@@ -844,12 +858,12 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         <tr key={r.i}>
           <td className="ct-mono">{fd(r.pd)}</td>
           <td><b>{r.cust}</b></td>
-          <td className="ct-fn" title={r.fn}>{r.fn}</td>
+          <td className="ct-fn no-print" title={r.fn}>{r.fn}</td>
           <td className="ct-mono">{r.pa}</td>
-          <td className="ct-mono">{r.fa}</td>
+          <td className="ct-mono no-print">{r.fa}</td>
           <td className="ct-num ct-mono">{fmt(r.fq)}</td>
           <td className="ct-num ct-mono">{Math.round(r.ag)}</td>
-          <td><span className={`ct-status-pill t-${stxTone(r)}`}>{stx(r)}</span></td>
+          <td className="no-print"><span className={`ct-status-pill t-${stxTone(r)}`}>{stx(r)}</span></td>
           <td className="no-print"><span className="ct-bucket-pill">{r.bk === 1 ? `<=${engine.thr}` : `>${engine.thr}`}</span></td>
           <td className="no-print ct-num ct-mono">{fmt(r.qc)}</td>
           <td className="no-print">
@@ -931,18 +945,36 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         </div>
       </div>
 
-      <div className="scroll" style={{ maxHeight: "72vh" }}>
+      <div className="scroll no-print" style={{ maxHeight: "72vh" }}>
         <table className="ct-table">
           <thead><tr>
-            <th>Process Date</th><th>Bank name</th><th>File name</th><th>Perso Audit Sheet No</th><th>File Audit Sheet No</th>
-            <th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th><th>Completed Status</th>
+            <th>Process Date</th><th>Bank name</th><th className="no-print">File name</th><th>Perso Audit Sheet No</th><th className="no-print">File Audit Sheet No</th>
+            <th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th><th className="no-print">Completed Status</th>
             <th className="no-print">Bucket</th><th className="no-print ct-num">QC Qty</th><th className="no-print">TAT</th>
           </tr></thead>
-          <tbody>{body.length ? body : <tr><td colSpan={11} className="mt ct-empty-row">Nothing matches the current selection.</td></tr>}</tbody>
+          <tbody>{body.length ? body : <tr><td colSpan={5} className="mt ct-empty-row">Nothing matches the current selection.</td><td className="no-print" colSpan={6} /></tr>}</tbody>
+        </table>
+      </div>
+      <div className="ct-print-only">
+        <table className="ct-table">
+          <thead><tr>
+            <th>Process Date</th><th>Bank name</th><th>Perso Audit Sheet No</th><th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th>
+            <th className="ct-print-right-start">Process Date</th><th>Bank name</th><th>Perso Audit Sheet No</th><th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th>
+          </tr></thead>
+          <tbody>{printRowCount ? Array.from({ length: printRowCount }, (_, i) => {
+            const cells = (r, side) => r ? <>
+              <td className={`ct-mono ${side === "right" ? "ct-print-right-start" : ""}`}>{fd(r.pd)}</td>
+              <td><b>{r.cust}</b></td>
+              <td className="ct-mono">{r.pa}</td>
+              <td className="ct-num ct-mono">{fmt(r.fq)}</td>
+              <td className="ct-num ct-mono">{Math.round(r.ag)}</td>
+            </> : <td colSpan={5} className={side === "right" ? "ct-print-right-start" : ""} />;
+            return <tr key={`print-${i}`}>{cells(printLeftRows[i], "left")}{cells(printRightRows[i], "right")}</tr>;
+          }) : <tr><td colSpan={10} className="mt ct-empty-row">Nothing matches the current selection.</td></tr>}</tbody>
         </table>
       </div>
       {L.length > QUEUE_PAGE_SIZE && (
-        <div className="ct-note ct-limit-note">
+        <div className="ct-note ct-limit-note no-print">
           <span>Showing {fmt(queuePage * QUEUE_PAGE_SIZE + 1)}–{fmt(Math.min((queuePage + 1) * QUEUE_PAGE_SIZE, L.length))} of {fmt(L.length)} records</span>
           <div className="ck-row">
             <button className="sm" disabled={queuePage === 0} onClick={() => setQueuePage((page) => Math.max(0, page - 1))}>Previous</button>
@@ -1736,6 +1768,21 @@ const CSS = `
 .ctk-root .ct-fn { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 .ctk-root .ct-subrow td { display: none; background: var(--ac2) !important; font-weight: 650; }
 .ctk-root .ct-empty-row { text-align: center; padding: 28px !important; font-weight: 600; }
+.ctk-root .ct-print-only { display: none; }
+.ctk-root .ct-print-only .ct-table { width: 100%; table-layout: fixed; font-size: 7px; }
+.ctk-root .ct-print-only th,
+.ctk-root .ct-print-only td { white-space: normal !important; overflow-wrap: anywhere; word-break: normal; line-height: 1.2; padding: 4px 3px !important; }
+.ctk-root .ct-print-only .ct-print-right-start { border-left: 2px solid #777 !important; }
+.ctk-root .ct-print-only th:nth-child(10n + 1), .ctk-root .ct-print-only td:nth-child(10n + 1),
+.ctk-root .ct-print-only th:nth-child(10n + 6), .ctk-root .ct-print-only td:nth-child(10n + 6) { width: 10%; }
+.ctk-root .ct-print-only th:nth-child(10n + 2), .ctk-root .ct-print-only td:nth-child(10n + 2),
+.ctk-root .ct-print-only th:nth-child(10n + 7), .ctk-root .ct-print-only td:nth-child(10n + 7) { width: 12%; }
+.ctk-root .ct-print-only th:nth-child(10n + 3), .ctk-root .ct-print-only td:nth-child(10n + 3),
+.ctk-root .ct-print-only th:nth-child(10n + 8), .ctk-root .ct-print-only td:nth-child(10n + 8) { width: 14%; }
+.ctk-root .ct-print-only th:nth-child(10n + 4), .ctk-root .ct-print-only td:nth-child(10n + 4),
+.ctk-root .ct-print-only th:nth-child(10n + 9), .ctk-root .ct-print-only td:nth-child(10n + 9),
+.ctk-root .ct-print-only th:nth-child(10n + 5), .ctk-root .ct-print-only td:nth-child(10n + 5),
+.ctk-root .ct-print-only th:nth-child(10n + 10), .ctk-root .ct-print-only td:nth-child(10n + 10) { width: 7%; }
 .ctk-root .ct-sticky-col { position: sticky; left: 0; z-index: 3; background: var(--sf); border-right: 1px solid var(--bd2); }
 .ctk-root thead th.ct-sticky-col { z-index: 6; background: var(--th-bg); }
 .ctk-root tbody tr:nth-child(even) td.ct-sticky-col { background: var(--zebra); }
@@ -1874,6 +1921,7 @@ const CSS = `
   .ctk-root, .ctk-root * { visibility: visible !important; }
   .ctk-root { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; color: #000 !important; font-size: 10px; }
   .ctk-root .no-print { display: none !important; }
+  .ctk-root .ct-print-only { display: block !important; }
   .ctk-root .scroll { max-height: none !important; border: 0; box-shadow: none; }
   .ctk-root .ct-subrow td { display: table-cell; }
   .ctk-root th { position: static; }
