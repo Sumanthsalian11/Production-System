@@ -425,8 +425,8 @@ const CSS = `
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 30px 24px;
+  gap: 7px;
+  padding: 16px 20px;
   border: 2px dashed var(--ac-bd);
   border-radius: var(--rad-lg);
   background: linear-gradient(180deg, var(--ac2) 0%, var(--sf2) 100%);
@@ -444,16 +444,16 @@ const CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--ac-gradient);
   color: var(--on-ac);
   box-shadow: var(--ac-glow);
 }
 .sup-root .upload-dropzone strong {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 750;
   color: var(--tx);
 }
