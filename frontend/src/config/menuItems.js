@@ -26,7 +26,7 @@ const menuItems = [
   { to: "/shredding", icon: "bi-scissors", label: "Shredding", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/inward-register", icon: "bi-journal-plus", label: "Inward Register", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/plate-request", icon: "bi-file-earmark-plus", label: "Plate Request", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
-  { to: "/preprocess", icon: "bi-gear-wide-connected", label: "Prepress", roles: ["admin", "prepress", "kas", "planner", "order management", "supervisor","dispatch","production"] },
+  { to: "/preprocess", icon: "bi-gear-wide-connected", label: "CTP", roles: ["admin", "prepress", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/ocr-scan", icon: "bi-file-earmark-text", label: "OCR Scan", roles: ["admin", "prepress", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/billing-report", icon: "bi-file-earmark-spreadsheet", label: "Billing Report", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/welcome-board", icon: "bi-card-image", label: "Welcome Board", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },

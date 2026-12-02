@@ -14,7 +14,7 @@ const APP_CATEGORIES = [
     color: "#3b7ddd",
     bgLight: "#eef4fd",
     borderGlow: "#c7dbf7",
-    routes: ["/internal-register", "/admin", "/form-responses"]
+    routes: ["/internal-register", "/admin"]
   },
   {
     title: "Planning & Prepress",
@@ -38,7 +38,7 @@ const APP_CATEGORIES = [
     color: "#6f42c1",
     bgLight: "#f2edfa",
     borderGlow: "#d6c7f0",
-    routes: ["/waste", "/summary", "/production-report", "/perso-report", "/perso-machine-report", "/billing-report", "/welcome-board", "/production-portal", "/sap-upload", "/sap-reports"]
+    routes: ["/waste", "/summary", "/production-report", "/perso-report", "/perso-machine-report", "/billing-report", "/welcome-board", "/production-portal","/form-responses", "/sap-upload", "/sap-reports"]
   },
   {
     title: "Inward & Quality Control",

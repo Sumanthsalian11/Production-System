@@ -486,6 +486,24 @@ const fetchPdfData = async () => {
 
 const getLabelData = async () => (hasFilter() ? await fetchPdfData() : workOrders.slice(0, PDF_MAX));
 
+// Multiple locations with qty (only when locationSplits has more than 1)
+const hasMultiLoc = (wo) => (wo.locationSplits?.length || 0) > 1;
+
+// Request Location -> "Loc A, Loc B" (otherwise the old value)
+const getRequestLocation = (wo) =>
+  hasMultiLoc(wo)
+    ? wo.locationSplits.map((l) => l.locationName || "-").join(", ")
+    : wo.location ?? "-";
+
+// Remarks -> existing remarks + "Loc A: 500, Loc B: 300" (otherwise the old value)
+const getPdfRemarks = (wo) => {
+  if (!hasMultiLoc(wo)) return wo.remarks ?? "-";
+  const locQty = wo.locationSplits
+    .map((l) => `${l.locationName || "-"}: ${l.quantity}`)
+    .join(", ");
+  return wo.remarks ? `${wo.remarks}\n${locQty}` : locQty;
+};
+
   // reset to page 1 when any filter changes
   useEffect(() => {
     setPage(1);
@@ -1751,8 +1769,10 @@ const getLabelData = async () => (hasFilter() ? await fetchPdfData() : workOrder
       "Product Type": wo.productType || "-",
       "Job Description": wo.description || wo.productName || "-",
       "WO Date": new Date(wo.createdAt).toLocaleDateString("en-IN"),
-      "Qty In LVS": wo.qtyInLvs || 0,
-      "Location": wo.location?.locationName || wo.location,
+      "Order Qty": wo.qtyInLvs || 0,
+      "Location": hasMultiLoc(wo)
+  ? wo.locationSplits.map((l) => l.locationName || "-").join(", ")
+  : wo.location?.locationName || wo.location,
       "Activity": wo.machines?.map(pair => {
         const act = activities.find(
           a => String(a._id) === String(pair.activityId?._id || pair.activityId)
@@ -1790,7 +1810,12 @@ const getLabelData = async () => (hasFilter() ? await fetchPdfData() : workOrder
       "Ink Details": wo.inkDetails,
       "Dispatch Location": wo.dispatchLocation || "-",
       "Quantity in Box": wo.boxQty || "-",
-      "Remarks": wo.remarks,
+      "Remarks": hasMultiLoc(wo)
+  ? [
+      wo.remarks,
+      wo.locationSplits.map((l) => `${l.locationName || "-"}: ${l.quantity}`).join(", ")
+    ].filter(Boolean).join(" | ")
+  : wo.remarks,
       "Planning": wo.planningUser
     }));
 
@@ -2102,7 +2127,7 @@ const getLabelData = async () => (hasFilter() ? await fetchPdfData() : workOrder
         doc.text(`Document ID: ${DOCUMENT_ID}`, 14, y);
 
         y += 5;
-        doc.text(`Request Location: ${wo.location ?? "-"}`, 14, y);
+        doc.text(`Request Location: ${getRequestLocation(wo)}`, 14, y);
         y += 5;
         doc.text(
           `Printing Location: ${
@@ -2246,7 +2271,7 @@ const getLabelData = async () => (hasFilter() ? await fetchPdfData() : workOrder
         autoTable(doc, {
           ...plainStyle,
           startY: y,
-          body: [[wo.remarks ?? "-"]]
+          body: [[getPdfRemarks(wo)]]
         });
 
         y = doc.lastAutoTable.finalY + 8;
