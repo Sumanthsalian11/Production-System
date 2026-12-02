@@ -11,6 +11,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const mongoose = require("mongoose");
+const { once } = require("node:events");
 
 const protect = require("../middleware/authMiddleware");
 const CardTrackerDataset = require("../models/CardTrackerDataset");
@@ -282,23 +283,47 @@ router.delete("/datasets/:id", needAdmin, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// rows of one dataset; all calculations (pending sets, TAT, matrix) are done in the page for the chosen "as on" time
+// Stream rows in bounded batches so large datasets do not need to be copied into a second server-side array.
+// All calculations (pending sets, TAT, matrix) remain in the page for the chosen "as on" time.
 router.get("/datasets/:id", ah(async (req, res) => {
   const id = oid(req.params.id);
   const ds = await CardTrackerDataset.findById(id).lean();
   if (!ds) throw httpError(404, "Dataset not found");
-  const jobs = await CardTrackerJob.find({ dataset: id }).sort({ rowNo: 1 }).lean();
-  const rows = jobs.map((j) => {
-    const f = j.f || {};
-    return {
-      i: j.rowNo,
-      cust: str(f.cust), fa: str(f.fa), pa: str(f.pa), fn: str(f.fn),
-      fq: Number(f.fq) || 0, qc: Number(f.qc) || 0, ful: Number(f.ful) || 0, del: str(f.del),
-      pd: j.recv ? Date.parse(j.recv) : null,
-      ts: j.recv && j.ts != null ? Number(j.ts) : null,
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  const write = async (chunk) => {
+    if (!res.write(chunk)) await once(res, "drain");
+  };
+  try {
+    await write(`{"dataset":${JSON.stringify(dsOut(ds))},"rows":[`);
+    const cursor = CardTrackerJob.find({ dataset: id })
+      .sort({ rowNo: 1 })
+      .select({ rowNo: 1, recv: 1, ts: 1, f: 1, _id: 0 })
+      .lean()
+      .cursor({ batchSize: 1000 });
+    let batch = [];
+    let first = true;
+    const flush = async () => {
+      if (!batch.length) return;
+      await write(`${first ? "" : ","}${batch.map((row) => JSON.stringify(row)).join(",")}`);
+      first = false;
+      batch = [];
     };
-  });
-  res.json({ dataset: dsOut(ds), rows });
+    for await (const job of cursor) {
+      const f = job.f || {};
+      batch.push({
+        i: job.rowNo,
+        cust: str(f.cust), fa: str(f.fa), pa: str(f.pa), fn: str(f.fn),
+        fq: Number(f.fq) || 0, qc: Number(f.qc) || 0, ful: Number(f.ful) || 0, del: str(f.del),
+        pd: job.recv ? Date.parse(job.recv) : null,
+        ts: job.recv && job.ts != null ? Number(job.ts) : null,
+      });
+      if (batch.length >= 1000) await flush();
+    }
+    await flush();
+    res.end("]}");
+  } catch (err) {
+    res.destroy(err);
+  }
 }));
 
 // JSON errors for this router only

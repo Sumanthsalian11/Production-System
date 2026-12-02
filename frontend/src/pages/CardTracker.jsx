@@ -78,7 +78,7 @@ const minPd = (rows) => rows.reduce((m, r) => (r.pd != null && (m == null || r.p
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const splitList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
-const RENDER_LIMIT = 5000;
+const QUEUE_PAGE_SIZE = 200;
 
 const TABS = [
   ["sum", "Stage Summary"],
@@ -117,6 +117,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
   const [asOn, setAsOn] = useState(nowLocal);
   const [flt, setFlt] = useState({ bank: "", bk: "", fu: "all", br: false, q: "" });
   const [searchDraft, setSearchDraft] = useState("");
+  const [queuePage, setQueuePage] = useState(0);
   const [top6, setTop6] = useState(false);
   const [cfg, setCfg] = useState(null);       // working copy of the configuration (Admin Master edits it live)
   const [customerToAdd, setCustomerToAdd] = useState("");
@@ -157,6 +158,8 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const timer = setTimeout(() => setFlt((current) => current.q === searchDraft ? current : { ...current, q: searchDraft }), 160);
     return () => clearTimeout(timer);
   }, [searchDraft]);
+
+  useEffect(() => { setQueuePage(0); }, [tab, flt, datasetId]);
 
   const rows = data?.rows;
   const bankNames = useMemo(() => [...new Set((rows || []).map((r) => r.cust))].sort(), [rows]);
@@ -818,7 +821,8 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const K = kind === "pro";
     const banks = bankNames;
     const L = queueRows(kind);
-    const shown = L.slice(0, RENDER_LIMIT);
+    const pageCount = Math.max(1, Math.ceil(L.length / QUEUE_PAGE_SIZE));
+    const shown = L.slice(queuePage * QUEUE_PAGE_SIZE, (queuePage + 1) * QUEUE_PAGE_SIZE);
     const stx = (r) => (K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
     const stxTone = (r) => (K ? (r.qc === 0 ? "wr" : "am") : (r.ful > 0 ? "ok" : "am"));
 
@@ -937,10 +941,14 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <tbody>{body.length ? body : <tr><td colSpan={11} className="mt ct-empty-row">Nothing matches the current selection.</td></tr>}</tbody>
         </table>
       </div>
-      {L.length > RENDER_LIMIT && (
+      {L.length > QUEUE_PAGE_SIZE && (
         <div className="ct-note ct-limit-note">
-          <Info size={14} aria-hidden="true" />
-          <span>Showing first {fmt(RENDER_LIMIT)} rows — use filters or export for the rest.</span>
+          <span>Showing {fmt(queuePage * QUEUE_PAGE_SIZE + 1)}–{fmt(Math.min((queuePage + 1) * QUEUE_PAGE_SIZE, L.length))} of {fmt(L.length)} records</span>
+          <div className="ck-row">
+            <button className="sm" disabled={queuePage === 0} onClick={() => setQueuePage((page) => Math.max(0, page - 1))}>Previous</button>
+            <span>Page {fmt(queuePage + 1)} of {fmt(pageCount)}</span>
+            <button className="sm" disabled={queuePage + 1 >= pageCount} onClick={() => setQueuePage((page) => Math.min(pageCount - 1, page + 1))}>Next</button>
+          </div>
         </div>
       )}
     </>;
