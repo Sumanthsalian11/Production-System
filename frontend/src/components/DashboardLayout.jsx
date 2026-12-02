@@ -30,7 +30,7 @@ const APP_CATEGORIES = [
     color: "#f59f00",
     bgLight: "#fff6e5",
     borderGlow: "#fde3a7",
-    routes: ["/new-in", "/artwork-repository", "/production", "/production-real", "/perso", "/ocr-scan", "/shredding", "/click-report", "/card-tracker"]
+    routes: ["/new-in", "/artwork-repository", "/production", "/production-real", "/allowance-justification", "/perso", "/ocr-scan", "/shredding", "/click-report", "/card-tracker"]
   },
   {
     title: "Reports & Analytics",

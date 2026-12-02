@@ -39,6 +39,7 @@ const PrintingIns = lazy(() => import("./pages/PrintingIns"));
 const Scheduler = lazy(() => import("./pages/Scheduler"));
 const PersoReport = lazy(() => import("./pages/Persoreport"));
 const ShreddingDashboard = lazy(() => import("./pages/ShreddingDashboard"));
+const AllowanceJustification = lazy(() => import("./pages/AllowanceJustification"));
 const InwardRegister = lazy(() => import("./pages/Inwardregister"));
 const NewIndent = lazy(() => import("./pages/Newindent"));
 const ArtworkRepository = lazy(() => import("./pages/ArtworkRepository"));
@@ -551,6 +552,14 @@ function App() {
                 }
               />
 
+              <Route
+                path="/allowance-justification"
+                element={
+                  <ProtectedRoute allowedRoles={["ADMIN","KAS","PLANNER", "ORDER MANAGEMENT","PRODUCTION","DISPATCH","SUPERVISOR"]}>
+                    <AllowanceJustification />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="/shredding"
                 element={

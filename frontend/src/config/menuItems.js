@@ -13,6 +13,7 @@ const menuItems = [
   { to: "/waste", icon: "bi-box-seam", label: "Reel Waste Reports", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/summary", icon: "bi-bar-chart", label: "Reel Reports", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/production-real", icon: "bi-gear-fill", label: "Production", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
+  { to: "/allowance-justification", icon: "bi-clipboard-check", label: "Allowance Justification", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/production-report", icon: "bi-bar-chart", label: "Production Report", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/dispatch", icon: "bi-truck", label: "Dispatch Management", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/scheduler", icon: "bi-printer", label: "Scheduler", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },

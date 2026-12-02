@@ -4,6 +4,102 @@ const ProductionReal = require("../models/ProductionReal");
 const User = require("../models/User"); 
 const WorkOrder = require("../models/WorkOrder"); // add this import at top
 const authMiddleware = require("../middleware/authMiddleware");
+const AllowanceJustification = require("../models/AllowanceJustification");
+
+// one row per Work Order + Activity + check type; created / refreshed when an entry crosses the allowance
+const syncAllowanceCrossings = async (entry, crossings, checked) => {
+  try {
+    if (!checked) return; // validation did not run (idle / off day): leave existing rows as they are
+    const list = Array.isArray(crossings) ? crossings : [];
+    const actIds = [...new Set((entry.machiness || []).map((p) => String(p.activityId)))];
+
+    for (const actId of actIds) {
+      for (const checkType of ["IMPRESSION", "QTY"]) {
+        const c = list.find((x) => String(x.activityId) === actId && x.checkType === checkType);
+        const existing = await AllowanceJustification.findOne({
+          workOrder: entry.workOrder,
+          activityId: actId,
+          checkType,
+        });
+
+        // not crossing any more -> remove the row
+        if (!c) {
+          if (existing) await AllowanceJustification.deleteOne({ _id: existing._id });
+          continue;
+        }
+
+        const data = {
+          customerName: entry.customerName,
+          jobDescription: entry.jobDescription,
+          productType: entry.productType,
+          productionDate: entry.productionDate,
+          shift: entry.shift,
+          lastEntryId: entry._id,
+          activityName: c.activityName,
+          machineName: c.machineName,
+          plannedValue: Number(c.plannedValue) || 0,
+          allowancePercent: Number(c.allowancePercent) || 0,
+          allowedLimit: Number(c.allowedLimit) || 0,
+          totalValue: Number(c.totalValue) || 0,
+          excess: Number(c.excess) || 0,
+          enteredBy: entry.enteredBy,
+          enteredById: entry.enteredById,
+          userLocations: entry.userLocations || [],
+        };
+
+        if (existing) {
+          // excess grew after it was justified -> needs a fresh justification
+          const reopen = existing.status === "JUSTIFIED" && data.excess > (existing.excess || 0);
+          await AllowanceJustification.updateOne(
+            { _id: existing._id },
+            { $set: reopen ? { ...data, status: "PENDING" } : data }
+          );
+        } else {
+          await AllowanceJustification.create({
+            workOrder: entry.workOrder,
+            activityId: actId,
+            checkType,
+            status: "PENDING",
+            justification: "",
+            ...data,
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Allowance justification sync failed:", err);
+  }
+};
+
+// after an entry is deleted: recount the totals of its Work Order + Activity rows
+const refreshAllowanceRows = async (workOrder, activityIds) => {
+  try {
+    if (!activityIds.length) return;
+    const rows = await AllowanceJustification.find({ workOrder, activityId: { $in: activityIds } });
+    for (const row of rows) {
+      const recs = await ProductionReal.find({
+        workOrder,
+        "machiness.activityId": String(row.activityId),
+      })
+        .select("productionImpression productionQty")
+        .lean();
+      const total = recs.reduce(
+        (s, r) => s + (Number(row.checkType === "IMPRESSION" ? r.productionImpression : r.productionQty) || 0),
+        0
+      );
+      if (total <= (row.allowedLimit || 0)) {
+        await AllowanceJustification.deleteOne({ _id: row._id });
+      } else {
+        await AllowanceJustification.updateOne(
+          { _id: row._id },
+          { $set: { totalValue: total, excess: total - row.allowedLimit } }
+        );
+      }
+    }
+  } catch (err) {
+    console.error("Allowance refresh failed:", err);
+  }
+};
 const mongoose = require("mongoose");
 // ---- cache for the /report feed (cleared on every write) ----
 const REPORT_TTL_MS = 60 * 1000;
@@ -63,6 +159,7 @@ router.post("/", authMiddleware, async (req, res) => {
     });
 
     await newEntry.save();
+    await syncAllowanceCrossings(newEntry, req.body.allowanceCrossings, req.body.allowanceChecked);
     clearReportCache();
     res.status(201).json({ message: "Production saved successfully" });
   } catch (error) {
@@ -738,6 +835,7 @@ router.put("/:id", authMiddleware, async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Record not found" });
     clearReportCache();
 
+    await syncAllowanceCrossings(updated, req.body.allowanceCrossings, req.body.allowanceChecked);
     res.json({ message: "Production updated successfully", updated });
   } catch (error) {
     console.error("Error updating Production:", error);
@@ -753,6 +851,7 @@ router.delete("/:id", authMiddleware, async (req, res) => {
     if (!deleted) return res.status(404).json({ message: "Record not found" });
     clearReportCache();
 
+    await refreshAllowanceRows(deleted.workOrder, (deleted.machiness || []).map((p) => String(p.activityId)));
     res.json({ message: "Production deleted successfully" });
   } catch (error) {
     console.error("Error deleting Production:", error);

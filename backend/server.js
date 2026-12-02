@@ -52,6 +52,7 @@ app.use("/api/newindent", newIndentRoute);
 app.use("/api/workorders", require("./routes/workOrderRoutes"));
 const productionRealRoutes = require("./routes/productionreal");
 app.use("/api/production-real", productionRealRoutes);
+app.use("/api/allowance-justification", require("./routes/allowanceJustification"));
 
 // Customer Order routes
 const customerOrderRoutes = require("./routes/customerOrders");

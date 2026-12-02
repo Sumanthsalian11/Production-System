@@ -2100,6 +2100,7 @@ const statusColumns = useMemo(() => {
     if (!isOffDay && !workOrderNumber) return showAlert("Invalid Work Order Number", "error");
 
     const sheetFedSelected = isSheetFedSelected();
+    const allowanceCrossings = []; // allowance crossed: still saved, justified later on the Allowance Justification page
 
     // 🚫 Production Qty cannot be 0
     if (
@@ -2153,11 +2154,17 @@ const statusColumns = useMemo(() => {
         const allowedImp = Math.round(plannedImp * (1 + impWastePct / 100));
 
         if (totalImp > allowedImp) {
-          showAlert(
-            `${pairActivity?.activityName || "Activity"}: total Production Impression for this WO (${totalImp.toLocaleString("en-IN")}) exceeds the allowed limit (${allowedImp.toLocaleString("en-IN")} = Planner ${plannedImp.toLocaleString("en-IN")} + ${impWastePct}% waste).`,
-            "warning"
-          );
-          return;
+          allowanceCrossings.push({
+            activityId: pairActivityId,
+            activityName: pairActivity?.activityName || "Activity",
+            machineName: machines.find((m) => String(m._id) === String(pair.machineId))?.machineName || "",
+            checkType: "IMPRESSION",
+            plannedValue: plannedImp,
+            allowancePercent: impWastePct,
+            allowedLimit: allowedImp,
+            totalValue: totalImp,
+            excess: totalImp - allowedImp,
+          });
         }
       }
     }
@@ -2197,11 +2204,17 @@ const statusColumns = useMemo(() => {
 
           if (newTotalQty > allowedQty) {
             const actName = activities.find((a) => String(a._id) === pairActId)?.activityName || "Activity";
-            showAlert(
-              `${actName}: total Production Qty for this WO (${newTotalQty.toLocaleString("en-IN")}) exceeds the allowed limit (${allowedQty.toLocaleString("en-IN")} = Planner Total Qty ${plannerTotalQty.toLocaleString("en-IN")} + ${qtyWastePct}% waste).`,
-              "warning"
-            );
-            return;
+            allowanceCrossings.push({
+              activityId: pairActId,
+              activityName: actName,
+              machineName: machines.find((m) => String(m._id) === String(pair.machineId))?.machineName || "",
+              checkType: "QTY",
+              plannedValue: plannerTotalQty,
+              allowancePercent: qtyWastePct,
+              allowedLimit: allowedQty,
+              totalValue: newTotalQty,
+              excess: newTotalQty - allowedQty,
+            });
           }
         }
       }
@@ -2482,6 +2495,8 @@ const statusColumns = useMemo(() => {
         })),
         enteredBy: loggedInUser,
         locations: userLocations,
+        allowanceCrossings,
+        allowanceChecked: !isOffDay && form.machineStatus?.toLowerCase() === "production",
       };
 
       // ✅ EDIT MODE
@@ -2508,6 +2523,13 @@ const statusColumns = useMemo(() => {
       fetchProductionReal();
 
       const wasEditing = !!editingId;
+
+      if (allowanceCrossings.length > 0) {
+        showAlert(
+          `Saved. Allowance crossed - ${allowanceCrossings.map((c) => `${c.activityName} (${c.checkType === "IMPRESSION" ? "Impression" : "Qty"}): limit ${Number(c.allowedLimit).toLocaleString("en-IN")}, entered ${Number(c.totalValue).toLocaleString("en-IN")}, crossed by ${Number(c.excess).toLocaleString("en-IN")}`).join(" | ")}. Justification is required on the Allowance Justification page.`,
+          "warning"
+        );
+      }
 
       // reset form – keep WO number + production date (same as Reel Register)
       setForm((prev) => ({
