@@ -1298,14 +1298,36 @@ const PAGE_SIZE = 30;
       const rows = o.data?.data || [];
       const indentNos = [...new Set(rows.map((r) => r.indentNo).filter(Boolean))];
       const directIds = rows.filter((r) => !r.indentNo).map((r) => r._id);
-      let t = { data: [] };
-      if (indentNos.length || directIds.length) {
-        t = await axios
-          .get(`${BASE_URL}/api/tracking`, {
-            headers: { Authorization: `Bearer ${token}` },
-            params: { indentNos: indentNos.join(","), directIds: directIds.join(",") }
-          })
-          .catch(() => ({ data: [] }));
+      const MAX_QS = 1400;
+      const batches = [];
+      let cur = { ind: [], dir: [], len: 0 };
+      const push = (kind, val) => {
+        const add = String(val).length + 1;
+        if (cur.len + add > MAX_QS && (cur.ind.length || cur.dir.length)) {
+          batches.push(cur);
+          cur = { ind: [], dir: [], len: 0 };
+        }
+        cur[kind].push(val);
+        cur.len += add;
+      };
+      indentNos.forEach((v) => push("ind", v));
+      directIds.forEach((v) => push("dir", v));
+      if (cur.ind.length || cur.dir.length) batches.push(cur);
+      const t = { data: [] };
+      for (let i = 0; i < batches.length; i += 4) {
+        const part = await Promise.all(
+          batches.slice(i, i + 4).map((b) =>
+            axios
+              .get(`${BASE_URL}/api/tracking`, {
+                headers: { Authorization: `Bearer ${token}` },
+                params: { indentNos: b.ind.join(","), directIds: b.dir.join(",") }
+              })
+              .catch(() => ({ data: [] }))
+          )
+        );
+        part.forEach((r) => {
+          if (Array.isArray(r.data)) t.data.push(...r.data);
+        });
       }
       if (id !== trackReq.current) return;
       setTrackList(rows);
