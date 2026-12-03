@@ -8,6 +8,7 @@ const menuItems = [
   { to: "/new-in", icon: "bi-grid", label: "Stationary Indent", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
    { to: "/artwork-repository", icon: "bi-images", label: "Artwork Repository", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/customer-dashboard", icon: "bi-card-list", label: "Order Management", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
+  { to: "/sap-team", icon: "bi-hdd-network", label: "SAP Team", roles: ["admin", "sap team"] },
   { to: "/planner", icon: "bi-calendar-check", label: "Planning", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/production", icon: "bi-receipt-cutoff", label: "Reel Register", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/waste", icon: "bi-box-seam", label: "Reel Waste Reports", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },

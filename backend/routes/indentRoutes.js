@@ -567,6 +567,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
   try {
     const { id } = req.params;
     const { orderType, remarks, purchaseOrderNo, poDate, expectedDeliveryDate, planningLocation } = req.body;
+    const chosenCode = String(req.body.productCode || "").trim();
     const wastePct = Math.max(0, Number(req.body.wastePct) || 0);
     
     const userId = req.user.id;
@@ -601,6 +602,22 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       return res.status(400).json({ message: "Order type is required" });
     }
 
+    // product code picked in Order Management (Inhouse = 28 series, Out Source = 30 series)
+    if (chosenCode) {
+      const series = { Inhouse: "28", "Out Source": "30" }[orderType];
+      if (series && !chosenCode.startsWith(series)) {
+        return res.status(400).json({ message: `${orderType} orders need a ${series} series product code` });
+      }
+      const it0 = (indent.items && indent.items[0]) || {};
+      if (chosenCode !== String(it0.productCode || "")) {
+        const n = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+        const m = await Item.findOne({ itemCode: chosenCode }).select("customerName description").lean();
+        if (!m || n(m.customerName) !== n(it0.customerName) || n(m.description) !== n(it0.description)) {
+          return res.status(400).json({ message: "Selected product code does not match this indent's customer and description" });
+        }
+      }
+    }
+
     // Production indents need an approved artwork version (samples are exempt).
     // Old indents that only have the single legacy artwork file are allowed through.
     if (indent.indentType !== "sample") {
@@ -621,6 +638,9 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
         status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] }
       }).populate("location");
       groupDocs = [indent, ...sibs];
+    }
+    if (chosenCode) {
+      groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].productCode = chosenCode; });
     }
     const totalQty = groupDocs.reduce((s, d) => s + (Number(d.items?.[0]?.quantity) || 0), 0);
     const locationSplits = groupDocs.map((d) => ({

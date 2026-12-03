@@ -377,7 +377,7 @@ function NewIndent() {
     return out;
   }, [flowRaw, indentsAll, extTickets]);
 
-  const [searchMode, setSearchMode] = useState("code");
+  const [searchMode, setSearchMode] = useState("customer");
   const [itemList, setItemList] = useState([]);
   const [custSearch, setCustSearch] = useState("");
   const [descSearch, setDescSearch] = useState("");
@@ -385,7 +385,7 @@ function NewIndent() {
   const [newItem, setNewItem] = useState(BLANK_ITEM);
 
   const itemCodeOf = (it) => String(it.productCode || it.itemCode || it.code || "");
-  const descLabelOf = (it) => `${itemCodeOf(it)} - ${norm(it.description)}`;
+  const descLabelOf = (it) => norm(it.description);
 
   useEffect(() => {
     axios
@@ -538,7 +538,17 @@ function NewIndent() {
 
   // only the products of the chosen customer
   const customerItems = useMemo(
-    () => itemList.filter((it) => custSearch && norm(it.customerName) === norm(custSearch)),
+    () => {
+      const seen = new Map();
+      itemList
+        .filter((it) => custSearch && norm(it.customerName) === norm(custSearch))
+        .forEach((it) => {
+          const k = norm(it.description).toLowerCase();
+          const cur = seen.get(k);
+          if (!cur || (!itemCodeOf(cur).startsWith("28") && itemCodeOf(it).startsWith("28"))) seen.set(k, it);
+        });
+      return [...seen.values()];
+    },
     [itemList, custSearch]
   );
 
@@ -1400,7 +1410,7 @@ specification: "Specification",
     setArtworkVersions(vers);
     setAwFile(null);
     setAwNote("");
-    setSearchMode(ind.indentType === "sample" ? "sample" : "code");
+    setSearchMode(ind.indentType === "sample" ? "sample" : "customer");
     artReviewedRef.current = false;
     setEditingId(ind._id);
     setExtraRows([]);
@@ -3036,25 +3046,12 @@ specification: "Specification",
                         className="form-check-input"
                         type="radio"
                         name="productSearchMode"
-                        id="psm-code"
-                        checked={searchMode === "code"}
-                        onChange={() => switchMode("code")}
-                      />
-                      <label className="form-check-label fw-bold" htmlFor="psm-code">
-                        Product Code
-                      </label>
-                    </div>
-                    <div className="form-check form-check-inline m-0">
-                      <input
-                        className="form-check-input"
-                        type="radio"
-                        name="productSearchMode"
                         id="psm-customer"
                         checked={searchMode === "customer"}
                         onChange={() => switchMode("customer")}
                       />
                       <label className="form-check-label fw-bold" htmlFor="psm-customer">
-                        Customer / Description
+                        Order Request
                       </label>
                     </div>
                     <div className="form-check form-check-inline m-0">
@@ -3112,7 +3109,7 @@ specification: "Specification",
                           list="indent-desc-list"
                           value={descSearch}
                           disabled={!customerItems.length}
-                          placeholder={customerItems.length ? "Type to search description or code, then pick from the list" : "Select a customer first"}
+                          placeholder={customerItems.length ? "Type to search description, then pick from the list" : "Select a customer first"}
                           onChange={(e) => onDescPick(e.target.value)}
                         />
                         <datalist id="indent-desc-list">

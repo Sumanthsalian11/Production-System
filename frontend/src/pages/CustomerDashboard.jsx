@@ -203,6 +203,9 @@ function CustomerDashboard() {
   const [showToast, setShowToast] = useState(false);
   const [locations, setLocations] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [masterItems, setMasterItems] = useState([]);
+  const [sapReq, setSapReq] = useState(null);
+  const [sapBusy, setSapBusy] = useState(false);
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [poSearch, setPoSearch] = useState("");
@@ -402,7 +405,17 @@ const PAGE_SIZE = 30;
     fetchIndentRequests();
     fetchPendingArtworks();
     fetchSuppliers();
+    fetchMasterItems();
   }, []);
+
+  const fetchMasterItems = async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/master/items`);
+      setMasterItems(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setMasterItems([]);
+    }
+  };
 
   const fetchSuppliers = async () => {
     try {
@@ -506,6 +519,15 @@ const PAGE_SIZE = 30;
   useEffect(() => {
     fetchCustomers();
   }, []);
+
+  // Out Source: refresh the Items list and the SAP request status
+  useEffect(() => {
+    setSapReq(null);
+    if (!selectedIndent || editingId || indentForm.orderType !== "Out Source") return;
+    fetchMasterItems();
+    loadSapReq(selectedIndent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIndent?._id, indentForm.orderType]);
 
   const filterKey = `${poSearch}|${productCodeSearch}|${fromDate}|${toDate}|${orderTypeFilter}|${customerFilter}`;
   const prevKey = useRef(filterKey);
@@ -887,6 +909,11 @@ const PAGE_SIZE = 30;
         next.remarks = "";          // supplier (Out Source)
         next.planningLocation = ""; // planning location (Inhouse)
       }
+      if (name === "orderType" && !editingId) {
+        const opts = codeOptionsFor(value).map((o) => o.code);
+        const cur = String(selectedIndent?.items?.[0]?.productCode || "");
+        next.productCode = opts.includes(cur) ? cur : opts.length === 1 ? opts[0] : "";
+      }
       return next;
     });
     setErrors((prev) => ({ ...prev, [name]: "" }));
@@ -926,6 +953,19 @@ const PAGE_SIZE = 30;
       !indentForm.planningLocation
     ) {
       newErrors.planningLocation = "Required";
+    }
+
+    if (!editingId && indentForm.orderType) {
+      const opts = codeOptionsFor(indentForm.orderType);
+      const cur = String(selectedIndent?.items?.[0]?.productCode || "");
+      if (opts.length) {
+        if (!indentForm.productCode) newErrors.productCode = "Required";
+      } else if (/^(28|30)/.test(cur)) {
+        newErrors.productCode =
+          indentForm.orderType === "Out Source"
+            ? "No 30 series code yet. Send a request to the SAP Team, then select the code once they add it."
+            : `No ${seriesOf(indentForm.orderType)} series code found for this customer / description in Items`;
+      }
     }
 
     setErrors(newErrors);
@@ -1250,6 +1290,68 @@ const PAGE_SIZE = 30;
     const p = Number(indentForm.wastePct) || 0;
     if (editingId || p <= 0) return b;
     return Math.ceil(b + (b * p) / 100);
+  };
+
+  const seriesOf = (t) => (t === "Inhouse" ? "28" : t === "Out Source" ? "30" : "");
+  const normTxt = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const codeOptionsFor = (type) => {
+    const it = selectedIndent?.items?.[0];
+    const pre = seriesOf(type);
+    if (!it || !pre) return [];
+    return masterItems
+      .filter(
+        (m) =>
+          normTxt(m.customerName) === normTxt(it.customerName) &&
+          normTxt(m.description) === normTxt(it.description) &&
+          String(m.itemCode || "").startsWith(pre)
+      )
+      .map((m) => ({ code: String(m.itemCode), jobSize: m.jobSize || "" }));
+  };
+
+  // Out Source with no 30 series code yet -> a request goes to the SAP Team
+  const needsSap = (type) =>
+    type === "Out Source" &&
+    codeOptionsFor(type).length === 0 &&
+    /^(28|30)/.test(String(selectedIndent?.items?.[0]?.productCode || ""));
+
+  const loadSapReq = async (ind) => {
+    if (!ind?._id) return setSapReq(null);
+    try {
+      const r = await axios.get(`${BASE_URL}/api/sap-code-requests/by-indent/${ind._id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setSapReq(r.data && r.data._id ? r.data : null);
+    } catch {
+      setSapReq(null);
+    }
+  };
+
+  const sendSapRequest = async () => {
+    if (!selectedIndent || sapBusy) return;
+    setSapBusy(true);
+    try {
+      const r = await axios.post(
+        `${BASE_URL}/api/sap-code-requests`,
+        { indentId: selectedIndent._id },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setSapReq(r.data);
+      Swal.fire({ icon: "success", title: "Request sent to SAP Team", width: "350px", confirmButtonColor: "#3085d6" });
+    } catch (err) {
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.response?.data?.message || "Could not send request",
+        confirmButtonColor: "#d33"
+      });
+    } finally {
+      setSapBusy(false);
+    }
+  };
+
+  const refreshSap = async () => {
+    await fetchMasterItems();
+    await loadSapReq(selectedIndent);
   };
 
   const detailKeyOf = (o) => o.indentNo || o._id;
@@ -3243,13 +3345,7 @@ const PAGE_SIZE = 30;
 
                 <div className="row g-2">
                   {[
-                    ["Indent No", selectedIndent.indentNo, "bi-hash", "col-md-4"],
-                    [
-                      "Product Code",
-                      selectedIndent.items[0]?.productCode,
-                      "bi-upc-scan",
-                      "col-md-4"
-                    ],
+                    ["Indent No", selectedIndent.indentNo, "bi-hash", "col-md-8"],
                     [
                       "Product Type",
                       selectedIndent.items[0]?.materialType || "-",
@@ -3600,6 +3696,61 @@ const PAGE_SIZE = 30;
                         <option value="Repeated">Repeated</option>
                       </select>
                     </PoField>
+
+                    {!editingId &&
+                      indentForm.orderType &&
+                      (codeOptionsFor(indentForm.orderType).length > 0 || (errors.productCode && !needsSap(indentForm.orderType))) && (
+                        <PoField
+                          className="col-md-4"
+                          icon="bi-upc-scan"
+                          label="Product Code"
+                          required
+                          alwaysFloat
+                          caret
+                          error={errors.productCode}
+                        >
+                          <select
+                            name="productCode"
+                            className="po-input"
+                            value={indentForm.productCode || ""}
+                            onChange={handleIndentFormChange}
+                          >
+                            <option value="">Select {seriesOf(indentForm.orderType)} series code</option>
+                            {codeOptionsFor(indentForm.orderType).map((o) => (
+                              <option key={o.code} value={o.code}>
+                                {o.code}
+                              </option>
+                            ))}
+                          </select>
+                        </PoField>
+                      )}
+
+                    {!editingId && indentForm.orderType === "Out Source" && needsSap("Out Source") && (
+                      <div className="col-12">
+                        <div style={{ border: "1px solid #f2d291", background: "#fff7e6", borderRadius: 8, padding: "10px 14px" }}>
+                          <div className="d-flex flex-wrap align-items-center gap-2">
+                            <i className="bi bi-info-circle"></i>
+                            <span>
+                              {sapReq && sapReq.status === "ASSIGNED"
+                                ? `SAP Team has added product code ${sapReq.productCode}. Click Refresh to select it.`
+                                : sapReq && sapReq.status === "PENDING"
+                                ? "Request sent to the SAP Team. Waiting for the 30 series product code."
+                                : "No 30 series product code exists for this customer / description. Send a request to the SAP Team."}
+                            </span>
+                            {sapReq && (sapReq.status === "PENDING" || sapReq.status === "ASSIGNED") ? (
+                              <button type="button" className="btn btn-sm btn-info ms-auto" onClick={refreshSap}>
+                                Refresh
+                              </button>
+                            ) : (
+                              <button type="button" className="btn btn-sm btn-primary ms-auto" disabled={sapBusy} onClick={sendSapRequest}>
+                                Send request to SAP Team
+                              </button>
+                            )}
+                          </div>
+                          {errors.productCode && <div className="po-err mt-1">{errors.productCode}</div>}
+                        </div>
+                      </div>
+                    )}
 
                     {indentForm.orderType === "Inhouse" && (
                       <PoField

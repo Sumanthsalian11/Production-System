@@ -61,6 +61,7 @@ const CardTracker = lazy(() => import("./pages/CardTracker"));
 const SapUpload = lazy(() => import("./pages/SapUpload"));
 const SapReports = lazy(() => import("./pages/SapReports"));
 const PrepressArtworkDashboard = lazy(() => import("./pages/Prepressartworkdashboard"));
+const SapTeam = lazy(() => import("./pages/SapTeam"));
 
 /* SESSION HANDLING: refreshed tokens, background polling, forced logout */
 const BACKGROUND_URLS = ["/api/auth/announcement", "/api/messenger/unread"];
@@ -589,6 +590,14 @@ function App() {
                 element={
                   <ProtectedRoute allowedRoles={["ADMIN","KAS","PLANNER", "ORDER MANAGEMENT","PRODUCTION","DISPATCH","SUPERVISOR"]}>
                     <InwardRegister />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/sap-team"
+                element={
+                  <ProtectedRoute allowedRoles={["ADMIN","SAP TEAM"]}>
+                    <SapTeam />
                   </ProtectedRoute>
                 }
               />
