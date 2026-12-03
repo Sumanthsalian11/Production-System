@@ -16,6 +16,7 @@ const protect = require("../middleware/authMiddleware");
 const SapDataset = require("../models/SapDataset");
 const SapMovement = require("../models/SapMovement");
 const SapTemplate = require("../models/SapTemplate");
+const SapRule = require("../models/SapRule");
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -286,13 +287,16 @@ router.post("/datasets", upload.single("file"), ah(async (req, res) => {
   const ext = path.extname(req.file.originalname).toLowerCase();
   try {
     if (![".xlsx", ".xlsm", ".xls", ".csv"].includes(ext)) throw httpError(400, "Upload an .xlsx or .csv file");
-    let logicTemplateId = null;
-    if (req.body?.logicTemplateId) {
-      if (!mongoose.isValidObjectId(req.body.logicTemplateId) || !(await SapTemplate.exists({ _id: req.body.logicTemplateId }))) {
-        throw httpError(400, "Select an available bank / product logic");
-      }
-      logicTemplateId = req.body.logicTemplateId;
+    if (!req.body?.logicTemplateId || !mongoose.isValidObjectId(req.body.logicTemplateId)) {
+      throw httpError(400, "Select an available Master Logic before uploading SAP data");
     }
+    const logicTemplate = await SapTemplate.findById(req.body.logicTemplateId).select("name ruleSet").lean();
+    if (!logicTemplate) throw httpError(400, "Select an available Master Logic before uploading SAP data");
+    const hasSharedRules = logicTemplate.ruleSet?.length ? true : !!(await SapRule.findOne().select("_id").lean());
+    if (!hasSharedRules) {
+      throw httpError(400, `Master Logic "${logicTemplate.name}" has no saved movement rules. Add or import its rules before uploading SAP data.`);
+    }
+    const logicTemplateId = req.body.logicTemplateId;
     const dataset = await ingestFile({ file: req.file.path, ext, originalName: req.file.originalname, user: req.user, logicTemplateId });
     res.json({ dataset });
   } finally {

@@ -514,11 +514,11 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
   const [customized, setCustomized] = useState(false);
   const [showAddBank, setShowAddBank] = useState(false);
   const [newBankName, setNewBankName] = useState("");
-  const [logicFile, setLogicFile] = useState(null);
+  const [selectedLogicFile, setSelectedLogicFile] = useState(null);
+  const [importingSelectedLogic, setImportingSelectedLogic] = useState(false);
   const [creatingBank, setCreatingBank] = useState(false);
   const [editingBank, setEditingBank] = useState(false);
   const [editedBankName, setEditedBankName] = useState("");
-  const [editedCustomerMatch, setEditedCustomerMatch] = useState("");
 
   const normalizeRules = (rows) =>
     rows.map((rule) => {
@@ -579,7 +579,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
     if (!name) return showAlert("Enter a bank / product name");
     if (!selectedBank) return;
     try {
-      await api.put("/templates/" + selectedBank.id, { ...selectedBank, name, cust: editedCustomerMatch });
+      await api.put("/templates/" + selectedBank.id, { ...selectedBank, name, cust: "" });
       setTemplates((await api.get("/templates")).templates);
       setEditingBank(false);
       showAlert(`Updated ${name} successfully`);
@@ -610,38 +610,55 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
   const addBankProduct = async () => {
     const name = newBankName.trim();
     if (!name) return showAlert("Enter a bank / product name");
-    let importedRules = null;
-    let importedMap = null;
-    if (logicFile) {
-      try {
-        const form = new FormData();
-        form.append("file", logicFile);
-        const parsed = await api.upload("/logic/parse", form);
-        importedRules = normalizeRules(parsed.rules);
-        importedMap = parsed.map;
-      } catch (e) { return showAlert(sapErr(e)); }
-    }
+    const duplicate = templates.find((template) => String(template.name || "").trim().toLowerCase() === name.toLowerCase());
+    if (duplicate) return showAlert(`"${name}" already exists. Select it and import the workbook into that Master Logic.`);
     setCreatingBank(true);
     try {
-      let mapId = null;
-      if (importedMap?.rows?.length) {
-        const mapName = `${name} Variant Map`;
-        const map = await api.post("/maps", { name: mapName });
-        mapId = map.id;
-        await api.put("/maps/" + mapId, { name: mapName, rows: importedMap.rows });
-      }
-      const created = await api.post("/templates", { name, cust: name, mapId });
-      if (importedRules) await api.put("/rules/template/" + created.id, { rules: importedRules });
+      const created = await api.post("/templates", { name, cust: "" });
       setTemplates((await api.get("/templates")).templates);
       setSelectedTemplate(String(created.id));
       await loadTemplateRules(created.id);
       setSelectedRule(null);
       setNewBankName("");
-      setLogicFile(null);
       setShowAddBank(false);
-      showAlert(importedRules ? `Added ${name} with uploaded movement logic${mapId ? " and variant map" : ""} successfully` : `Added ${name} successfully. Add its movement rules below.`);
+      showAlert(`Added ${name}. It is selected; import its workbook using the Import Rules control.`);
     } catch (e) { showAlert(sapErr(e)); }
     finally { setCreatingBank(false); }
+  };
+
+  const importRulesIntoSelectedTemplate = async () => {
+    if (!selectedTemplate) return showAlert("Select a Master Logic first");
+    if (!selectedLogicFile) return showAlert("Choose a movement logic workbook");
+    setImportingSelectedLogic(true);
+    try {
+      const form = new FormData();
+      form.append("file", selectedLogicFile);
+      const parsed = await api.upload("/logic/parse", form);
+      const importedRules = normalizeRules(parsed.rules || []);
+      if (!importedRules.length) return showAlert("No movement rules were found in this workbook");
+      if (parsed.map?.rows?.length) {
+        let mapId = selectedBank?.mapId;
+        let mapName = `${selectedBank?.name || "Master Logic"} Variant Map`;
+        if (mapId) {
+          const { maps = [] } = await api.get("/maps");
+          mapName = maps.find((map) => String(map.id) === String(mapId))?.name || mapName;
+        } else {
+          const createdMap = await api.post("/maps", { name: mapName });
+          mapId = createdMap.id;
+        }
+        await api.put("/maps/" + mapId, { name: mapName, rows: parsed.map.rows });
+        await api.put("/templates/" + selectedTemplate, { ...selectedBank, mapId });
+        setTemplates((await api.get("/templates")).templates);
+      }
+      await api.put("/rules/template/" + selectedTemplate, { rules: importedRules });
+      await loadTemplateRules(selectedTemplate);
+      setSelectedLogicFile(null);
+      showAlert(`Imported ${importedRules.length} movement rule(s) into ${selectedBank?.name || "the selected Master Logic"}`);
+    } catch (e) {
+      showAlert(sapErr(e));
+    } finally {
+      setImportingSelectedLogic(false);
+    }
   };
 
   const addMovementRule = () => {
@@ -683,7 +700,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
           )}
           {selectedBank && (
             <>
-              <button className="pro-btn" onClick={() => { setEditedBankName(selectedBank.name); setEditedCustomerMatch(selectedBank.cust || ""); setEditingBank((o) => !o); }}>Edit</button>
+              <button className="pro-btn" onClick={() => { setEditedBankName(selectedBank.name); setEditingBank((o) => !o); }}>Edit</button>
               <button className="pro-btn" onClick={deleteBank}>Delete</button>
             </>
           )}
@@ -693,7 +710,6 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
         {editingBank && selectedBank && (
           <div style={{ ...sapBox, ...sapRow, padding: 16, gap: 12, alignItems: "flex-end" }}>
             <div style={{ flex: 1, minWidth: 220 }}><SapField label="Bank / product name"><input className="pro-input" value={editedBankName} onChange={(e) => setEditedBankName(e.target.value)} /></SapField></div>
-            <div style={{ flex: 1, minWidth: 220 }}><SapField label="Raw customer name contains"><input className="pro-input" value={editedCustomerMatch} onChange={(e) => setEditedCustomerMatch(e.target.value)} /></SapField></div>
             <button className="pro-btn primary" onClick={editBank}>Save changes</button>
             <button className="pro-btn" onClick={() => setEditingBank(false)}>Cancel</button>
           </div>
@@ -703,18 +719,28 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
           <p style={sapHint}>Each bank or product has its own movement logic. {customized ? "This entry has saved rules." : "This entry is using shared defaults; saving creates its own copy."}</p>
         )}
 
+        {selectedTemplate && (
+          <div style={{ ...sapBox, ...sapRow, padding: 12, marginBottom: 14, alignItems: "flex-end" }}>
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <SapField label={`Import rules into ${selectedBank?.name || "selected Master Logic"}`}>
+                <input className="pro-input" type="file" accept=".xlsx,.xlsm,.xls" disabled={importingSelectedLogic} onChange={(e) => setSelectedLogicFile(e.target.files?.[0] || null)} />
+              </SapField>
+            </div>
+            <button className="pro-btn primary" disabled={importingSelectedLogic || !selectedLogicFile} onClick={importRulesIntoSelectedTemplate}>
+              {importingSelectedLogic ? "Importing…" : "Import Rules to Selected Logic"}
+            </button>
+          </div>
+        )}
+
         {showAddBank && (
           <div style={{ ...sapBox, padding: 16 }}>
             <div style={sapGrid}>
               <SapField label="Bank / product name"><input className="pro-input" placeholder="For example, ICICI Bank Credit" value={newBankName} onChange={(e) => setNewBankName(e.target.value)} /></SapField>
-              <SapField label="Upload your Excel logic workbook (optional)">
-                <input className="pro-input" type="file" accept=".xlsx,.xlsm,.xls" disabled={creatingBank} onChange={(e) => setLogicFile(e.target.files?.[0] || null)} />
-              </SapField>
             </div>
-            <p style={sapHint}>The importer reads report category names from the Data column and movement criteria from Combination rows, including product category. A variant mapping sheet is optional.</p>
+            <p style={sapHint}>Create the bank / product first, then select it and import its workbook using the single Import Rules control above.</p>
             <div style={sapRow}>
               <button className="pro-btn primary" disabled={creatingBank} onClick={addBankProduct}>{creatingBank ? "Adding…" : "Add Bank / Product"}</button>
-              <button className="pro-btn" onClick={() => { setShowAddBank(false); setLogicFile(null); }}>Cancel</button>
+              <button className="pro-btn" onClick={() => { setShowAddBank(false); setNewBankName(""); }}>Cancel</button>
             </div>
           </div>
         )}

@@ -21,7 +21,6 @@ const userName = (u) => String(u?.name || u?.username || u?.email || "user");
 const isAdmin = (u) => String(u?.role || "").toUpperCase() === "ADMIN";
 const needAdmin = (req, res, next) =>
   isAdmin(req.user) ? next() : res.status(403).json({ error: "Admin access required" });
-const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /* ---------------- text helpers ---------------- */
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -203,12 +202,10 @@ async function aggregate({ user, dataset, tpl, mapRows, cfg, to }) {
   V.forEach(v => { if (!v.hasOpen) v.base = bl[norm(v.sap)] ?? bl[norm(v.name)] ?? 0; });
 
   // Same filters the SQL WHERE clause had, now a MongoDB $match on sp_movements.
-  const cu = norm(tpl.customer_match);
   const userLocations = user.locations || ['*'];
   const allLocations = user.is_admin || userLocations.includes('*');
   const match = { ds: new mongoose.Types.ObjectId(String(dataset.id)), d: { $lte: to } }; // aggregate() does not auto-cast ids
   if (o.skipDel) match.dl = false;
-  if (cu) match.cu = { $regex: escapeRegex(cu) };
   if (o.baseDate) match.d.$gte = o.baseDate;
   if (!allLocations) {
     const locs = userLocations.map(norm);
@@ -446,6 +443,14 @@ async function runReport(user, body) {
   const tpl = await SapTemplate.findById(templateId).lean();
   if (!tpl) throw httpError(404, "Template not found");
 
+  // Movement classification follows the logic explicitly linked to this dataset.
+  const linkedLogic = dataset.logicTemplateId
+    ? await SapTemplate.findById(dataset.logicTemplateId).select("name ruleSet").lean()
+    : null;
+  if (dataset.logicTemplateId && !linkedLogic) {
+    throw httpError(400, "The movement logic linked to this dataset no longer exists. Re-upload the SAP data with a valid logic selection.");
+  }
+
   const map = tpl.mapId ? await SapVariantMap.findById(tpl.mapId).lean() : null;
   const openRows = tpl.mapId ? await SapOpeningStock.find({ mapId: tpl.mapId }).lean() : [];
   const openBySap = new Map(openRows.map((o) => [o.sap, o.qty]));
@@ -457,10 +462,16 @@ async function runReport(user, body) {
   if (!mapRows.length) throw httpError(400, `The variant map "${map.name}" has no rows.`);
 
   const [settings, sharedRules] = await Promise.all([getSettings(), SapRule.find().sort({ order: 1 }).lean()]);
-  // the bank / product's own saved rules win; shared rules are only the fallback
-  const baseRules = tpl.ruleSet?.length ? tpl.ruleSet : sharedRules;
+  // Older datasets without a logic link keep the previous report-template fallback.
+  const baseRules = linkedLogic
+    ? linkedLogic.ruleSet?.length ? linkedLogic.ruleSet : sharedRules
+    : tpl.ruleSet?.length ? tpl.ruleSet : sharedRules;
+  if (!baseRules.length) {
+    const logicName = linkedLogic?.name || tpl.name;
+    throw httpError(400, `No movement rules are saved for Master Logic "${logicName}". Add or import its rules under Admin > Stock Reports, then generate again.`);
+  }
 
-  // Movement classification always uses the shared rules from Master > Stock: Logic & Thresholds.
+  // Normalize the selected bank/product rules for the movement classifier.
   const rules = (() => {
     const list = baseRules.map(ruleToEngine);
     const used = new Set(list.map((r) => r.key)); 
@@ -478,7 +489,7 @@ async function runReport(user, body) {
     user: { username: userName(user), is_admin: isAdmin(user), locations: ["*"] },
     dataset: { id: dataset._id, file_name: dataset.fileName },
     tpl: {
-      id: String(tpl._id), name: tpl.name, customer_match: tpl.cust, map_id: tpl.mapId ? String(tpl.mapId) : null,
+      id: String(tpl._id), name: tpl.name, map_id: tpl.mapId ? String(tpl.mapId) : null,
       internal: tpl.internal, title: tpl.title, footer: tpl.foot, rack: tpl.rack, columns: tpl.cols,
     },
     mapRows, cfg: { meta: settings.meta, o: settings.options, rules }, from, to, gran, skipEmpty: !!skipEmpty,

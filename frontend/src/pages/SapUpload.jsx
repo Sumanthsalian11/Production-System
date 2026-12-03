@@ -36,17 +36,18 @@ const formatDate = value => {
 function SapUploadInner({ user, boot, reloadBoot }) {
   const fileRef = useRef(null);
   const [datasets, setDatasets] = useState(boot.datasets || []);
-  const [logicTemplateId, setLogicTemplateId] = useState(String(boot.templates?.[0]?.id || ''));
+  const [logicTemplateId, setLogicTemplateId] = useState('');
   const [uploading, setUploading] = useState(false);
   const [dragOn, setDragOn] = useState(false);
 
   useEffect(() => setDatasets(boot.datasets || []), [boot.datasets]);
   useEffect(() => {
-    setLogicTemplateId(current => boot.templates?.some(t => String(t.id) === current) ? current : String(boot.templates?.[0]?.id || ''));
+    setLogicTemplateId(current => boot.templates?.some(t => String(t.id) === current) ? current : '');
   }, [boot.templates]);
 
   const uploadFile = async file => {
     if (!file || uploading) return;
+    if (!logicTemplateId) return toast('Select the Master Logic for this SAP dataset before uploading');
     setUploading(true);
     try {
       const form = new FormData();
@@ -55,6 +56,7 @@ function SapUploadInner({ user, boot, reloadBoot }) {
       const result = await api.upload('/datasets', form);
       setDatasets(current => [result.dataset, ...current.filter(dataset => dataset.id !== result.dataset.id)]);
       await reloadBoot();
+      setLogicTemplateId('');
       toast(`Loaded ${result.dataset.row_count.toLocaleString('en-IN')} rows from ${result.dataset.file_name}`);
     } catch (error) {
       toast(error.message);
@@ -92,11 +94,12 @@ function SapUploadInner({ user, boot, reloadBoot }) {
       </div>
 
       {boot.templates?.length > 0 && <label style={{ marginBottom: 14 }}>
-        Bank / Product Logic
+        Master Logic (required for this upload)
         <select value={logicTemplateId} onChange={e => setLogicTemplateId(e.target.value)} disabled={uploading}>
+          <option value="">Select the logic for this dataset</option>
           {boot.templates.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}
         </select>
-        <small style={{ color: 'var(--mt)' }}>This bank / product’s saved movement rules will be linked to the uploaded SAP data.</small>
+        <small style={{ color: 'var(--mt)' }}>The selected master logic will be linked to this SAP dataset and used when generating its report.</small>
       </label>}
 
       <div
