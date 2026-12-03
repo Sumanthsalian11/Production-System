@@ -880,7 +880,14 @@ const PAGE_SIZE = 30;
 
   const handleIndentFormChange = (e) => {
     const { name, value } = e.target;
-    setIndentForm((prev) => ({ ...prev, [name]: value }));
+    setIndentForm((prev) => {
+      const next = { ...prev, [name]: value };
+      if (name === "orderType" && editingId && value !== prev.orderType) {
+        next.remarks = "";          // supplier (Out Source)
+        next.planningLocation = ""; // planning location (Inhouse)
+      }
+      return next;
+    });
     setErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
@@ -978,8 +985,10 @@ const PAGE_SIZE = 30;
         if (indentForm.purchaseOrderNo)
           fd.append("purchaseOrderNo", indentForm.purchaseOrderNo);
         if (indentForm.poDate) fd.append("poDate", indentForm.poDate);
-        if (indentForm.planningLocation)
-          fd.append("planningLocation", indentForm.planningLocation);
+        fd.append(
+          "planningLocation",
+          indentForm.orderType === "Inhouse" ? indentForm.planningLocation || "" : ""
+        );
         fd.append("orderWastePct", indentForm.wastePct);
         if (indentForm.estimatedCost !== "")
           fd.append("estimatedCost", indentForm.estimatedCost);
@@ -3499,7 +3508,6 @@ const PAGE_SIZE = 30;
                         className="po-input"
                         value={indentForm.orderType}
                         onChange={handleIndentFormChange}
-                        disabled={editingId !== null}
                       >
                         <option value="">Select Order Type</option>
                         <option value="Inhouse">Inhouse</option>

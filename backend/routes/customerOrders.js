@@ -316,6 +316,21 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
     const userId = req.user.id;
     const userData = await User.findById(userId);
     const attachment = req.file ? req.file.filename : undefined;
+    // order type changed on edit -> issue a fresh ticket number (IH_ / OS_)
+    let newTicketNo;
+    const existing = await CustomerOrder.findById(req.params.id).select("orderType").lean();
+    if (existing && orderType && existing.orderType !== orderType) {
+      const prefix = { Inhouse: "IH", "Out Source": "OS" }[orderType];
+      if (prefix) {
+        const last = await CustomerOrder.find({
+          orderType,
+          ticketNo: { $regex: "^" + prefix + "_" }
+        }).sort({ createdAt: -1 }).limit(1);
+        let n = 0;
+        if (last.length && last[0].ticketNo) n = Number(last[0].ticketNo.split("_").pop()) || 0;
+        newTicketNo = `${prefix}_${String(n + 1).padStart(2, "0")}`;
+      }
+    }
 
     const order = await CustomerOrder.findByIdAndUpdate(
       req.params.id,
@@ -349,8 +364,13 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
             : undefined,
 
         user,
-        ...(req.body.planningLocation
-          ? { userLocations: [req.body.planningLocation] }
+        ...(newTicketNo ? { ticketNo: newTicketNo } : {}),
+        ...(req.body.planningLocation !== undefined
+          ? {
+              userLocations: req.body.planningLocation
+                ? [req.body.planningLocation]
+                : (userData?.locations || [])
+            }
           : {}),
         ...(attachment && { attachment })
       },
