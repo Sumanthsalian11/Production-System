@@ -581,7 +581,7 @@ function NewIndent() {
   const qRef = useRef({});
   qRef.current = {
     page, trackPage, showTrack, indentNoFilter, productCodeFilter, customerFilter,
-    locationFilter, indenterFilter, fromDate, toDate, searchQ, typeFilter, stageFilter, statusFilter
+    locationFilter, indenterFilter, fromDate, toDate, searchQ, typeFilter, stageFilter, statusFilter, woFilter
   };
   const reqId = useRef(0);
 
@@ -634,8 +634,14 @@ function NewIndent() {
   const fetchTrackRows = async () => {
     const q = qRef.current;
     try {
-      // with a stage selected, load a big batch and filter it on this page
-      const params = q.stageFilter
+      // Stage or WO filter on: load ALL indents (1000 at a time) and filter all of them
+      const allMode = !!(q.stageFilter || String(q.woFilter || "").trim());
+      const sameQuery = () => {
+        const c = qRef.current;
+        return [c.searchQ, c.typeFilter, c.stageFilter, c.woFilter].join("|") ===
+               [q.searchQ, q.typeFilter, q.stageFilter, q.woFilter].join("|");
+      };
+      const params = allMode
         ? { page: 1, limit: 1000, q: q.searchQ, productType: q.typeFilter }
         : { page: q.trackPage, limit: PAGE_SIZE, q: q.searchQ, productType: q.typeFilter };
       setTrackMore(false);
@@ -643,12 +649,28 @@ function NewIndent() {
         headers: { Authorization: `Bearer ${token}` },
         params
       });
-      const rows = res.data?.data || [];
+      let rows = res.data?.data || [];
+      if (allMode) {
+        for (let p = 2; p <= 30 && rows.length < (res.data?.total || 0); p++) {
+          const more = await axios.get(`${BASE_URL}/api/newindent`, {
+            headers: { Authorization: `Bearer ${token}` },
+            params: { ...params, page: p }
+          });
+          const d = more.data?.data || [];
+          if (!d.length) break;
+          rows = rows.concat(d);
+        }
+        const nos = rows.map((x) => x.indentNo);
+        await Promise.all([fetchFlow(nos), fetchExtTickets(nos)]);
+        if (!sameQuery()) return; // a newer filter is already running
+      }
       setTrackRows(rows);
-      setTrackTotal(q.stageFilter ? rows.length : res.data?.total || 0);
+      setTrackTotal(allMode ? rows.length : res.data?.total || 0);
       setGrandTotal(res.data?.grandTotal || 0);
-      fetchFlow(rows.map((x) => x.indentNo));
-      fetchExtTickets(rows.map((x) => x.indentNo));
+      if (!allMode) {
+        fetchFlow(rows.map((x) => x.indentNo));
+        fetchExtTickets(rows.map((x) => x.indentNo));
+      }
     } catch {
       setTrackRows([]);
       setTrackTotal(0);
@@ -658,11 +680,21 @@ function NewIndent() {
   const fetchExtTickets = async (nos = []) => {
     if (!nos.length) return;
     try {
-      const r = await axios.get(`${BASE_URL}/api/newindent/external-tickets`, {
-        headers: { Authorization: `Bearer ${token}` },
-        params: { indentNos: nos.join(",") }
-      });
-      setExtTickets((p) => ({ ...p, ...(r.data || {}) }));
+      const all = {};
+      const groups = [];
+      for (let i = 0; i < nos.length; i += 120) groups.push(nos.slice(i, i + 120));
+      for (let i = 0; i < groups.length; i += 4) {
+        const part = await Promise.all(
+          groups.slice(i, i + 4).map((g) =>
+            axios.get(`${BASE_URL}/api/newindent/external-tickets`, {
+              headers: { Authorization: `Bearer ${token}` },
+              params: { indentNos: g.join(",") }
+            }).catch(() => ({ data: {} }))
+          )
+        );
+        part.forEach((r) => Object.assign(all, r.data || {}));
+      }
+      setExtTickets((p) => ({ ...p, ...all }));
     } catch {
       /* keep what is already loaded */
     }
@@ -735,12 +767,19 @@ function NewIndent() {
   useEffect(() => {
     stageCursors.current = [0];
     setTrackPage(1);
-  }, [searchQ, typeFilter, stageFilter]);
+  }, [searchQ, typeFilter, stageFilter, woFilter]);
+  const lastTrackKey = useRef("");
   useEffect(() => {
     if (!showTrack) return;
-    const t = setTimeout(() => fetchTrackRows(), 400);
+    const all = !!(stageFilter || woFilter.trim());
+    const key = JSON.stringify([all ? 0 : trackPage, searchQ, typeFilter, stageFilter, woFilter.trim()]);
+    const t = setTimeout(() => {
+      if (key === lastTrackKey.current) return; // only the page number changed; everything is already loaded
+      lastTrackKey.current = key;
+      fetchTrackRows();
+    }, 400);
     return () => clearTimeout(t);
-  }, [showTrack, trackPage, searchQ, typeFilter, stageFilter]);
+  }, [showTrack, trackPage, searchQ, typeFilter, stageFilter, woFilter]);
   const fetchExtDetail = async (indentNo) => {
     try {
       const r = await axios.get(
@@ -799,12 +838,24 @@ function NewIndent() {
   const fetchFlow = async (nos = []) => {
     if (!nos.length) return;
     try {
-      const r = await axios.get(`${BASE_URL}/api/tracking`, {
-        headers: { Authorization: `Bearer ${token}` },
-        params: { indentNos: nos.join(",") }
-      });
       const m = {};
-      (r.data || []).forEach((x) => { m[x.ref] = { ...x, stages: (x.stages || []).filter((s) => s.key !== "qc") }; });
+      const groups = [];
+      for (let i = 0; i < nos.length; i += 120) groups.push(nos.slice(i, i + 120));
+      for (let i = 0; i < groups.length; i += 4) {
+        const part = await Promise.all(
+          groups.slice(i, i + 4).map((g) =>
+            axios.get(`${BASE_URL}/api/tracking`, {
+              headers: { Authorization: `Bearer ${token}` },
+              params: { indentNos: g.join(",") }
+            }).catch(() => ({ data: [] }))
+          )
+        );
+        part.forEach((r) => {
+          (Array.isArray(r.data) ? r.data : []).forEach((x) => {
+            m[x.ref] = { ...x, stages: (x.stages || []).filter((s) => s.key !== "qc") };
+          });
+        });
+      }
       setFlow((p) => ({ ...p, ...m }));
     } catch {
       /* keep what is already loaded */
@@ -1501,6 +1552,8 @@ specification: "Specification",
       );
     });
   }, [trackRows, searchQ, stageFilter, typeFilter, flow, woFilter, extTickets]);
+  const trackAll = !!(stageFilter || woFilter.trim());
+  const trackView = trackAll ? trackIndents.slice((trackPage - 1) * PAGE_SIZE, trackPage * PAGE_SIZE) : trackIndents;
 
 
 
@@ -4738,7 +4791,7 @@ specification: "Specification",
         <div className="bar-card" style={{ display: showTrack ? "block" : "none" }}>
           <div className="bar-head">
             <h5>Saved Indents and Tracking</h5>
-            <span className="bar-count">{(stageFilter ? trackIndents.length : trackTotal).toLocaleString("en-IN")} / {grandTotal.toLocaleString("en-IN")} indents</span>
+            <span className="bar-count">{(trackAll ? trackIndents.length : trackTotal).toLocaleString("en-IN")} / {grandTotal.toLocaleString("en-IN")} indents</span>
           </div>
 
           <div className="bar-body">
@@ -4779,7 +4832,7 @@ specification: "Specification",
                 {trackIndents.length === 0 ? (
                   <tr><td colSpan={9} className="text-center py-4">No indents match these filters.</td></tr>
                 ) : (
-                  trackIndents.map((ind) => {
+                  trackView.map((ind) => {
                     const it = ind.items?.[0] || {};
                     const P = PIPE[typeKey(ind)];
                     const i = getStageIdx(ind);
@@ -4843,11 +4896,11 @@ specification: "Specification",
             <button type="button" className="btn-action-edit" disabled={trackPage <= 1} onClick={() => setTrackPage((p) => p - 1)}>
               Prev
             </button>
-            <span>Page {trackPage}{stageFilter ? "" : ` of ${Math.max(1, Math.ceil(trackTotal / PAGE_SIZE))}`}</span>
+            <span>Page {trackPage} of {Math.max(1, Math.ceil((trackAll ? trackIndents.length : trackTotal) / PAGE_SIZE))}</span>
             <button
               type="button"
               className="btn-action-edit"
-              disabled={stageFilter ? !trackMore : trackPage >= Math.ceil(trackTotal / PAGE_SIZE)}
+              disabled={trackPage >= Math.ceil((trackAll ? trackIndents.length : trackTotal) / PAGE_SIZE)}
               onClick={() => setTrackPage((p) => p + 1)}
             >
               Next

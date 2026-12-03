@@ -237,6 +237,7 @@ const PAGE_SIZE = 30;
   const [trackStage, setTrackStage] = useState("");
   const [trackPage, setTrackPage] = useState(1);
   const [trackTotal, setTrackTotal] = useState(0);
+  const [trackSplit, setTrackSplit] = useState(null); // { ind, own } for "All stages"
   const TRACK_PAGE_SIZE = 30;
   const trackReq = useRef(0);
   const orderReq = useRef(0);
@@ -1268,7 +1269,7 @@ const PAGE_SIZE = 30;
   };
 
   const openTrack = async (order) => {
-    const ref = order.indentNo || order.ticketNo || order.purchaseOrderNo || "";
+    const ref = order.indentNo || order.ticketNo || order.purchaseOrderNo || String(order._id);
     setTrackOrder(order);
     setTrackInfo(null);
     setFlowSel("");
@@ -1294,18 +1295,31 @@ const PAGE_SIZE = 30;
   };
 
   // Top "Track" button: ask for a number, then open the same track popup
-  const refOf = (o) => o.indentNo || o.ticketNo || o.purchaseOrderNo || "";
+  const refOf = (o) => o.indentNo || o.ticketNo || o.purchaseOrderNo || String(o._id);
 
   // Top "Track" button: load all orders + their stage into the track table
   const loadTrack = async (p = 1, s = "") => {
     const id = ++trackReq.current;
     setTrackListLoading(true);
     try {
+      const allMode = !!(trackStage || trackWo.trim());
       const o = await axios.get(`${BASE_URL}/api/customer-orders`, {
         headers: { Authorization: `Bearer ${token}` },
-        params: { page: p, limit: (trackStage || trackWo.trim()) ? 200 : TRACK_PAGE_SIZE, search: s.trim() }
+        params: { page: allMode ? 1 : p, limit: allMode ? 200 : TRACK_PAGE_SIZE, search: s.trim() }
       });
-      const rows = o.data?.data || [];
+      let rows = o.data?.data || [];
+      if (allMode) {
+        // Stage / WO filter on: load ALL orders (200 at a time), then filter all of them
+        for (let pg = 2; pg <= 50 && rows.length < (o.data?.total || 0); pg++) {
+          const more = await axios.get(`${BASE_URL}/api/customer-orders`, {
+            headers: { Authorization: `Bearer ${token}` },
+            params: { page: pg, limit: 200, search: s.trim() }
+          });
+          const d = more.data?.data || [];
+          if (!d.length) break;
+          rows = rows.concat(d);
+        }
+      }
       const indentNos = [...new Set(rows.map((r) => r.indentNo).filter(Boolean))];
       const directIds = rows.filter((r) => !r.indentNo).map((r) => r._id);
       const MAX_QS = 1400;
@@ -1342,6 +1356,21 @@ const PAGE_SIZE = 30;
       if (id !== trackReq.current) return;
       setTrackList(rows);
       setTrackTotal(o.data?.total ?? 0);
+      if (!allMode && p === 1) {
+        (async () => {
+          let ind = 0, tot = 0;
+          for (let pg = 1; pg <= 50; pg++) {
+            const r = await axios.get(`${BASE_URL}/api/customer-orders`, {
+              headers: { Authorization: `Bearer ${token}` },
+              params: { page: pg, limit: 200, search: s.trim() }
+            });
+            const d = r.data?.data || [];
+            d.forEach((x) => { tot++; if (x.indentNo) ind++; });
+            if (!d.length || tot >= (r.data?.total || 0)) break;
+          }
+          setTrackSplit({ ind, own: tot - ind });
+        })().catch(() => {});
+      }
       const m = {};
       (Array.isArray(t.data) ? t.data : []).forEach((r) => {
         m[String(r.ref)] = r;
@@ -1365,9 +1394,16 @@ const PAGE_SIZE = 30;
     if (viewMode === "track" && trackPage === 1) loadTrack(1, trackSearch);
   };
 
+  const lastTrackKey = useRef("");
   useEffect(() => {
-    if (viewMode !== "track") return;
-    const t = setTimeout(() => loadTrack(trackPage, trackSearch), 300);
+    if (viewMode !== "track") { lastTrackKey.current = ""; return; }
+    const all = !!(trackStage || trackWo.trim());
+    const key = JSON.stringify([all ? 0 : trackPage, trackSearch, all]);
+    const t = setTimeout(() => {
+      if (key === lastTrackKey.current) return; // only the page number changed; everything is already loaded
+      lastTrackKey.current = key;
+      loadTrack(trackPage, trackSearch);
+    }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, trackPage, trackSearch, !!(trackStage || trackWo.trim())]);
@@ -1457,6 +1493,34 @@ const PAGE_SIZE = 30;
     if (orFilter.customer && it.customerName !== orFilter.customer) return false;
     return true;
   });
+
+  const trackAll = !!(trackStage || trackWo.trim());
+  const trackFiltered = trackList.filter((o) => {
+    const tr = trackMap[String(refOf(o))];
+    if (trackWo.trim()) {
+      const hay = [tr?.woNo, o.ticketNo].filter(Boolean).join(" ").toLowerCase();
+      if (!hay.includes(trackWo.trim().toLowerCase())) return false;
+    }
+    if (trackStage) {
+      if (trackStage === "New Indent") return Boolean(o.indentNo);
+      
+      if (!tr) return false;
+      if (trackStage === "Completed") return tr.current === "Completed";
+      if (tr.current === "Completed") return false;
+      if (tr.current === trackStage) return true;
+      const word = trackStage.split(" ")[0].toLowerCase();
+      const st = (tr.stages || []).find(
+        (s) => s.key === TRACK_STAGE_KEY[trackStage] || String(s.label || "").toLowerCase().includes(word)
+      );
+      return !!st && ["current", "partial"].includes(st.state);
+    }
+    return true;
+  });
+  const trackShown = trackAll ? trackFiltered.slice((trackPage - 1) * TRACK_PAGE_SIZE, trackPage * TRACK_PAGE_SIZE) : trackFiltered;
+  const trackCount = trackAll ? trackFiltered.length : trackTotal;
+  const trackSplitView = trackAll
+    ? { ind: trackFiltered.filter((o) => o.indentNo).length, own: trackFiltered.filter((o) => !o.indentNo).length }
+    : trackSplit;
 
   const truncateText = (text, length = 25) => {
     if (!text) return "-";
@@ -3762,8 +3826,14 @@ const PAGE_SIZE = 30;
           <div className="card shadow-lg mb-4">
             <div className="card-header text-center">
               <strong>Order Tracking</strong>
+              {trackSplitView && (
+                <>
+                  <span className="badge ms-2" style={{ background: "#0d6efd", color: "#fff" }}>From Indent: {trackSplitView.ind}</span>
+                  <span className="badge ms-2" style={{ background: "#6c757d", color: "#fff" }}>Direct Orders: {trackSplitView.own}</span>
+                </>
+              )}
               <span className="badge ms-2">
-                {trackTotal}{" "}
+                {trackCount}{" "}
                 orders
               </span>
             </div>
@@ -3833,11 +3903,11 @@ const PAGE_SIZE = 30;
                     Prev
                   </button>
                   <span>
-                    Page {trackPage} of {Math.max(1, Math.ceil(trackTotal / TRACK_PAGE_SIZE))}
+                    Page {trackPage} of {Math.max(1, Math.ceil(trackCount / TRACK_PAGE_SIZE))}
                   </span>
                   <button
                     className="btn btn-sm btn-secondary"
-                    disabled={trackPage >= Math.ceil(trackTotal / TRACK_PAGE_SIZE) || trackListLoading}
+                    disabled={trackPage >= Math.ceil(trackCount / TRACK_PAGE_SIZE) || trackListLoading}
                     onClick={() => setTrackPage((p) => p + 1)}
                   >
                     Next
@@ -3868,14 +3938,15 @@ const PAGE_SIZE = 30;
                     </tr>
                   ) : (
                     (() => {
-                      const rows = trackList.filter((o) => {
+                      const rows = trackShown.filter((o) => {
                         const tr = trackMap[String(refOf(o))];
                         if (trackWo.trim()) {
                           const hay = [tr?.woNo, o.ticketNo].filter(Boolean).join(" ").toLowerCase();
                           if (!hay.includes(trackWo.trim().toLowerCase())) return false;
                         }
                         if (trackStage) {
-                          if (trackStage === "New Indent") return Boolean(o.indentNo);
+      if (trackStage === "New Indent") return Boolean(o.indentNo);
+                          
                           if (!tr) return false;
                           if (trackStage === "Completed") return tr.current === "Completed";
                           if (tr.current === "Completed") return false;

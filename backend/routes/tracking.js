@@ -46,7 +46,7 @@ async function buildTracking(opt = {}) {
       : [];
     const groupNos = {};
     groupMembers.forEach((m) => { (groupNos[m.groupId] = groupNos[m.groupId] || []).push(m.indentNo); });
-    const lookupNos = [...new Set([...indentNos, ...groupMembers.map((m) => m.indentNo)])];
+    const lookupNos = [...new Set([...indentNos, ...groupMembers.map((m) => m.indentNo), ...(onlyNos || [])])];
 
     // 2. POs created from those indents + direct POs (no indent)
     const indentOrders = lookupNos.length
@@ -232,7 +232,7 @@ async function buildTracking(opt = {}) {
       if (cur && cur.state === "pending") cur.state = "current";
 
       return {
-        ref: indent ? indent.indentNo : order?.ticketNo || order?.purchaseOrderNo || "-",
+        ref: indent ? indent.indentNo : order?.ticketNo || order?.purchaseOrderNo || (order ? String(order._id) : "-"),
         poNo: order?.purchaseOrderNo || "",
         customer: item.customerName || order?.customerName || "-",
         product: item.description || order?.description || "-",
@@ -254,6 +254,14 @@ async function buildTracking(opt = {}) {
       rows.push(build(ind, o || null));
     });
     directOrders.forEach((o) => rows.push(build(null, o)));
+    // orders whose indent no longer exists: still show them, under the indent number they carry
+    if (onlyNos) {
+      indentOrders.forEach((o) => {
+        if (onlyNos.includes(o.indentNo) && !indents.some((i) => i.indentNo === o.indentNo)) {
+          rows.push({ ...build(null, o), ref: o.indentNo });
+        }
+      });
+    }
     rows.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
     return limit ? rows.slice(0, limit) : rows;
