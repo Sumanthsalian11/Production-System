@@ -3,6 +3,19 @@ const router = express.Router();
 const AllowanceJustification = require("../models/AllowanceJustification");
 const authMiddleware = require("../middleware/authMiddleware");
 
+const allowanceLocationFilter = (user) => {
+  if (String(user?.role || "").toLowerCase() === "admin") return {};
+
+  const activeLocation = String(user?.loginLocation || "").trim();
+  const locations = activeLocation
+    ? [activeLocation]
+    : (Array.isArray(user?.locations) ? user.locations : [])
+        .map((location) => String(location || "").trim())
+        .filter(Boolean);
+
+  return { userLocations: { $in: locations } };
+};
+
 // list (filters: status, workOrder, checkType, dateFrom, dateTo)
 router.get("/", authMiddleware, async (req, res) => {
   try {
@@ -15,6 +28,11 @@ router.get("/", authMiddleware, async (req, res) => {
       query.productionDate = {};
       if (q.dateFrom) query.productionDate.$gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
       if (q.dateTo) query.productionDate.$lte = new Date(`${q.dateTo}T23:59:59.999Z`);
+    }
+    if (String(req.user?.role || "").toLowerCase() === "admin") {
+      if (q.userLocation) query.userLocations = q.userLocation;
+    } else {
+      Object.assign(query, allowanceLocationFilter(req.user));
     }
     const rows = await AllowanceJustification.find(query).sort({ updatedAt: -1 }).limit(2000).lean();
     res.json(rows);
@@ -31,8 +49,8 @@ router.put("/:id/justify", authMiddleware, async (req, res) => {
     if (text.length < 5) {
       return res.status(400).json({ message: "Justification must be at least 5 characters" });
     }
-    const updated = await AllowanceJustification.findByIdAndUpdate(
-      req.params.id,
+    const updated = await AllowanceJustification.findOneAndUpdate(
+      { _id: req.params.id, ...allowanceLocationFilter(req.user) },
       {
         justification: text,
         status: "JUSTIFIED",

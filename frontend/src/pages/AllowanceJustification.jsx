@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import Swal from "sweetalert2";
+import { jwtDecode } from "jwt-decode";
 import BASE_URL from "../config/api";
 import {
-  FiAlertTriangle, FiFilter, FiSearch, FiX, FiList, FiEdit3, FiCheck, FiEye,
+  FiAlertTriangle, FiFilter, FiX, FiList, FiEdit3, FiCheck, FiEye,
 } from "react-icons/fi";
 
 const fmt = (n) => (Number(n) || 0).toLocaleString("en-IN");
@@ -16,23 +17,32 @@ const truncateText = (text, length = 25) => {
 function AllowanceJustification() {
   const token = localStorage.getItem("token");
   const auth = { headers: { Authorization: `Bearer ${token}` } };
+  const [isAdmin] = useState(() => {
+    try {
+      return String(jwtDecode(token || "").role || "").toLowerCase() === "admin";
+    } catch {
+      return false;
+    }
+  });
 
   const [rows, setRows] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [expandedCell, setExpandedCell] = useState(null);
   const [filters, setFilters] = useState({
     status: "",
     workOrder: "",
+    userLocation: "",
     checkType: "",
     dateFrom: "",
     dateTo: "",
   });
 
-  const load = async () => {
+  const load = async (activeFilters = filters) => {
     setLoading(true);
     try {
       const params = {};
-      Object.entries(filters).forEach(([k, v]) => {
+      Object.entries(activeFilters).forEach(([k, v]) => {
         if (v) params[k] = v;
       });
       const res = await axios.get(`${BASE_URL}/api/allowance-justification`, { ...auth, params });
@@ -46,14 +56,25 @@ function AllowanceJustification() {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    const timer = setTimeout(() => load(filters), 300);
+    return () => clearTimeout(timer);
+  }, [filters]);
 
-  const handleFilter = (e) => setFilters((p) => ({ ...p, [e.target.name]: e.target.value }));
+  useEffect(() => {
+    if (!isAdmin) return;
+    axios
+      .get(`${BASE_URL}/api/master/locations`, auth)
+      .then((res) => setLocations(Array.isArray(res.data) ? res.data : []))
+      .catch((err) => console.error("Could not load locations:", err));
+  }, [isAdmin]);
+
+  const handleFilter = (e) => {
+    const { name, value } = e.target;
+    setFilters((current) => ({ ...current, [name]: value }));
+  };
 
   const clearFilters = () => {
-    setFilters({ status: "", workOrder: "", checkType: "", dateFrom: "", dateTo: "" });
-    setTimeout(load, 0);
+    setFilters({ status: "", workOrder: "", userLocation: "", checkType: "", dateFrom: "", dateTo: "" });
   };
 
   const justify = async (row) => {
@@ -253,7 +274,7 @@ function AllowanceJustification() {
         /* ---------- Filters (floating labels, same as Production) ---------- */
         .production-dashboard-page .pd-filter .form-control,
         .production-dashboard-page .pd-filter .form-select { min-height: 34px; padding: 4px 10px; font-size: 0.82rem; }
-        .production-dashboard-page .pd-filter-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .production-dashboard-page .pd-filter-btns { display: flex; }
         .production-dashboard-page .pd-filter-btns .btn { min-height: 34px; padding: 3px 8px; font-size: 12px; }
 
         .production-dashboard-page [class^="col-"]:has(> .form-label) { position: relative; }
@@ -512,6 +533,20 @@ function AllowanceJustification() {
               />
             </div>
 
+            {isAdmin && (
+              <div className="col-6 col-md-4 col-xl-2">
+                <label className="form-label">User Location</label>
+                <select name="userLocation" value={filters.userLocation} onChange={handleFilter} className="form-select">
+                  <option value="">All locations</option>
+                  {locations.map((location) => (
+                    <option key={location._id || location.locationName} value={location.locationName}>
+                      {location.locationName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="col-6 col-md-4 col-xl-2">
               <label className="form-label">Check</label>
               <select name="checkType" value={filters.checkType} onChange={handleFilter} className="form-select">
@@ -533,9 +568,6 @@ function AllowanceJustification() {
 
             <div className="col-12 col-md-4 col-xl-2">
               <div className="pd-filter-btns">
-                <button type="button" className="btn btn-primary" onClick={load}>
-                  <FiSearch className="pd-ico" /> Search
-                </button>
                 <button type="button" className="btn btn-secondary" onClick={clearFilters}>
                   <FiX className="pd-ico" /> Clear
                 </button>
