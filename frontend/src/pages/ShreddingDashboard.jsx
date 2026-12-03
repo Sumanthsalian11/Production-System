@@ -18,6 +18,7 @@ function ShreddingDashboard() {
   const [mode, setMode] = useState("reels");
   const [plateRows, setPlateRows] = useState([]);
   const [plateHistory, setPlateHistory] = useState([]);
+  const [fetchedPlateWo, setFetchedPlateWo] = useState(null);
   const [plateReasons, setPlateReasons] = useState([]);
   const [plateQty, setPlateQty] = useState({});
   const [plateReasonSel, setPlateReasonSel] = useState({});
@@ -181,6 +182,7 @@ function ShreddingDashboard() {
   }, []);
 
   const fetchPlates = async (silent = false) => {
+    if (silent !== true) setFetchedPlateWo(null);
     try {
       const wo = String(woNumber || "").trim();
       const cfg = { ...getAuthConfig(), params: wo ? { wo } : {} };
@@ -195,6 +197,7 @@ function ShreddingDashboard() {
       setPlateHistory(histRes.data || []);
 
       if (silent !== true) {
+        setFetchedPlateWo(wo || null);
         setPlateQty({});
         if (rows.length === 0) {
           showAlert(wo ? "No plates pending for this Work Order" : "No plates pending to shred", "error");
@@ -285,6 +288,7 @@ function ShreddingDashboard() {
 
   const plateIssued = plateRows.filter((r) => r.isIssued).reduce((a, r) => a + r.qty, 0);
   const plateDone = plateRows.reduce((a, r) => a + r.shredded, 0);
+  const showFetchedPlateWO = Boolean(woNumber.trim()) && fetchedPlateWo === woNumber.trim();
 
   // Excel (CSV Format) Export function
   const exportToExcel = () => {
@@ -862,7 +866,7 @@ function ShreddingDashboard() {
                 </div>
               </div>
 
-              {plateRows.length > 0 && (
+              {showFetchedPlateWO && plateRows.length > 0 && (
                 <div style={{ display: "flex", gap: "28px", marginBottom: "12px", flexWrap: "wrap" }}>
                   <div style={{ fontSize: "12px", fontWeight: 700, color: "#374151" }}>
                     PLATES ISSUED
@@ -879,11 +883,10 @@ function ShreddingDashboard() {
                 </div>
               )}
 
-              <div className="custom-table-container">
+              {showFetchedPlateWO && <div className="custom-table-container">
                 <table className="custom-table">
                   <thead>
                     <tr>
-                      <th>Plate Set</th>
                       <th>Machine</th>
                       <th>Issued On</th>
                       <th>Issued</th>
@@ -897,7 +900,7 @@ function ShreddingDashboard() {
                   <tbody>
                     {plateRows.length === 0 ? (
                       <tr>
-                        <td colSpan="9" className="no-records-cell">
+                        <td colSpan="8" className="no-records-cell">
                           No Records. Enter WO Number above and click "Fetch Details".
                         </td>
                       </tr>
@@ -908,7 +911,6 @@ function ShreddingDashboard() {
                         const options = [...new Set([r.reason, ...plateReasons].filter(Boolean))];
                         return (
                           <tr key={r._id}>
-                            <td style={{ fontWeight: "700" }}>{r.requestNo}</td>
                             <td>{r.machine}</td>
                             <td>
                               {r.isIssued && r.issuedAt
@@ -977,7 +979,7 @@ function ShreddingDashboard() {
                     )}
                   </tbody>
                 </table>
-              </div>
+              </div>}
             </div>
 
             <div className="forge-card plate-card">
@@ -999,7 +1001,6 @@ function ShreddingDashboard() {
                   <thead>
                     <tr>
                       <th>WO</th>
-                      <th>Plate Set</th>
                       <th>Machine</th>
                       <th>Plates Shredded</th>
                       <th>Reason</th>
@@ -1010,13 +1011,12 @@ function ShreddingDashboard() {
                   <tbody>
                     {plateHistory.length === 0 ? (
                       <tr>
-                        <td colSpan="7" className="no-records-cell">No Records</td>
+                        <td colSpan="6" className="no-records-cell">No Records</td>
                       </tr>
                     ) : (
                       plateHistory.map((h) => (
                         <tr key={h._id}>
                           <td style={{ fontWeight: "700" }}>{h.efiWoNumber}</td>
-                          <td>{h.requestNo}</td>
                           <td>{h.machine}</td>
                           <td style={{ fontWeight: "800" }}>{h.qty}</td>
                           <td>{h.reason}</td>
