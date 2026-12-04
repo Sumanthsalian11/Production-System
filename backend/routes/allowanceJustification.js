@@ -46,7 +46,7 @@ router.get("/", authMiddleware, async (req, res) => {
         { $group: { _id: { w: "$workOrder", a: "$machiness.activityId" } } },
       ]);
       const alive = new Set(present.map((p) => `${p._id.w}_${String(p._id.a)}`));
-      const orphans = rows.filter((r) => !alive.has(`${r.workOrder}_${String(r.activityId)}`));
+      const orphans = rows.filter((r) => r.status !== "JUSTIFIED" && !alive.has(`${r.workOrder}_${String(r.activityId)}`));
       if (orphans.length) {
         await AllowanceJustification.deleteMany({ _id: { $in: orphans.map((o) => o._id) } });
         const gone = new Set(orphans.map((o) => String(o._id)));

@@ -110,7 +110,9 @@ function AllowanceJustification() {
     }
   };
 
-  const pending = rows.filter((r) => r.status !== "JUSTIFIED").length;
+  const pendingRows = rows.filter((r) => r.status !== "JUSTIFIED");
+  const justifiedRows = rows.filter((r) => r.status === "JUSTIFIED");
+  const pending = pendingRows.length;
 
   // double click a row -> show every production entry of that work order
   const [detail, setDetail] = useState(null); // { row, entries }
@@ -581,7 +583,7 @@ function AllowanceJustification() {
       <div className="card al-list shadow-lg">
         <div className="card-header bg-primary text-white text-center">
           <strong><FiList className="pd-ico" /> Allowance Crossed Records</strong>
-          <span className="pd-count ms-2">{rows.length.toLocaleString("en-IN")} records</span>
+          <span className="pd-count ms-2">{pendingRows.length.toLocaleString("en-IN")} records</span>
         </div>
 
         <div className="table-responsive" style={{ maxHeight: "62vh", overflow: "auto" }}>
@@ -610,10 +612,10 @@ function AllowanceJustification() {
               </tr>
             </thead>
             <tbody>
-              {!loading && rows.length === 0 && (
-                <tr><td colSpan="19" className="pd-empty">No allowance crossings found</td></tr>
+              {!loading && pendingRows.length === 0 && (
+                <tr><td colSpan="19" className="pd-empty">No pending allowance crossings</td></tr>
               )}
-              {rows.map((r, i) => (
+              {pendingRows.map((r, i) => (
                 <tr
                   key={r._id}
                   onDoubleClick={() => openEntries(r)}
@@ -674,6 +676,92 @@ function AllowanceJustification() {
                       ) : (
                         <><FiCheck className="pd-ico" /> Justify</>
                       )}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {/* JUSTIFIED RECORDS */}
+      <div className="card al-list shadow-lg mt-3">
+        <div className="card-header bg-primary text-white text-center">
+          <strong><FiCheck className="pd-ico" /> Justified Records</strong>
+          <span className="pd-count ms-2">{justifiedRows.length.toLocaleString("en-IN")} records</span>
+        </div>
+
+        <div className="table-responsive" style={{ maxHeight: "62vh", overflow: "auto" }}>
+          <table className="table table-striped table-bordered table-hover mb-0">
+            <thead className="sticky-top">
+              <tr>
+                <th>SL NO</th>
+                <th>WO No</th>
+                <th>Customer</th>
+                <th>Product Type</th>
+                <th>Job Description</th>
+                <th>Activity</th>
+                <th>Machine</th>
+                <th>Check</th>
+                <th>Planned</th>
+                <th>Allowance %</th>
+                <th>Allowed Limit</th>
+                <th>Total Entered</th>
+                <th>Crossed By</th>
+                <th>Entered By</th>
+                <th>Justification</th>
+                <th>Justified By</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!loading && justifiedRows.length === 0 && (
+                <tr><td colSpan="17" className="pd-empty">No justified records</td></tr>
+              )}
+              {justifiedRows.map((r, i) => (
+                <tr
+                  key={r._id}
+                  onDoubleClick={() => openEntries(r)}
+                  style={{ cursor: "pointer" }}
+                  title="Double click to view the entries of this work order"
+                >
+                  <td>{i + 1}</td>
+                  <td>{r.workOrder}</td>
+                  <td
+                    style={{ maxWidth: "250px", whiteSpace: expandedCell === `jcust-${r._id}` ? "normal" : "nowrap" }}
+                    onClick={() => setExpandedCell(expandedCell === `jcust-${r._id}` ? null : `jcust-${r._id}`)}
+                  >
+                    {expandedCell === `jcust-${r._id}` ? r.customerName || "-" : truncateText(r.customerName)}
+                  </td>
+                  <td>{r.productType || "-"}</td>
+                  <td
+                    style={{ maxWidth: "250px", whiteSpace: expandedCell === `jjd-${r._id}` ? "normal" : "nowrap" }}
+                    onClick={() => setExpandedCell(expandedCell === `jjd-${r._id}` ? null : `jjd-${r._id}`)}
+                  >
+                    {expandedCell === `jjd-${r._id}` ? r.jobDescription || "-" : truncateText(r.jobDescription)}
+                  </td>
+                  <td>{r.activityName || "-"}</td>
+                  <td>{r.machineName || "-"}</td>
+                  <td>{r.checkType === "IMPRESSION" ? "Impression" : "Total Qty"}</td>
+                  <td className="text-end">{fmt(r.plannedValue)}</td>
+                  <td className="text-end">{r.allowancePercent}%</td>
+                  <td className="text-end">{fmt(r.allowedLimit)}</td>
+                  <td className="text-end">{fmt(r.totalValue)}</td>
+                  <td className="text-end" style={{ color: "#c00", fontWeight: 700 }}>{fmt(r.excess)}</td>
+                  <td>{r.enteredBy || "-"}</td>
+                  <td style={{ minWidth: 200, whiteSpace: "pre-wrap" }}>{r.justification || "-"}</td>
+                  <td>
+                    {r.justifiedBy || "-"}
+                    {r.justifiedAt && (
+                      <>
+                        <br />
+                        <small>{new Date(r.justifiedAt).toLocaleString("en-IN")}</small>
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-sm btn-warning" onClick={() => justify(r)}>
+                      <FiEdit3 className="pd-ico" /> Edit
                     </button>
                   </td>
                 </tr>

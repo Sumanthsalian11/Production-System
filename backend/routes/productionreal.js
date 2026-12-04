@@ -22,6 +22,9 @@ const syncAllowanceCrossings = async (entry, crossings, checked) => {
           checkType,
         });
 
+        // already justified: frozen, later production changes must not touch it
+        if (existing && existing.status === "JUSTIFIED") continue;
+
         // not crossing any more -> remove the row
         if (!c) {
           if (existing) await AllowanceJustification.deleteOne({ _id: existing._id });
@@ -77,6 +80,7 @@ const refreshAllowanceRows = async (workOrder, activityIds) => {
     if (!activityIds.length) return;
     const rows = await AllowanceJustification.find({ workOrder, activityId: { $in: activityIds } });
     for (const row of rows) {
+      if (row.status === "JUSTIFIED") continue; // frozen after justification
       const recs = await ProductionReal.find({
         workOrder,
         "machiness.activityId": String(row.activityId),
