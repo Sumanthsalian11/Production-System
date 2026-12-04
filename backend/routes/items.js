@@ -55,6 +55,65 @@ router.use("/artwork-files", express.static(artDir));
 // clean (no watermark) copies of artwork PDFs, used for the inhouse / outsource mails.
 const { ORIGINALS_DIR: originalsDir } = require("../utils/artworkClean");
 
+// ===== keeps an item's artwork / pdf linked even if the item record is deleted and imported again =====
+const linksFile = path.join(__dirname, "..", "uploads", "artwork-links.json");
+const readLinks = () => {
+  try { return JSON.parse(fs.readFileSync(linksFile, "utf8")); } catch (e) { return {}; }
+};
+const writeLinks = (o) => {
+  try { fs.writeFileSync(linksFile, JSON.stringify(o)); } catch (e) { console.error("LINKS WRITE ERROR:", e.message); }
+};
+const artFileExists = (fp) => {
+  const n = path.basename(String(fp || ""));
+  return !!n && fs.existsSync(path.join(artDir, n));
+};
+
+// re-attaches pdf + artwork versions to an item that has none (never overwrites existing data)
+async function relinkItem(itemCode, hint) {
+  try {
+    const code = String(itemCode || "").trim();
+    if (!code) return false;
+    const item = await Item.findOne({ itemCode: code }).select("pdfPath artworkVersions").lean();
+    if (!item) return false;
+    const h = hint || {};
+    const set = {};
+    if (!item.pdfPath) {
+      const hp = String(h.pdfPath || "").trim();
+      const hn = path.basename(hp);
+      if (/^\/uploads\/pdfs\/[^/\\]+\.pdf$/i.test(hp) && fs.existsSync(path.join(pdfDir, hn))) {
+        set.pdfPath = "/uploads/pdfs/" + hn;
+      } else if (fs.existsSync(path.join(pdfDir, code + ".pdf"))) {
+        set.pdfPath = `/uploads/pdfs/${code}.pdf`;
+      }
+    }
+    if (!(item.artworkVersions || []).length) {
+      let fromExcel = [];
+      try { fromExcel = JSON.parse(h.artworkData || "[]"); } catch (e) { fromExcel = []; }
+      if (!Array.isArray(fromExcel)) fromExcel = [];
+      fromExcel = fromExcel
+        .filter((v) => v && String(v.filePath || "").startsWith("/api/master/items/artwork-files/") && artFileExists(v.filePath))
+        .map((v, i) => ({
+          version: Number(v.version) || i + 1,
+          fileName: String(v.fileName || ""),
+          filePath: "/api/master/items/artwork-files/" + path.basename(v.filePath),
+          note: String(v.note || ""),
+          uploadedBy: String(v.uploadedBy || ""),
+          uploadedAt: v.uploadedAt ? new Date(v.uploadedAt) : new Date()
+        }));
+      const saved = fromExcel.length
+        ? fromExcel
+        : (readLinks()[code] || []).filter((v) => artFileExists(v.filePath));
+      if (saved.length) set.artworkVersions = saved;
+    }
+    if (!Object.keys(set).length) return false;
+    await Item.updateOne({ itemCode: code }, { $set: set });
+    return true;
+  } catch (e) {
+    console.error("RELINK ERROR:", e.message);
+    return false;
+  }
+}
+
 // BULK UPLOAD ITEMS VIA EXCEL
 router.post("/bulk-upload", upload.single("file"), async (req, res) => {
   try {
@@ -94,9 +153,11 @@ router.post("/bulk-upload", upload.single("file"), async (req, res) => {
         specification: pick("specification", "Specification"),
       };
       if (data.wasteQty === "") delete data.wasteQty;
+      const fileHint = { pdfPath: pick("pdfPath", "PDF Path"), artworkData: pick("artworkData", "Artwork Data") };
 
       const exists = await Item.findOne({ itemCode: String(itemCode).trim() });
       if (exists) {
+        await relinkItem(String(itemCode).trim(), fileHint);
         // fill / refresh only the fields present in the Excel
         const set = {};
         Object.entries(data).forEach(([k, v]) => {
@@ -114,6 +175,7 @@ router.post("/bulk-upload", upload.single("file"), async (req, res) => {
       try {
         await Item.create({ itemCode: String(itemCode).trim(), ...data });
         results.inserted++;
+        await relinkItem(String(itemCode).trim(), fileHint);
       } catch (e) {
         results.errors.push(`${itemCode}: ${e.message}`);
       }
@@ -178,6 +240,7 @@ router.post("/", async (req, res) => {
 
     const item = new Item(req.body);
     await item.save();
+    await relinkItem(item.itemCode);
     res.status(201).json(item);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -247,6 +310,14 @@ router.post("/:itemCode/artwork", authMiddleware, artUpload.single("artwork"), a
       },
       { new: true }
     );
+    try {
+      const L = readLinks();
+      L[req.params.itemCode] = (updated.toObject().artworkVersions || []).map((v) => ({
+        version: v.version, fileName: v.fileName, filePath: v.filePath,
+        note: v.note, uploadedBy: v.uploadedBy, uploadedAt: v.uploadedAt
+      }));
+      writeLinks(L);
+    } catch (e) { console.error("LINKS SAVE ERROR:", e.message); }
     res.status(201).json(updated);
   } catch (err) {
     console.error("ITEM ARTWORK ERROR:", err);

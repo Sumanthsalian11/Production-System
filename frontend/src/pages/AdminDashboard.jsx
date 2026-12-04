@@ -3056,6 +3056,19 @@ const [supplierFilter, setSupplierFilter] = useState("");
       "Lamination": i.lamination || "",
       "Finish": i.finish || "",
       "Specification": i.specification || "",
+      "PDF Path": i.pdfPath || "",
+      "Artwork Data": (i.artworkVersions || []).length
+        ? JSON.stringify(
+            i.artworkVersions.map((v) => ({
+              version: v.version,
+              fileName: v.fileName,
+              filePath: v.filePath,
+              note: v.note || "",
+              uploadedBy: v.uploadedBy || "",
+              uploadedAt: v.uploadedAt || "",
+            }))
+          )
+        : "",
     }));
 
     const ws = XLSX.utils.json_to_sheet(rows);
