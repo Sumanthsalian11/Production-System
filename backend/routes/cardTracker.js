@@ -180,8 +180,52 @@ function parseRow(row, map) {
 
 const dsOut = (d) => ({
   id: String(d._id), file_name: d.fileName, sheet_name: d.sheetName, row_count: d.rowCount, skipped_rows: d.skippedRows,
-  min_date: d.minDate || null, max_date: d.maxDate || null, uploaded_by: d.uploadedBy, created_at: d.createdAt,
+  min_date: d.minDate || null, max_date: d.maxDate || null,
+  previous_dataset_id: d.previousDatasetId ? String(d.previousDatasetId) : null,
+  previous_file_name: d.previousFileName || "",
+  uploaded_by: d.uploadedBy, created_at: d.createdAt,
 });
+
+let datasetHistoryLinksReady = false;
+let datasetHistoryLinksTask = null;
+
+// Link datasets created before snapshot tracking was added, oldest to newest.
+async function ensureDatasetHistoryLinks() {
+  if (datasetHistoryLinksReady) return;
+  if (!datasetHistoryLinksTask) {
+    datasetHistoryLinksTask = (async () => {
+      const hasUnlinked = await CardTrackerDataset.collection.findOne(
+        { previousDatasetId: { $exists: false } },
+        { projection: { _id: 1 } }
+      );
+      if (!hasUnlinked) return;
+
+      const snapshots = await CardTrackerDataset.collection
+        .find({}, { projection: { _id: 1, fileName: 1, previousDatasetId: 1 } })
+        .sort({ _id: 1 })
+        .toArray();
+      const updates = [];
+      for (let i = 0; i < snapshots.length; i++) {
+        const current = snapshots[i];
+        if (Object.prototype.hasOwnProperty.call(current, "previousDatasetId")) continue;
+        const previous = snapshots[i - 1];
+        updates.push({
+          updateOne: {
+            filter: { _id: current._id, previousDatasetId: { $exists: false } },
+            update: { $set: { previousDatasetId: previous?._id || null, previousFileName: previous?.fileName || "" } },
+          },
+        });
+      }
+      if (updates.length) await CardTrackerDataset.collection.bulkWrite(updates, { ordered: false });
+    })();
+  }
+  try {
+    await datasetHistoryLinksTask;
+    datasetHistoryLinksReady = true;
+  } finally {
+    datasetHistoryLinksTask = null;
+  }
+}
 
 async function ingest({ file, originalName, user, cfg }) {
   const wb = XLSX.readFile(file, { cellDates: false });
@@ -205,7 +249,14 @@ async function ingest({ file, originalName, user, cfg }) {
       { needsMapping: true, headers: Object.keys(rows[0]) });
   }
 
-  const ds = await CardTrackerDataset.create({ fileName: originalName, uploadedBy: userName(user) });
+  await ensureDatasetHistoryLinks();
+  const previous = await CardTrackerDataset.findOne().sort({ _id: -1 }).select("_id fileName").lean();
+  const ds = await CardTrackerDataset.create({
+    fileName: originalName,
+    uploadedBy: userName(user),
+    previousDatasetId: previous?._id || null,
+    previousFileName: previous?.fileName || "",
+  });
   try {
     const st = { total: 0, skipped: 0, min: null, max: null };
     let batch = [];
@@ -244,8 +295,10 @@ async function ingest({ file, originalName, user, cfg }) {
    ===================================================================== */
 router.use(protect);
 
-const listDatasets = async () =>
-  (await CardTrackerDataset.find().sort({ _id: -1 }).limit(50).lean()).map(dsOut);
+const listDatasets = async () => {
+  await ensureDatasetHistoryLinks();
+  return (await CardTrackerDataset.find().sort({ _id: -1 }).limit(50).lean()).map(dsOut);
+};
 
 // configuration + dataset list (the page calls this on open)
 router.get("/config", ah(async (req, res) => {
@@ -276,9 +329,14 @@ router.post("/datasets", upload.single("file"), ah(async (req, res) => {
 }));
 
 router.delete("/datasets/:id", needAdmin, ah(async (req, res) => {
+  await ensureDatasetHistoryLinks();
   const id = oid(req.params.id);
   const ds = await CardTrackerDataset.findByIdAndDelete(id);
   if (!ds) throw httpError(404, "Dataset not found");
+  await CardTrackerDataset.updateMany(
+    { previousDatasetId: ds._id },
+    { $set: { previousDatasetId: ds.previousDatasetId || null, previousFileName: ds.previousFileName || "" } }
+  );
   await CardTrackerJob.deleteMany({ dataset: id });
   res.json({ ok: true });
 }));

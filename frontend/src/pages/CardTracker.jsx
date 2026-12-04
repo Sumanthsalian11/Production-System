@@ -458,6 +458,11 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             {activeDs.min_date && activeDs.max_date && (
               <span className="ct-meta-pill subtle">{activeDs.min_date} → {activeDs.max_date}</span>
             )}
+            {activeDs.previous_file_name && (
+              <span className="ct-meta-pill subtle" title={`Previous snapshot: ${activeDs.previous_file_name}`}>
+                Previous upload: {activeDs.previous_file_name}
+              </span>
+            )}
           </div>
         )}
       </div>
