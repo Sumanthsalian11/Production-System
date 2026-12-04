@@ -823,6 +823,7 @@ router.put("/:id", authMiddleware, async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
+    const before = await ProductionReal.findById(req.params.id).select("workOrder machiness").lean();
     const updated = await ProductionReal.findByIdAndUpdate(
       req.params.id,
       {
@@ -836,6 +837,10 @@ router.put("/:id", authMiddleware, async (req, res) => {
     clearReportCache();
 
     await syncAllowanceCrossings(updated, req.body.allowanceCrossings, req.body.allowanceChecked);
+    // the entry's OLD work order / activities may no longer be crossing: recount them
+    if (before) {
+      await refreshAllowanceRows(before.workOrder, (before.machiness || []).map((p) => String(p.activityId)));
+    }
     res.json({ message: "Production updated successfully", updated });
   } catch (error) {
     console.error("Error updating Production:", error);

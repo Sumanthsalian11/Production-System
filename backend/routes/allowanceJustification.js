@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const AllowanceJustification = require("../models/AllowanceJustification");
+const ProductionReal = require("../models/ProductionReal");
 const authMiddleware = require("../middleware/authMiddleware");
 
 const allowanceLocationFilter = (user) => {
@@ -34,7 +35,25 @@ router.get("/", authMiddleware, async (req, res) => {
     } else {
       Object.assign(query, allowanceLocationFilter(req.user));
     }
-    const rows = await AllowanceJustification.find(query).sort({ updatedAt: -1 }).limit(2000).lean();
+    let rows = await AllowanceJustification.find(query).sort({ updatedAt: -1 }).limit(2000).lean();
+
+    // self-heal: drop rows whose production entries no longer exist
+    if (rows.length) {
+      const woList = [...new Set(rows.map((r) => r.workOrder))];
+      const present = await ProductionReal.aggregate([
+        { $match: { workOrder: { $in: woList } } },
+        { $unwind: "$machiness" },
+        { $group: { _id: { w: "$workOrder", a: "$machiness.activityId" } } },
+      ]);
+      const alive = new Set(present.map((p) => `${p._id.w}_${String(p._id.a)}`));
+      const orphans = rows.filter((r) => !alive.has(`${r.workOrder}_${String(r.activityId)}`));
+      if (orphans.length) {
+        await AllowanceJustification.deleteMany({ _id: { $in: orphans.map((o) => o._id) } });
+        const gone = new Set(orphans.map((o) => String(o._id)));
+        rows = rows.filter((r) => !gone.has(String(r._id)));
+      }
+    }
+
     res.json(rows);
   } catch (error) {
     console.error("Error fetching allowance records:", error);
