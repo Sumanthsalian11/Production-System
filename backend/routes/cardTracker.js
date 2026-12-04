@@ -54,12 +54,27 @@ const checkRe = (p, where) => {
   try { new RegExp(p, "i"); } catch { throw httpError(400, `${where}: "${p}" is not a valid pattern`); }
 };
 
+// Default File Track column names (used when no custom headers are saved)
+const DEFAULT_HEADERS = {
+  cust: ["CM Customer Name", "SAP Customer Name", "Customer Name"],
+  fa: ["File Audit Sheet No"],
+  pa: ["Perso Audit Sheet No"],
+  fn: ["File Name"],
+  fq: ["File Qty"],
+  qc: ["QC Completed Qty"],
+  ful: ["Fulfilment Confirmed Qty"],
+  del: ["Delivery Status"],
+  pd: ["Process Date"],
+  pt: ["Process Time"],
+};
+
 function clean(raw) {
   if (!raw || typeof raw !== "object") throw httpError(400, "Invalid Card Tracker configuration");
 
   const fields = Object.keys(FIELD_TYPES).map((key) => {
     const f = arr(raw.fields).find((x) => str(x?.key) === key) || {};
-    return { key, label: FIELD_LABELS[key], headers: strs(f.headers), type: FIELD_TYPES[key] };
+    const headers = strs(f.headers);
+    return { key, label: FIELD_LABELS[key], headers: headers.length ? headers : DEFAULT_HEADERS[key], type: FIELD_TYPES[key] };
   });
 
   const r = raw.rules || {};
@@ -98,7 +113,9 @@ function clean(raw) {
 
 async function getConfig() {
   const r = await CardTrackerConfig.findOne({ key: "default" }).lean();
-  if (r?.value && Array.isArray(r.value.tat) && Array.isArray(r.value.fields)) return r.value;
+  if (r?.value && Array.isArray(r.value.tat) && Array.isArray(r.value.fields)) {
+    return { ...r.value, fields: clean({ fields: r.value.fields }).fields };
+  }
   return clean({}); // nothing saved yet: empty settings
 }
 
