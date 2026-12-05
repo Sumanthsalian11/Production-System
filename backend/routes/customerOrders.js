@@ -165,7 +165,7 @@ router.get("/converted", authMiddleware, async (req, res) => {
 
 router.get("/", authMiddleware, async (req, res) => {
   try {
-    const { status, orderType, source, po, productCode, date, customer, all, from, to, search } = req.query;
+    const { status, orderType, source, po, ticketNo, indentNo, productCode, date, customer, all, from, to, search } = req.query;
     const page = Math.max(parseInt(req.query.page) || 1, 1);
     const limit = Math.min(parseInt(req.query.limit) || 30, 200);
 
@@ -174,6 +174,8 @@ router.get("/", authMiddleware, async (req, res) => {
     if (orderType) filter.orderType = orderType;
     if (source) filter.source = source;
     if (po) filter.purchaseOrderNo = { $regex: "^" + escapeRegex(po) };
+    if (ticketNo) filter.ticketNo = { $regex: "^" + escapeRegex(ticketNo), $options: "i" };
+    if (indentNo) filter.indentNo = { $regex: "^" + escapeRegex(indentNo), $options: "i" };
     if (productCode && !isNaN(Number(productCode))) filter.productCode = Number(productCode);
     if (customer) filter.customerName = customer;
     const sTerm = String(search || "").trim().slice(0, 60);

@@ -209,6 +209,8 @@ function CustomerDashboard() {
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [poSearch, setPoSearch] = useState("");
+  const [ticketNoSearch, setTicketNoSearch] = useState("");
+  const [indentNoSearch, setIndentNoSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [orderTypeFilter, setOrderTypeFilter] = useState("");
@@ -447,6 +449,8 @@ const PAGE_SIZE = 30;
           limit: PAGE_SIZE,
           ...(skipCount ? { noCount: "1" } : {}),
           po: poSearch,
+          ticketNo: ticketNoSearch,
+          indentNo: indentNoSearch,
           productCode: productCodeSearch,
           from: fromDate,
           to: toDate,
@@ -529,7 +533,7 @@ const PAGE_SIZE = 30;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIndent?._id, indentForm.orderType]);
 
-  const filterKey = `${poSearch}|${productCodeSearch}|${fromDate}|${toDate}|${orderTypeFilter}|${customerFilter}`;
+  const filterKey = `${poSearch}|${ticketNoSearch}|${indentNoSearch}|${productCodeSearch}|${fromDate}|${toDate}|${orderTypeFilter}|${customerFilter}`;
   const prevKey = useRef(filterKey);
   useEffect(() => {
     let p = page;
@@ -1108,6 +1112,8 @@ const PAGE_SIZE = 30;
         params: {
           all: "1",
           po: poSearch,
+          ticketNo: ticketNoSearch,
+          indentNo: indentNoSearch,
           productCode: productCodeSearch,
           from: fromDate,
           to: toDate,
@@ -4616,6 +4622,34 @@ const PAGE_SIZE = 30;
 
               <PoField
                 className="col-6 col-lg-2"
+                icon="bi-ticket-perforated"
+                label="Ticket No"
+                filled={has(ticketNoSearch)}
+              >
+                <input
+                  type="text"
+                  className="po-input"
+                  value={ticketNoSearch}
+                  onChange={(e) => setTicketNoSearch(e.target.value)}
+                />
+              </PoField>
+
+              <PoField
+                className="col-6 col-lg-2"
+                icon="bi-hash"
+                label="Indent No"
+                filled={has(indentNoSearch)}
+              >
+                <input
+                  type="text"
+                  className="po-input"
+                  value={indentNoSearch}
+                  onChange={(e) => setIndentNoSearch(e.target.value)}
+                />
+              </PoField>
+
+              <PoField
+                className="col-6 col-lg-2"
                 icon="bi-calendar-event"
                 label="From Date"
                 alwaysFloat
@@ -4711,6 +4745,8 @@ const PAGE_SIZE = 30;
                   className="po-fbtn clear"
                   onClick={() => {
                     setPoSearch("");
+                    setTicketNoSearch("");
+                    setIndentNoSearch("");
                     setProductCodeSearch("");
                     setFromDate("");
                     setToDate("");
