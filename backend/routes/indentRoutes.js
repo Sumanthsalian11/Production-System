@@ -1193,6 +1193,10 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
       return res.status(400).json({ message: "Required: " + missing.join(", ") });
     }
 
+    if (indent.status === "APPROVED") {
+      return res.status(400).json({ message: "This indent is already converted to an order and cannot be edited" });
+    }
+
     indent.location = location;
     const specification = req.body.specification || "";
 

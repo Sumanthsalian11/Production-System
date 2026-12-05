@@ -1340,6 +1340,10 @@ specification: "Specification",
 
   // ===== EDIT ACTION =====
   const handleEdit = (ind) => {
+    if (ind.status === "APPROVED") {
+      Swal.fire({ icon: "info", title: "Not allowed", text: "This indent is already converted to an order and cannot be edited.", confirmButtonColor: "#3085d6" });
+      return;
+    }
     if (ind.user !== loggedInUser) {
       Swal.fire({ icon: "warning", title: "Not allowed", text: "Only the user who raised this indent can edit it.", confirmButtonColor: "#3085d6" });
       return;
@@ -4739,8 +4743,8 @@ specification: "Specification",
                           <button
                             type="button"
                             className="btn-action-edit"
-                            disabled={ind.user !== loggedInUser}
-                            title={ind.user !== loggedInUser ? "Only the user who raised this indent can edit it" : ""}
+                            disabled={ind.user !== loggedInUser || ind.status === "APPROVED"}
+                            title={ind.status === "APPROVED" ? "Already converted to an order, cannot edit" : ind.user !== loggedInUser ? "Only the user who raised this indent can edit it" : ""}
                             onClick={() => handleEdit(ind)}
                           >
                             Edit
