@@ -54,6 +54,22 @@ router.get("/", authMiddleware, async (req, res) => {
       }
     }
 
+    // Older allowance rows predate productionUps; use their linked production entry for display.
+    const rowsMissingUps = rows.filter((row) => row.productionUps == null && row.lastEntryId);
+    if (rowsMissingUps.length) {
+      const entries = await ProductionReal.find({
+        _id: { $in: rowsMissingUps.map((row) => row.lastEntryId) },
+      })
+        .select("_id productionUps")
+        .lean();
+      const upsByEntryId = new Map(entries.map((entry) => [String(entry._id), entry.productionUps]));
+      rows = rows.map((row) =>
+        row.productionUps == null && upsByEntryId.has(String(row.lastEntryId))
+          ? { ...row, productionUps: upsByEntryId.get(String(row.lastEntryId)) }
+          : row
+      );
+    }
+
     res.json(rows);
   } catch (error) {
     console.error("Error fetching allowance records:", error);

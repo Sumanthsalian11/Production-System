@@ -83,6 +83,7 @@ function AllowanceJustification() {
       html: `<div style="text-align:left;font-size:13px">
         ${row.checkType === "IMPRESSION" ? "Impression" : "Qty"} allowed limit: <b>${fmt(row.allowedLimit)}</b><br/>
         Total entered: <b>${fmt(row.totalValue)}</b><br/>
+        Production UPS: <b>${fmt(row.productionUps)}</b><br/>
         Crossed by: <b style="color:#c00">${fmt(row.excess)}</b>
       </div>`,
       input: "textarea",
@@ -443,6 +444,7 @@ function AllowanceJustification() {
                     <th>Activity</th>
                     <th>Machine</th>
                     <th>Machine Status</th>
+                    <th>Production UPS</th>
                     <th>Prod. Impression</th>
                     <th>Waste Impression</th>
                     <th>Production Qty</th>
@@ -453,10 +455,10 @@ function AllowanceJustification() {
                 </thead>
                 <tbody>
                   {detailLoading && (
-                    <tr><td colSpan="14" className="pd-empty">Loading...</td></tr>
+                    <tr><td colSpan="15" className="pd-empty">Loading...</td></tr>
                   )}
                   {!detailLoading && detail.entries.length === 0 && (
-                    <tr><td colSpan="14" className="pd-empty">No entries found</td></tr>
+                    <tr><td colSpan="15" className="pd-empty">No entries found</td></tr>
                   )}
                   {!detailLoading &&
                     detail.entries.map((e, i) => {
@@ -473,6 +475,7 @@ function AllowanceJustification() {
                           </td>
                           <td>{(e.machiness || []).map((p) => p.machineId?.machineName).filter(Boolean).join(", ") || "-"}</td>
                           <td>{e.machineStatus || "-"}</td>
+                          <td className="text-end">{e.productionUps || "-"}</td>
                           <td className="text-end">{fmt(e.productionImpression)}</td>
                           <td className="text-end">{fmt(e.wasteImpression)}</td>
                           <td className="text-end">{fmt(e.productionQty)}</td>
@@ -600,6 +603,7 @@ function AllowanceJustification() {
                 <th>Check</th>
                 <th>Planned</th>
                 <th>Allowance %</th>
+                <th>Production UPS</th>
                 <th>Allowed Limit</th>
                 <th>Total Entered</th>
                 <th>Crossed By</th>
@@ -613,7 +617,7 @@ function AllowanceJustification() {
             </thead>
             <tbody>
               {!loading && pendingRows.length === 0 && (
-                <tr><td colSpan="19" className="pd-empty">No pending allowance crossings</td></tr>
+                <tr><td colSpan="20" className="pd-empty">No pending allowance crossings</td></tr>
               )}
               {pendingRows.map((r, i) => (
                 <tr
@@ -642,6 +646,7 @@ function AllowanceJustification() {
                   <td>{r.checkType === "IMPRESSION" ? "Impression" : "Total Qty"}</td>
                   <td className="text-end">{fmt(r.plannedValue)}</td>
                   <td className="text-end">{r.allowancePercent}%</td>
+                  <td className="text-end">{r.productionUps || "-"}</td>
                   <td className="text-end">{fmt(r.allowedLimit)}</td>
                   <td className="text-end">{fmt(r.totalValue)}</td>
                   <td className="text-end" style={{ color: "#c00", fontWeight: 700 }}>{fmt(r.excess)}</td>
@@ -705,6 +710,7 @@ function AllowanceJustification() {
                 <th>Check</th>
                 <th>Planned</th>
                 <th>Allowance %</th>
+                <th>Production UPS</th>
                 <th>Allowed Limit</th>
                 <th>Total Entered</th>
                 <th>Crossed By</th>
@@ -716,7 +722,7 @@ function AllowanceJustification() {
             </thead>
             <tbody>
               {!loading && justifiedRows.length === 0 && (
-                <tr><td colSpan="17" className="pd-empty">No justified records</td></tr>
+                <tr><td colSpan="18" className="pd-empty">No justified records</td></tr>
               )}
               {justifiedRows.map((r, i) => (
                 <tr
@@ -745,6 +751,7 @@ function AllowanceJustification() {
                   <td>{r.checkType === "IMPRESSION" ? "Impression" : "Total Qty"}</td>
                   <td className="text-end">{fmt(r.plannedValue)}</td>
                   <td className="text-end">{r.allowancePercent}%</td>
+                  <td className="text-end">{r.productionUps || "-"}</td>
                   <td className="text-end">{fmt(r.allowedLimit)}</td>
                   <td className="text-end">{fmt(r.totalValue)}</td>
                   <td className="text-end" style={{ color: "#c00", fontWeight: 700 }}>{fmt(r.excess)}</td>

@@ -37,6 +37,7 @@ const syncAllowanceCrossings = async (entry, crossings, checked) => {
           productType: entry.productType,
           productionDate: entry.productionDate,
           shift: entry.shift,
+          productionUps: entry.productionUps,
           lastEntryId: entry._id,
           activityName: c.activityName,
           machineName: c.machineName,

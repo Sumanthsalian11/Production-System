@@ -13,6 +13,7 @@ const allowanceJustificationSchema = new mongoose.Schema(
     productType: { type: String, default: "" },
     productionDate: { type: Date },
     shift: { type: String, default: "" },
+    productionUps: { type: Number },
     lastEntryId: { type: mongoose.Schema.Types.ObjectId, ref: "ProductionReal" },
 
     plannedValue: { type: Number, default: 0 },
