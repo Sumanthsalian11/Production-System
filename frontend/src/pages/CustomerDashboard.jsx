@@ -3161,7 +3161,7 @@ const PAGE_SIZE = 30;
                   >
                     <option value="">All Status</option>
                     <option value="Pending">Pending</option>
-                    
+                    <option value="Approved">Approved</option>
                     <option value="Rejected">Rejected</option>
                     <option value="None">No Artwork / Old file</option>
                   </select>
