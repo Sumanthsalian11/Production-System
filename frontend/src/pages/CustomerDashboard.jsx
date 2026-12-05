@@ -524,10 +524,10 @@ const PAGE_SIZE = 30;
     fetchCustomers();
   }, []);
 
-  // Out Source: refresh the Items list and the SAP request status
+  // Refresh the Item Master options and SAP request status for either order type.
   useEffect(() => {
     setSapReq(null);
-    if (!selectedIndent || editingId || indentForm.orderType !== "Out Source") return;
+    if (!selectedIndent || editingId || !["Inhouse", "Out Source"].includes(indentForm.orderType)) return;
     fetchMasterItems();
     loadSapReq(selectedIndent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -965,10 +965,7 @@ const PAGE_SIZE = 30;
       if (opts.length) {
         if (!indentForm.productCode) newErrors.productCode = "Required";
       } else if (/^(28|30)/.test(cur)) {
-        newErrors.productCode =
-          indentForm.orderType === "Out Source"
-            ? "No 30 series code yet. Send a request to the SAP Team, then select the code once they add it."
-            : `No ${seriesOf(indentForm.orderType)} series code found for this customer / description in Items`;
+        newErrors.productCode = `No ${seriesOf(indentForm.orderType)} series code yet. Send a request to the SAP Team, then select the code once they add it.`;
       }
     }
 
@@ -1314,9 +1311,9 @@ const PAGE_SIZE = 30;
       .map((m) => ({ code: String(m.itemCode), jobSize: m.jobSize || "" }));
   };
 
-  // Out Source with no 30 series code yet -> a request goes to the SAP Team
+  // An order type with no matching series code can request one from the SAP Team.
   const needsSap = (type) =>
-    type === "Out Source" &&
+    ["Inhouse", "Out Source"].includes(type) &&
     codeOptionsFor(type).length === 0 &&
     /^(28|30)/.test(String(selectedIndent?.items?.[0]?.productCode || ""));
 
@@ -1324,7 +1321,8 @@ const PAGE_SIZE = 30;
     if (!ind?._id) return setSapReq(null);
     try {
       const r = await axios.get(`${BASE_URL}/api/sap-code-requests/by-indent/${ind._id}`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        params: { orderType: indentForm.orderType }
       });
       setSapReq(r.data && r.data._id ? r.data : null);
     } catch {
@@ -1338,7 +1336,7 @@ const PAGE_SIZE = 30;
     try {
       const r = await axios.post(
         `${BASE_URL}/api/sap-code-requests`,
-        { indentId: selectedIndent._id },
+        { indentId: selectedIndent._id, orderType: indentForm.orderType },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setSapReq(r.data);
@@ -3731,7 +3729,7 @@ const PAGE_SIZE = 30;
                         </PoField>
                       )}
 
-                    {!editingId && indentForm.orderType === "Out Source" && needsSap("Out Source") && (
+                    {!editingId && needsSap(indentForm.orderType) && (
                       <div className="col-12">
                         <div style={{ border: "1px solid #f2d291", background: "#fff7e6", borderRadius: 8, padding: "10px 14px" }}>
                           <div className="d-flex flex-wrap align-items-center gap-2">
@@ -3740,8 +3738,8 @@ const PAGE_SIZE = 30;
                               {sapReq && sapReq.status === "ASSIGNED"
                                 ? `SAP Team has added product code ${sapReq.productCode}. Click Refresh to select it.`
                                 : sapReq && sapReq.status === "PENDING"
-                                ? "Request sent to the SAP Team. Waiting for the 30 series product code."
-                                : "No 30 series product code exists for this customer / description. Send a request to the SAP Team."}
+                                ? `Request sent to the SAP Team. Waiting for the ${seriesOf(indentForm.orderType)} series product code.`
+                                : `No ${seriesOf(indentForm.orderType)} series product code exists for this customer / description. Send a request to the SAP Team.`}
                             </span>
                             {sapReq && (sapReq.status === "PENDING" || sapReq.status === "ASSIGNED") ? (
                               <button type="button" className="btn btn-sm btn-info ms-auto" onClick={refreshSap}>

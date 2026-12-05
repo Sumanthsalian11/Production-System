@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 
-// A request raised from Order Management when an Out Source order has no 30 series product code.
-// The SAP team opens it, types the new product code, and the code becomes available in Order Management.
+// A request raised from Order Management when the order type's product code series is missing.
+// The SAP team enters the new code, which is then added to Item Master for Order Management.
 const sapCodeRequestSchema = new mongoose.Schema(
   {
     indentIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "IndentRequest" }],
@@ -27,7 +27,7 @@ const sapCodeRequestSchema = new mongoose.Schema(
     // full copy of the indent form (without artwork files) so the SAP team sees everything
     item: { type: mongoose.Schema.Types.Mixed, default: {} },
 
-    orderType: { type: String, default: "Out Source" },
+    orderType: { type: String, enum: ["Inhouse", "Out Source"], default: "Out Source" },
     requestedBy: { type: String, default: "" },
 
     status: { type: String, enum: ["PENDING", "ASSIGNED"], default: "PENDING" },

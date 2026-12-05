@@ -99,11 +99,12 @@ export default function SapTeam() {
 
   const save = async (r) => {
     const code = String(codes[r._id] || "").trim();
-    if (!/^30\d+$/.test(code)) {
+    const series = r.orderType === "Inhouse" ? "28" : "30";
+    if (!new RegExp("^" + series + "\\d+$").test(code)) {
       Swal.fire({
         icon: "warning",
         title: "Check product code",
-        text: "Enter numbers only, starting with 30.",
+        text: `Enter numbers only, starting with ${series}.`,
         width: "350px",
         confirmButtonColor: "#3085d6"
       });
@@ -232,7 +233,7 @@ export default function SapTeam() {
                 <th style={th}>Job Size</th>
                 <th style={th}>Quantity</th>
                 <th style={th}>Requested By</th>
-                <th style={th}>Out Source Product Code (30 series)</th>
+                <th style={th}>Product Code (28 / 30 series)</th>
                 <th style={th}>Details</th>
               </tr>
             </thead>
@@ -263,7 +264,7 @@ export default function SapTeam() {
                             type="text"
                             className="form-control form-control-sm"
                             style={{ maxWidth: 140 }}
-                            placeholder="30xxxxxxx"
+                            placeholder={`${r.orderType === "Inhouse" ? "28" : "30"}xxxxxxx`}
                             value={codes[r._id] || ""}
                             onChange={(e) =>
                               setCodes((p) => ({ ...p, [r._id]: e.target.value.replace(/\D/g, "") }))
