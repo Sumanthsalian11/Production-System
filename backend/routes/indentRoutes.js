@@ -282,8 +282,8 @@ router.post("/", authMiddleware, indentUploadFields, watermarkUploadedPdfs, asyn
     splits = splits.filter((s) => s && s.location && Number(s.quantity) > 0);
     if (!splits.length && location && quantity) splits = [{ location, quantity, deliveryDate }];
 
-    if ((!isSample && !productCode) || !splits.length) {
-      return res.status(400).json({ message: "Required fields missing" });
+    if (!String(productCode || "").trim() || !String(customerName || "").trim() || !splits.length) {
+      return res.status(400).json({ message: "Product Code and Customer are required" });
     }
 
     const missing = [];
@@ -1179,6 +1179,10 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
       return res.status(404).json({
         message: "Indent not found"
       });
+    }
+
+    if (!String(productCode || "").trim() || !String(customerName || "").trim()) {
+      return res.status(400).json({ message: "Product Code and Customer are required" });
     }
 
     const missing = [];

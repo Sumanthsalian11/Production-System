@@ -1110,7 +1110,8 @@ function NewIndent() {
 
   const validateForm = () => {
     let newErrors = {};
-    if (searchMode !== "sample" && !form.productCode) newErrors.productCode = "Required";
+    if (!norm(searchMode === "sample" ? sampleMatchCode : form.productCode)) newErrors.productCode = "Required";
+    if (!norm(form.customerName)) newErrors.customerName = "Required";
     if (!form.quantity) newErrors.quantity = "Required";
     if (!form.location) newErrors.location = "Required";
 if (!form.deliveryDate) newErrors.deliveryDate = "Required";
@@ -1136,6 +1137,7 @@ if (!norm(form.specification)) newErrors.specification = "Required";
     setErrors(newErrors);
     const fieldLabels = {
       productCode: "Product Code",
+      customerName: "Customer",
       quantity: "Quantity",
       location: "Location",
       deliveryDate: searchMode === "sample" ? "Required Date" : "Delivery Date",
@@ -1170,6 +1172,7 @@ specification: "Specification",
     e.preventDefault();
     const okToSave = artSubmitOkRef.current;
     artSubmitOkRef.current = false;
+    if (!validateForm()) return;
     // editing an indent whose latest artwork was rejected: a new version must be uploaded first
     if (editingId) {
       const liveArt = artworkVersions.filter((v) => v.status !== "Superseded");
@@ -1745,13 +1748,31 @@ specification: "Specification",
   const handleRequestTypeChange = (e) => {
     const v = e.target.value;
     setErrors((prev) => ({ ...prev, sampleRequestType: "" }));
+
+    // anything already chosen in Product Details?
+    const anyFilled = [
+      searchMode === "sample" ? sampleMatchCode : form.productCode,
+      form.materialType,
+      form.customerName,
+      form.description,
+      form.colorFront,
+      form.colorBack,
+      form.jobSize
+    ].some((x) => norm(x));
+
     setForm((prev) => ({
       ...prev,
       sampleRequestType: v,
-      // a brand-new customer is not in the master yet, so the name is typed instead of picked
-      customerName: v === "new" || prev.sampleRequestType === "new" ? "" : prev.customerName,
+      // leaving "New customer" clears the typed name; choosing it keeps whatever is already filled
+      customerName: prev.sampleRequestType === "new" && v !== "new" ? "" : prev.customerName,
       provisionalCustomerId: v === "new" ? prev.provisionalCustomerId : ""
     }));
+
+    // open Add Customer only when nothing is filled yet
+    if (v === "new" && !anyFilled) {
+      setNewItem({ ...BLANK_ITEM });
+      setShowAddCust(true);
+    }
   };
 
   // ===== ADD CUSTOMER + ITEM TO THE ITEMS MASTER =====
@@ -3134,6 +3155,7 @@ specification: "Specification",
                     label="Product Code"
                     alwaysFloat
                     
+                    required
                     filled={has(form.productCode)}
                     after={
                     <>
@@ -3174,7 +3196,8 @@ specification: "Specification",
                     )}
                   </PoField>
 
-                  <PoField className="col-12 col-md-4" icon="bi-person" label="Customer" filled={has(form.customerName)} alwaysFloat={custIsSelect} caret={custIsSelect}>
+                  <PoField className="col-12 col-md-4" icon="bi-person" label="Customer" required filled={has(form.customerName)} alwaysFloat={custIsSelect} caret={custIsSelect}
+                    after={errors.customerName && <small className="indent-error-text">{errors.customerName}</small>}>
                     {custIsSelect ? (
                       <select
                         name="customerName"
