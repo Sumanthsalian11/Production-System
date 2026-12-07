@@ -157,7 +157,6 @@ function Report({ out, user, regenerate }) {
 
   const S = out.sheets, k = out.kpi, maxW = out.limits.maxWastePct;
   const s = S[cur] || S[0];
-  const un = Object.entries(out.un);
   const hasCritical = k.negCount > 0 || k.chkCount > 0;
   const hasWarn = k.unSkuCount > 0 || k.unMovCount > 0 || k.highWCount > 0;
   const statusCls = hasCritical ? 'wr' : hasWarn ? 'am' : 'ok';
@@ -190,16 +189,6 @@ function Report({ out, user, regenerate }) {
       window.print();
       setPrintAllRows(false);
     });
-  };
-
-  const quickMap = async () => {
-    try {
-      const r = await api.post(`/maps/${out.tpl.mapId}/quick-add`, { descriptions: Object.keys(out.un) });
-      toast(`Added ${r.added} unmapped SKU(s) to ${r.map}`);
-      regenerate();
-    } catch (e) {
-      toast(e.message);
-    }
   };
 
   return (
@@ -320,26 +309,6 @@ function Report({ out, user, regenerate }) {
             {k.chkCount ? `${k.chkCount} variant(s) failed opening+movement=closing check. ` : ''}
             Verify opening baseline or SAP postings before releasing to customer.
           </div>
-        </div>
-      )}
-
-      {un.length > 0 && (
-        <div className="sp-alert am">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 2 }}>
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-          <div style={{ flex: 1 }}>
-            <strong>Unmapped SAP Descriptions ({un.length} SKU / {un.reduce((n, [, c]) => n + c, 0)} rows excluded):</strong>{' '}
-            {un.slice(0, 5).map(([d, c]) => `${d} (${c})`).join('; ')}
-            {un.length > 5 ? '…' : ''}
-          </div>
-          {user.is_admin && out.tpl.mapId && (
-            <button className="sm pri" onClick={quickMap} style={{ alignSelf: 'center' }}>
-              Quick-Add to Variant Map
-            </button>
-          )}
         </div>
       )}
 
