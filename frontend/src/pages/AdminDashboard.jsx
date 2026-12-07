@@ -58,6 +58,15 @@ const AD_CSS = `
   .ad-root .pro-header h1 { margin: 0 !important; font-size: 22px !important; font-weight: 800 !important; letter-spacing: -0.3px; color: #0a4f8c !important; border: none !important; padding: 0 !important; background: none !important; }
   .ad-root .pro-header h1::before, .ad-root .pro-header h1::after { content: none !important; display: none !important; }
   .ad-brand p { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ad-master-search {
+    display: flex; align-items: center; gap: 9px; width: min(360px, 100%); min-height: 42px;
+    padding: 0 13px; border: 1px solid #b7dcef; border-radius: 14px;
+    background: rgba(255,255,255,0.88); color: #4380a5; box-shadow: inset 0 1px 2px rgba(40,120,170,0.06);
+  }
+  .ad-master-search input { width: 100%; border: 0; outline: 0; background: transparent; color: #0b2f4f; font: inherit; font-size: 14px; font-weight: 600; }
+  .ad-master-search input::placeholder { color: #789bb2; }
+  .ad-master-search-clear { display: flex; align-items: center; justify-content: center; padding: 3px; border: 0; background: none; color: #5f8ba7; cursor: pointer; }
+  .ad-master-empty { grid-column: 1 / -1; padding: 22px; border: 1px dashed #9fcfe9; border-radius: 16px; color: #4a6f8c; text-align: center; background: rgba(255,255,255,0.65); }
 
   /* section tabs -> soft cards with pastel icon bubbles */
   .ad-root .admin-section-tabs {
@@ -1191,6 +1200,7 @@ function SapAuditPanel({ token, showAlert }) {
 function AdminDashboard() {
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState(null); // which master form popup is open
+  const [masterSearch, setMasterSearch] = useState("");
 
   // ---- message box (replaces the browser alert / confirm popups) ----
   const [msgBox, setMsgBox] = useState(null); // { kind: "alert" | "confirm", type, message }
@@ -2620,6 +2630,9 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { id: "spAudit", label: "Stock: Audit Trail", icon: Activity },
     { id: "cardTrackerMaster", label: "Card Tracker Master", icon: Layers },
   ];
+  const filteredMasterSections = masterSections.filter(({ label, id }) =>
+    `${label} ${id}`.toLowerCase().includes(masterSearch.trim().toLowerCase())
+  );
 
   const MASTER_LISTS = {
     priorities:             { path: "priorities",           set: setPriorities },
@@ -3457,10 +3470,25 @@ const [supplierFilter, setSupplierFilter] = useState("");
             <p>Manage master data used across the ERP</p>
           </div>
         </div>
+        <label className="ad-master-search">
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            value={masterSearch}
+            onChange={(event) => setMasterSearch(event.target.value)}
+            placeholder="Search masters..."
+            aria-label="Search masters"
+          />
+          {masterSearch && (
+            <button type="button" className="ad-master-search-clear" onClick={() => setMasterSearch("")} aria-label="Clear master search">
+              <X size={16} />
+            </button>
+          )}
+        </label>
       </div>
 
       <div className="admin-section-tabs">
-        {masterSections.map(({ id, label, icon: Icon }, idx) => (
+        {filteredMasterSections.map(({ id, label, icon: Icon }, idx) => (
           <button
             key={id}
             type="button"
@@ -3473,6 +3501,9 @@ const [supplierFilter, setSupplierFilter] = useState("");
             <span>{label}</span>
           </button>
         ))}
+        {filteredMasterSections.length === 0 && (
+          <div className="ad-master-empty">No masters found for “{masterSearch}”.</div>
+        )}
       </div>
 
       {!activeSection && (
