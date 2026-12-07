@@ -1044,7 +1044,6 @@ export default function ProductionMachineStatusModule() {
       if (!dateStr || !fromTime || !toTime) return 0;
       const start = toMin(fromTime);
       let end = toMin(toTime);
-      if (String(toTime).slice(0, 5) === "23:59") end = 1440; // 23:59 counts as end of day (24:00)
       if (end <= start) end += 1440; // crosses midnight
       return end - start; // returns MINUTES
     };
