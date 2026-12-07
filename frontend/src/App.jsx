@@ -219,7 +219,7 @@ function App() {
               <Route
                 path="/form-responses"
                 element={
-                  <ProtectedRoute allowedRoles={["ADMIN"]}>
+                  <ProtectedRoute allowedRoles={["ADMIN","PRODUCTION","SUPERVISOR","PLANNER","DISPATCH","SCANNER","KAS","PREPRESS","ORDER MANAGEMENT"]}>
                     <FormResponses />
                   </ProtectedRoute>
                 }
