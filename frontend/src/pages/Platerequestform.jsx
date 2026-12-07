@@ -153,6 +153,7 @@ function PlateRequestForm() {
   const [masterMachines, setMasterMachines] = useState([]);
   const [plateReasons, setPlateReasons] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState(null);
 
   // Preload logo from public folder for the PDF header
   const logoRef = useRef(null);
@@ -369,6 +370,70 @@ function PlateRequestForm() {
     return matchWo && matchCustomer && matchProductType && matchStatus && matchUserLocation && matchDate;
   });
 
+  // Only the creator can edit/delete, and only while still pending
+  // Creator can always edit; delete only while still pending
+  const canEdit = (r) => r.requestedBy === loggedInUser;
+  const canDelete = (r) => r.requestedBy === loggedInUser;
+
+  const startEdit = async (req) => {
+    try {
+      const res = await axios.get(
+        `${BASE_URL}/api/platerequest/fetch-workorder/${req.efiWoNumber}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setWoNumber(String(req.efiWoNumber));
+      setSelectedWoDetails(res.data);
+      setSelectedActivity(req.activities?.[0] || "");
+      setSelectedMachine(req.machineNames?.[0] || "");
+      setImpressions(String(req.impressions || ""));
+      setReasons(req.reasons?.length ? req.reasons : req.reason ? [req.reason] : []);
+      setPlate(req.plate || "");
+      setQty(String(req.qty || ""));
+      setRemarks(req.remarks || "");
+      setEditingId(req._id);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      Swal.fire({
+        title: "Error",
+        text: err.response?.data?.message || "Could not load request for editing",
+        icon: "error",
+        confirmButtonColor: "#043a45",
+        width: "360px"
+      });
+    }
+  };
+
+  const handleDelete = async (req) => {
+    const result = await Swal.fire({
+      title: "Delete Request?",
+      text: `Plate request for WO ${req.efiWoNumber} will be deleted.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#b42318",
+      cancelButtonColor: "#6b7685",
+      confirmButtonText: "Yes, delete",
+      width: "360px"
+    });
+    if (!result.isConfirmed) return;
+
+    try {
+      await axios.delete(`${BASE_URL}/api/platerequest/${req._id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (editingId === req._id) resetForm();
+      fetchMyRequests();
+      Swal.fire({ title: "Deleted", icon: "success", confirmButtonColor: "#043a45", width: "320px" });
+    } catch (err) {
+      Swal.fire({
+        title: "Delete Failed",
+        text: err.response?.data?.message || "Error deleting plate request",
+        icon: "error",
+        confirmButtonColor: "#043a45",
+        width: "360px"
+      });
+    }
+  };
+
   const resetForm = () => {
     setWoNumber("");
     setSelectedWoDetails(null);
@@ -377,6 +442,7 @@ function PlateRequestForm() {
     setPlate("");
     setQty("");
     setReasons([]);
+    setEditingId(null);
     setSelectedActivity("");
     setSelectedMachine("");
   };
@@ -439,10 +505,10 @@ function PlateRequestForm() {
       return;
     }
 
-    if (!qty || Number(qty) <= 0) {
+    if (!qty || Number(qty) < 1 || Number(qty) > 99) {
       Swal.fire({
-        title: "Missing Qty",
-        text: "Please enter a valid Qty.",
+        title: "Invalid Qty",
+        text: "Plate Qty must be between 1 and 99.",
         icon: "warning",
         confirmButtonColor: "#043a45",
         width: "360px"
@@ -452,24 +518,32 @@ function PlateRequestForm() {
 
     setSubmitting(true);
     try {
-      await axios.post(
-        `${BASE_URL}/api/platerequest`,
-        {
-          workOrderId: selectedWoDetails._id,
-          remarks: remarks.trim(),
-          activity: selectedActivity,
-          machine: selectedMachine,
-          impressions: impressions.trim(),
-          reasons: reasons,
-          plate: plate,
-          qty: Number(qty)
-        },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      const payload = {
+        remarks: remarks.trim(),
+        activity: selectedActivity,
+        machine: selectedMachine,
+        impressions: impressions.trim(),
+        reasons: reasons,
+        plate: plate,
+        qty: Number(qty)
+      };
+      const cfg = { headers: { Authorization: `Bearer ${token}` } };
+
+      if (editingId) {
+        await axios.put(`${BASE_URL}/api/platerequest/${editingId}`, payload, cfg);
+      } else {
+        await axios.post(
+          `${BASE_URL}/api/platerequest`,
+          { ...payload, workOrderId: selectedWoDetails._id },
+          cfg
+        );
+      }
 
       Swal.fire({
-        title: "Sent to Prepress ✅",
-        text: "Your plate request has been submitted for approval.",
+        title: editingId ? "Request Updated ✅" : "Sent to Prepress ✅",
+        text: editingId
+          ? "Your plate request has been updated."
+          : "Your plate request has been submitted for approval.",
         icon: "success",
         confirmButtonColor: "#e4572e",
         width: "360px"
@@ -1132,7 +1206,9 @@ function PlateRequestForm() {
 
           {/* Right form panel */}
           <div className="po-main">
-          <div className="po-heading">Create New Plate Request</div>
+          <div className="po-heading">
+            {editingId ? "Edit Plate Request" : "Create New Plate Request"}
+          </div>
 
           <form onSubmit={handleSubmit}>
             {/* Step 1: Work Order Calling Box */}
@@ -1151,6 +1227,7 @@ function PlateRequestForm() {
                     className="po-input"
                     value={woNumber}
                     onChange={(e) => setWoNumber(e.target.value)}
+                    disabled={!!editingId}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), fetchWorkOrder())}
                   />
                 </PoField>
@@ -1158,7 +1235,7 @@ function PlateRequestForm() {
                   type="button"
                   className="pr-btn pr-btn-primary"
                   onClick={fetchWorkOrder}
-                  disabled={fetching}
+                  disabled={fetching || !!editingId}
                 >
                   <Icons.Search /> {fetching ? "Calling WO..." : "Call WO"}
                 </button>
@@ -1271,14 +1348,16 @@ function PlateRequestForm() {
                     </select>
                   </PoField>
 
-                  <PoField icon="bi-hash" label="Qty" required alwaysFloat>
+                  <PoField icon="bi-hash" label="Plate Qty" required alwaysFloat>
                     <input
-                      type="number"
-                      min="1"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{1,2}"
+                      maxLength={2}
                       className="po-input"
-                      placeholder="Enter qty"
+                      placeholder="Enter plate qty (max 99)"
                       value={qty}
-                      onChange={(e) => setQty(e.target.value)}
+                      onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 2))}
                       required
                     />
                   </PoField>
@@ -1300,7 +1379,10 @@ function PlateRequestForm() {
                       style={{ width: "100%" }}
                       disabled={submitting}
                     >
-                      <Icons.Send /> {submitting ? "Sending Request..." : "Send to Prepress"}
+                      <Icons.Send />{" "}
+                      {submitting
+                        ? editingId ? "Updating..." : "Sending Request..."
+                        : editingId ? "Update Request" : "Send to Prepress"}
                     </button>
                   </div>
                 </div>
@@ -1499,18 +1581,19 @@ function PlateRequestForm() {
                   <th>Reviewed By</th>
                   <th>Review Remarks</th>
                   <th>Reviewed At</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {myRequestsLoading ? (
                   <tr>
-                    <td colSpan="16" className="pr-empty">
+                    <td colSpan="17" className="pr-empty">
                       Loading plate requests...
                     </td>
                   </tr>
                 ) : displayedRequests.length === 0 ? (
                   <tr>
-                    <td colSpan="16" className="pr-empty">
+                    <td colSpan="17" className="pr-empty">
                       No Plate Requests Found
                     </td>
                   </tr>
@@ -1605,6 +1688,32 @@ function PlateRequestForm() {
                       </td>
                       <td className="pr-small">
                         {req.reviewedAt ? new Date(req.reviewedAt).toLocaleString("en-IN") : "-"}
+                      </td>
+                      <td>
+                        {canEdit(req) ? (
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <button
+                              type="button"
+                              className="pr-btn pr-btn-primary"
+                              style={{ height: 28, padding: "0 10px" }}
+                              onClick={() => startEdit(req)}
+                            >
+                              Edit
+                            </button>
+                            {canDelete(req) && (
+                              <button
+                                type="button"
+                                className="pr-btn pr-btn-ghost"
+                                style={{ height: 28, padding: "0 10px", color: "#b42318", borderColor: "#f0b4b4" }}
+                                onClick={() => handleDelete(req)}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          "-"
+                        )}
                       </td>
                     </tr>
                   ))

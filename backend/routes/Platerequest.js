@@ -174,8 +174,8 @@ router.post("/", authMiddleware, async (req, res) => {
     if (!plate || !String(plate).trim()) {
       return res.status(400).json({ message: "Please select a Plate" });
     }
-    if (!qty || Number(qty) <= 0) {
-      return res.status(400).json({ message: "Please enter a valid Qty" });
+    if (!qty || !Number.isInteger(Number(qty)) || Number(qty) < 1 || Number(qty) > 99) {
+      return res.status(400).json({ message: "Qty must be a whole number between 1 and 99" });
     }
 
     if (!workOrderId) {
@@ -214,6 +214,75 @@ router.post("/", authMiddleware, async (req, res) => {
     res.status(201).json(newRequest);
   } catch (err) {
     console.error("CREATE PLATE REQUEST ERROR:", err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// =============================================
+// EDIT A PLATE REQUEST
+// (only the creator, only while PENDING)
+// =============================================
+router.put("/:id", authMiddleware, async (req, res) => {
+  try {
+    const request = await PlateRequest.findById(req.params.id);
+    if (!request) return res.status(404).json({ message: "Plate request not found" });
+
+    if (request.requestedBy !== req.user.name) {
+      return res.status(403).json({ message: "You can only edit your own requests" });
+    }
+
+    const { remarks, activity, machine, impressions, reasons, plate, qty } = req.body;
+
+    if (!impressions || !String(impressions).trim()) {
+      return res.status(400).json({ message: "Please enter No. of Impressions" });
+    }
+    if (!Array.isArray(reasons) || reasons.length === 0) {
+      return res.status(400).json({ message: "Please select a Reason" });
+    }
+    if (!plate || !String(plate).trim()) {
+      return res.status(400).json({ message: "Please select a Plate" });
+    }
+    if (!qty || !Number.isInteger(Number(qty)) || Number(qty) < 1 || Number(qty) > 99) {
+      return res.status(400).json({ message: "Qty must be a whole number between 1 and 99" });
+    }
+    if (!activity || !machine) {
+      return res.status(400).json({ message: "Please select an activity and machine" });
+    }
+
+    request.activities = [activity];
+    request.machineNames = [machine];
+    request.impressions = String(impressions).trim();
+    request.plate = String(plate).trim();
+    request.qty = Number(qty);
+    request.reasons = reasons;
+    request.reason = reasons.join(", ");
+    request.remarks = remarks || "";
+    await request.save();
+
+    res.json(request);
+  } catch (err) {
+    console.error("UPDATE PLATE REQUEST ERROR:", err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// =============================================
+// DELETE A PLATE REQUEST
+// (only the creator, only while PENDING)
+// =============================================
+router.delete("/:id", authMiddleware, async (req, res) => {
+  try {
+    const request = await PlateRequest.findById(req.params.id);
+    if (!request) return res.status(404).json({ message: "Plate request not found" });
+
+    if (request.requestedBy !== req.user.name) {
+      return res.status(403).json({ message: "You can only delete your own requests" });
+    }
+
+    await request.deleteOne();
+    res.json({ message: "Deleted" });
+  } catch (err) {
+    console.error("DELETE PLATE REQUEST ERROR:", err);
     res.status(500).json({ message: err.message });
   }
 });
