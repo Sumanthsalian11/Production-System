@@ -1353,11 +1353,24 @@ function PlateRequestForm() {
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]{1,2}"
-                      maxLength={2}
                       className="po-input"
                       placeholder="Enter plate qty (max 99)"
                       value={qty}
-                      onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, "");
+                        if (digits.length > 2) {
+                          Swal.fire({
+                            toast: true,
+                            position: "top-end",
+                            icon: "warning",
+                            title: "Plate Qty allows only 2 digits (max 99)",
+                            showConfirmButton: false,
+                            timer: 2200,
+                            timerProgressBar: true
+                          });
+                        }
+                        setQty(digits.slice(0, 2));
+                      }}
                       required
                     />
                   </PoField>

@@ -4,7 +4,20 @@ const dotenv = require("dotenv");
 const connectDB = require("./config/db");
 
 dotenv.config();
-connectDB();
+connectDB().then(async () => {
+  try {
+    const Item = require("./models/Item");
+    const result = await Item.collection.updateMany(
+      { lamination: { $exists: true } },
+      { $unset: { lamination: 1 } }
+    );
+    if (result.modifiedCount) {
+      console.log(`Removed lamination from ${result.modifiedCount} item record(s)`);
+    }
+  } catch (err) {
+    console.error("ITEM LAMINATION CLEANUP ERROR:", err.message);
+  }
+});
 
 const compression = require("compression");
 const app = express();
@@ -37,6 +50,7 @@ app.use("/api/master/roles", require("./routes/roleRoutes"));
 app.use("/api/master", require("./routes/material"));
 // Master data routes
 app.use("/api/master", require("./routes/masterRoutes"));
+app.use("/api/master/laminations", require("./routes/laminationMaster"));
 app.use("/api/schedule", require("./routes/scheduleRoutes"));
 app.use("/api/capacity", require("./routes/capacityRoutes"));
 // At the top of server.js, with other requires

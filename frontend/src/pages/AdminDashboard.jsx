@@ -1222,6 +1222,8 @@ const [plateReasons, setPlateReasons] = useState([]);
 const [newPlateReason, setNewPlateReason] = useState("");
 const [plateMasters, setPlateMasters] = useState([]);
 const [newPlateMaster, setNewPlateMaster] = useState("");
+const [laminations, setLaminations] = useState([]);
+const [newLamination, setNewLamination] = useState("");
 const [showSupplierList, setShowSupplierList] = useState(false);
 const [supplierFilter, setSupplierFilter] = useState("");
   const [newPriority, setNewPriority] = useState("");
@@ -1268,7 +1270,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
     paperGroup: "",
     paperSize: "",
     gsm: "",
-    lamination: "",
     finish: "",
     specification: "",
   });
@@ -1751,7 +1752,61 @@ const [supplierFilter, setSupplierFilter] = useState("");
       setNewPlateMaster("");
       fetchPlateMasters();
     }
+    if (activeSection === "laminationMaster") {
+      setNewLamination("");
+      fetchLaminations();
+    }
   }, [activeSection]);
+
+  const fetchLaminations = async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/master/laminations`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setLaminations(res.data || []);
+    } catch (err) {
+      console.error("Error fetching laminations:", err);
+    }
+  };
+
+  const addLamination = async () => {
+    if (!newLamination.trim()) return showAlert("Enter a lamination");
+    try {
+      await axios.post(`${BASE_URL}/api/master/laminations`, { name: newLamination.trim() }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setNewLamination("");
+      fetchLaminations();
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Failed to save lamination");
+    }
+  };
+
+  const saveLamination = async (id) => {
+    if (!editingValue.trim()) return showAlert("Lamination cannot be empty");
+    try {
+      await axios.put(`${BASE_URL}/api/master/laminations/${id}`, { name: editingValue.trim() }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setEditingId(null);
+      setEditingValue("");
+      fetchLaminations();
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Failed to update lamination");
+    }
+  };
+
+  const deleteLamination = async (id) => {
+    if (!(await askConfirm("Are you sure you want to delete this lamination?"))) return;
+    try {
+      await axios.delete(`${BASE_URL}/api/master/laminations/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      fetchLaminations();
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Failed to delete lamination");
+    }
+  };
 
   const fetchPlateMasters = async () => {
     try {
@@ -1899,7 +1954,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
       paperGroup: "",
       paperSize: "",
       gsm: "",
-      lamination: "",
       finish: "",
       specification: "",
     });
@@ -2559,6 +2613,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { id: "roles", label: "Roles", icon: Activity },
     { id: "plateReasons", label: "Plate Request Reasons", icon: Layers },
     { id: "plateMaster", label: "Plate Master", icon: Layers },
+    { id: "laminationMaster", label: "Lamination Master", icon: Layers },
     { id: "spLogic", label: "Stock: Logic & Thresholds", icon: Layers },
     { id: "spMaps", label: "Stock: Variant Maps", icon: Layers },
     { id: "spTemplates", label: "Stock: Report Templates", icon: Layers },
@@ -2818,7 +2873,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
       paperGroup: "",
       paperSize: "",
       gsm: "",
-      lamination: "",
       finish: "",
       specification: "",
     });
@@ -3053,7 +3107,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
       "Group": i.paperGroup || "",
       "Paper Size": i.paperSize || "",
       "GSM": i.gsm || "",
-      "Lamination": i.lamination || "",
       "Finish": i.finish || "",
       "Specification": i.specification || "",
       "PDF Path": i.pdfPath || "",
@@ -3880,7 +3933,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   customerName: custs.length === 1 ? custs[0] : "",
                   description: "", materialType: "", colorFront: "", colorBack: "",
                   wasteQty: "", jobSize: "", inkDetails: "",
-                  paperGroup: "", paperSize: "", gsm: "", lamination: "", finish: "", specification: "",
+                  paperGroup: "", paperSize: "", gsm: "", finish: "", specification: "",
                 });
               }}
             />
@@ -3912,7 +3965,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
               ["paperGroup", "Group"],
               ["paperSize", "Paper Size"],
               ["gsm", "GSM"],
-              ["lamination", "Lamination"],
               ["finish", "Finish"],
               ["specification", "Specification"],
             ].map(([key, placeholder]) => (
@@ -4089,7 +4141,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
                               "paperGroup",
                               "paperSize",
                               "gsm",
-                              "lamination",
                               "finish",
                               "specification",
                             ].map((key) => (
@@ -4117,7 +4168,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                             <strong>{i.itemCode}</strong> • {i.customerName} • {i.description} •{" "}
                             {i.materialType} • {i.colorFront} • {i.colorBack} • {i.wasteQty} •{" "}
                             {i.jobSize} • {i.paperGroup || "-"} • {i.paperSize || "-"} • {i.gsm || "-"} •{" "}
-                            {i.lamination || "-"} • {i.finish || "-"} • {i.specification || "-"}
+                            {i.finish || "-"} • {i.specification || "-"}
                           </span>
                           <div style={{ display: "flex", gap: "8px" }}>
                             {(i.artworkVersions?.length > 0 || i.pdfPath) && (
@@ -4173,7 +4224,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
                                   paperGroup: i.paperGroup,
                                   paperSize: i.paperSize,
                                   gsm: i.gsm,
-                                  lamination: i.lamination,
                                   finish: i.finish,
                                   specification: i.specification,
                                 });
@@ -4709,6 +4759,52 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
                   No plates added yet
                 </li>
+              )}
+            </ul>
+          </div>
+        </motion.div>
+      )}
+
+      {/* LAMINATION MASTER */}
+      {activeSection === "laminationMaster" && (
+        <motion.div className="pro-card">
+          <div className="pro-card-header">
+            <span><Layers size={18} /> Lamination Master</span>
+          </div>
+          <div className="pro-form-row">
+            <input
+              className="pro-input"
+              placeholder="Lamination (e.g. Gloss, Matt)"
+              value={newLamination}
+              onChange={(e) => setNewLamination(e.target.value)}
+            />
+            <button className="pro-btn primary" onClick={addLamination}>
+              <PlusCircle size={16} /> Add
+            </button>
+          </div>
+          <div style={scrollContainerStyle}>
+            <ul className="pro-list" style={{ margin: 0, padding: 0 }}>
+              {laminations.map((item) => (
+                <li key={item._id} className="d-flex justify-content-between align-items-center">
+                  {editingId === item._id ? (
+                    <>
+                      <input className="pro-input" value={editingValue} onChange={(e) => setEditingValue(e.target.value)} />
+                      <button className="pro-btn primary" onClick={() => saveLamination(item._id)}>Save</button>
+                      <button className="pro-btn" onClick={() => { setEditingId(null); setEditingValue(""); }}>Cancel</button>
+                    </>
+                  ) : (
+                    <>
+                      <span>{item.name}</span>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <button className="pro-btn" onClick={() => { setEditingId(item._id); setEditingValue(item.name); }}>Edit</button>
+                        <button className="pro-btn" onClick={() => deleteLamination(item._id)}>Delete</button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
+              {laminations.length === 0 && (
+                <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>No laminations added yet</li>
               )}
             </ul>
           </div>

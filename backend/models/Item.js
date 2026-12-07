@@ -18,7 +18,6 @@ const itemSchema = new mongoose.Schema({
   paperGroup: { type: String, default: "" },
   paperSize: { type: String, default: "" },
   gsm: { type: String, default: "" },
-  lamination: { type: String, default: "" },
   finish: { type: String, default: "" },
   specification: { type: String, default: "" },
 

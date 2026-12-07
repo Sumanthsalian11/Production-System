@@ -213,7 +213,7 @@ async function saveItemDefaults(productCode, b) {
   try {
     if (!productCode) return;
     const set = {};
-    ["paperGroup", "paperSize", "gsm", "lamination", "finish", "specification"].forEach((k) => {
+    ["paperGroup", "paperSize", "gsm", "finish", "specification"].forEach((k) => {
       const v = String(b[k] ?? "").trim();
       if (v) set[k] = v;
     });

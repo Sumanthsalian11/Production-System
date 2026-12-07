@@ -334,6 +334,7 @@ function NewIndent() {
 
   // artwork saved against the item code (loads when a product code / description is picked)
   const [masterArt, setMasterArt] = useState([]);
+  const [laminationOptions, setLaminationOptions] = useState([]);
   const masterArtInputRef = useRef(null);
 
   // confirm-before-upload popup for artwork files
@@ -392,6 +393,13 @@ function NewIndent() {
       .get(`${BASE_URL}/api/master/items`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => setItemList(Array.isArray(res.data) ? res.data : (res.data?.data || [])))
       .catch(() => setItemList([]));
+  }, []);
+
+  useEffect(() => {
+    axios
+      .get(`${BASE_URL}/api/master/laminations`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => setLaminationOptions(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setLaminationOptions([]));
   }, []);
 
   const customerNames = useMemo(
@@ -497,7 +505,6 @@ function NewIndent() {
       paperGroup: it.paperGroup || prev.paperGroup,
       paperSize: it.paperSize || prev.paperSize,
       gsm: it.gsm || prev.gsm,
-      lamination: it.lamination || prev.lamination,
       finish: it.finish || prev.finish,
       specification: it.specification || prev.specification
     }));
@@ -517,7 +524,6 @@ function NewIndent() {
         paperGroup: it.paperGroup || prev.paperGroup,
         paperSize: it.paperSize || prev.paperSize,
         gsm: it.gsm || prev.gsm,
-        lamination: it.lamination || prev.lamination,
         finish: it.finish || prev.finish,
         specification: it.specification || prev.specification
       }));
@@ -912,7 +918,6 @@ function NewIndent() {
         paperGroup: res.data.paperGroup || "",
         paperSize: res.data.paperSize || "",
         gsm: res.data.gsm || "",
-        lamination: res.data.lamination || "",
         finish: res.data.finish || "",
         specification: res.data.specification || ""
       }));
@@ -3505,14 +3510,20 @@ specification: "Specification",
                 <div className="row g-2">
                   <PoField className="col-6 col-md-4" icon="bi-layers" label="Lamination" required filled={has(form.lamination)}
   after={errors.lamination && <small className="indent-error-text">{errors.lamination}</small>}>
-                    <input
-                      type="text"
+                    <select
                       name="lamination"
                       className="po-input"
                       value={form.lamination}
- title={form.lamination}
                       onChange={handleChange}
-                      />
+                    >
+                      <option value="">Select lamination</option>
+                      {form.lamination && !laminationOptions.some((item) => item.name === form.lamination) && (
+                        <option value={form.lamination}>{form.lamination}</option>
+                      )}
+                      {laminationOptions.map((item) => (
+                        <option key={item._id} value={item.name}>{item.name}</option>
+                      ))}
+                    </select>
                   </PoField>
 
                   <PoField className="col-6 col-md-4" icon="bi-stars" label="Finish" required filled={has(form.finish)}

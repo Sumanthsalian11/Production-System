@@ -148,7 +148,6 @@ router.post("/bulk-upload", upload.single("file"), async (req, res) => {
         paperGroup:   pick("paperGroup", "Group", "Paper Group"),
         paperSize:    pick("paperSize", "Paper Size", "Size"),
         gsm:          pick("gsm", "GSM"),
-        lamination:   pick("lamination", "Lamination"),
         finish:       pick("finish", "Finish"),
         specification: pick("specification", "Specification"),
       };
@@ -238,7 +237,9 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ message: "Item code already exists" });
     }
 
-    const item = new Item(req.body);
+    const itemData = { ...req.body };
+    delete itemData.lamination;
+    const item = new Item(itemData);
     await item.save();
     await relinkItem(item.itemCode);
     res.status(201).json(item);
@@ -327,8 +328,15 @@ router.post("/:itemCode/artwork", authMiddleware, artUpload.single("artwork"), a
 
 router.put("/:id", async (req, res) => {
   try {
-    const updated = await Item.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const itemData = { ...req.body };
+    delete itemData.lamination;
+    const updated = await Item.findByIdAndUpdate(
+      req.params.id,
+      itemData,
+      { new: true }
+    );
     if (!updated) return res.status(404).json({ message: "Item not found" });
+    await Item.collection.updateOne({ _id: updated._id }, { $unset: { lamination: "" } });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ message: "Error updating item" });
