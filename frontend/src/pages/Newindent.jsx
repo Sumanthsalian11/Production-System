@@ -358,6 +358,9 @@ function NewIndent() {
   const [stageFilter, setStageFilter] = useState("");
   const [woFilter, setWoFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [trackCustomer, setTrackCustomer] = useState("");
+  const [trackLocation, setTrackLocation] = useState("");
+  const [trackKas, setTrackKas] = useState("");
   const [trackId, setTrackId] = useState(null);
   const [trackExtra, setTrackExtra] = useState({});
   const [trackNote, setTrackNote] = useState("");
@@ -597,7 +600,8 @@ function NewIndent() {
   const qRef = useRef({});
   qRef.current = {
     page, trackPage, showTrack, indentNoFilter, productCodeFilter, customerFilter,
-    locationFilter, indenterFilter, fromDate, toDate, searchQ, typeFilter, stageFilter, statusFilter, woFilter
+    locationFilter, indenterFilter, fromDate, toDate, searchQ, typeFilter, stageFilter, statusFilter, woFilter,
+    trackCustomer, trackLocation, trackKas
   };
   const reqId = useRef(0);
 
@@ -654,12 +658,13 @@ function NewIndent() {
       const allMode = !!(q.stageFilter || String(q.woFilter || "").trim());
       const sameQuery = () => {
         const c = qRef.current;
-        return [c.searchQ, c.typeFilter, c.stageFilter, c.woFilter].join("|") ===
-               [q.searchQ, q.typeFilter, q.stageFilter, q.woFilter].join("|");
+        return [c.searchQ, c.typeFilter, c.stageFilter, c.woFilter, c.trackCustomer, c.trackLocation, c.trackKas].join("|") ===
+               [q.searchQ, q.typeFilter, q.stageFilter, q.woFilter, q.trackCustomer, q.trackLocation, q.trackKas].join("|");
       };
+      const extra = { customer: q.trackCustomer, location: q.trackLocation, indenter: q.trackKas };
       const params = allMode
-        ? { page: 1, limit: 1000, q: q.searchQ, productType: q.typeFilter }
-        : { page: q.trackPage, limit: PAGE_SIZE, q: q.searchQ, productType: q.typeFilter };
+        ? { page: 1, limit: 1000, q: q.searchQ, productType: q.typeFilter, ...extra }
+        : { page: q.trackPage, limit: PAGE_SIZE, q: q.searchQ, productType: q.typeFilter, ...extra };
       setTrackMore(false);
       const res = await axios.get(`${BASE_URL}/api/newindent`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -783,19 +788,19 @@ function NewIndent() {
   useEffect(() => {
     stageCursors.current = [0];
     setTrackPage(1);
-  }, [searchQ, typeFilter, stageFilter, woFilter]);
+  }, [searchQ, typeFilter, stageFilter, woFilter, trackCustomer, trackLocation, trackKas]);
   const lastTrackKey = useRef("");
   useEffect(() => {
     if (!showTrack) return;
     const all = !!(stageFilter || woFilter.trim());
-    const key = JSON.stringify([all ? 0 : trackPage, searchQ, typeFilter, stageFilter, woFilter.trim()]);
+    const key = JSON.stringify([all ? 0 : trackPage, searchQ, typeFilter, stageFilter, woFilter.trim(), trackCustomer, trackLocation, trackKas]);
     const t = setTimeout(() => {
       if (key === lastTrackKey.current) return; // only the page number changed; everything is already loaded
       lastTrackKey.current = key;
       fetchTrackRows();
     }, 400);
     return () => clearTimeout(t);
-  }, [showTrack, trackPage, searchQ, typeFilter, stageFilter, woFilter]);
+  }, [showTrack, trackPage, searchQ, typeFilter, stageFilter, woFilter, trackCustomer, trackLocation, trackKas]);
   const fetchExtDetail = async (indentNo) => {
     try {
       const r = await axios.get(
@@ -1551,6 +1556,9 @@ specification: "Specification",
       const hay = [ind.indentNo, it.customerName, it.productCode, it.description].join(" ").toLowerCase();
       return (
         (!q || hay.includes(q)) &&
+        (!trackCustomer || String(it.customerName || "").toLowerCase().includes(trackCustomer.toLowerCase())) &&
+        (!trackLocation || ind.location?._id === trackLocation) &&
+        (!trackKas || ind.user === trackKas) &&
         (!typeFilter || norm(it.materialType).toLowerCase() === norm(typeFilter).toLowerCase()) &&
         (!stageFilter || (() => {
           const fl = flow[ind.indentNo];
@@ -1573,14 +1581,28 @@ specification: "Specification",
             .includes(woFilter.trim().toLowerCase()))
       );
     });
-  }, [trackRows, searchQ, stageFilter, typeFilter, flow, woFilter, extTickets]);
+  }, [trackRows, searchQ, stageFilter, typeFilter, flow, woFilter, extTickets, trackCustomer, trackLocation, trackKas]);
   const trackAll = !!(stageFilter || woFilter.trim());
   const trackView = trackAll ? trackIndents.slice((trackPage - 1) * PAGE_SIZE, trackPage * PAGE_SIZE) : trackIndents;
 
 
 
+  // opens the Track popup straight from the Saved Indents list
+  const openTrackFor = (ind) => {
+    setPinned([ind]);
+    fetchFlow([ind.indentNo]);
+    fetchExtTickets([ind.indentNo]);
+    setShowForm(false);
+    setShowTrack(true);
+    setTrackExtra({}); setTrackNote(""); setHoldReason(""); setTrackErr("");
+    setTrackId(ind._id);
+  };
+
   const clearTrackFilters = () => {
     setWoFilter("");
+    setTrackCustomer("");
+    setTrackLocation("");
+    setTrackKas("");
     setSearchQ("");
     setStageFilter("");
     setTypeFilter("");
@@ -2973,8 +2995,8 @@ specification: "Specification",
         @media(max-width:768px){.trk-cards{flex-direction:column}.trk-card{min-width:0}}
 
         /* collapse Lamination (col 10) to Customer Copy (col 26) */
-        .saved-indents-table.collapse-extra thead th:nth-child(n+9):nth-child(-n+25),
-        .saved-indents-table.collapse-extra tbody td:nth-child(n+9):nth-child(-n+25) {
+        .saved-indents-table.collapse-extra thead th:nth-child(n+10):nth-child(-n+26),
+        .saved-indents-table.collapse-extra tbody td:nth-child(n+10):nth-child(-n+26) {
           display: none;
         }
 
@@ -4527,6 +4549,7 @@ specification: "Specification",
               <thead className="table-dark sticky-top">
                 <tr>
                   <th>Indent No</th>
+                  <th>Track</th>
                   <th>Product Code</th>
                   <th>Description</th>
                   <th>Customer</th>
@@ -4565,7 +4588,7 @@ specification: "Specification",
               <tbody>
                 {filteredIndents.length === 0 ? (
                   <tr>
-                    <td colSpan={33} className="text-center text-muted py-4">
+                    <td colSpan={34} className="text-center text-muted py-4">
                       <div className="d-flex flex-column align-items-center gap-2">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <circle cx="12" cy="12" r="10"></circle>
@@ -4581,6 +4604,11 @@ specification: "Specification",
                   filteredIndents.slice(0, 50).map((ind) => (
                     <tr key={ind._id}>
                       <td className="fw-bold text-primary">{ind.indentNo}</td>
+                      <td>
+                        <button type="button" className="btn-action-edit text-nowrap" onClick={() => openTrackFor(ind)}>
+                          <i className="bi bi-truck"></i> Track
+                        </button>
+                      </td>
                       <td className="fw-semibold">{ind.items[0]?.productCode}</td>
                       <td
                         style={{
@@ -4831,10 +4859,10 @@ specification: "Specification",
 
           <div className="bar-body">
             <div className="row g-2 align-items-end">
-              <PoField className="col-12 col-lg-3" icon="bi-search" label="Search indent, customer, product" filled={has(searchQ)}>
+              <PoField className="col-6 col-lg-3" icon="bi-search" label="Search indent, customer, product" filled={has(searchQ)}>
                 <input type="text" className="po-input" value={searchQ} onChange={(e) => setSearchQ(e.target.value)} />
               </PoField>
-              <PoField className="col-6 col-lg-2" icon="bi-hash" label="WO / Ticket" filled={has(woFilter)}>
+              <PoField className="col-6 col-lg-3" icon="bi-hash" label="WO / Ticket" filled={has(woFilter)}>
                 <input type="text" className="po-input" value={woFilter} title={woFilter} onChange={(e) => setWoFilter(e.target.value)} />
               </PoField>
               <PoField className="col-6 col-lg-3" icon="bi-diagram-3" label="Stage" alwaysFloat caret>
@@ -4843,14 +4871,33 @@ specification: "Specification",
                   {LIVE_STAGES.map((l) => <option key={l} value={l}>{l === "Purchase Order" ? "Order Management" : l}</option>)}
                 </select>
               </PoField>
-              <PoField className="col-6 col-lg-2" icon="bi-tag" label="Product Type" alwaysFloat caret>
+              <PoField className="col-6 col-lg-3" icon="bi-tag" label="Product Type" alwaysFloat caret>
                 <select className="po-input" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
                   <option value="">All product types</option>
                   {materialTypeOptions.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </PoField>
-              <div className="col-6 col-lg-2">
-                <button type="button" className="btn btn-clear-filters w-100" onClick={clearTrackFilters}>Clear</button>
+              <PoField className="col-6 col-lg-3" icon="bi-person" label="Customer" alwaysFloat caret>
+                <input className="po-input" list="track-customer-list" value={trackCustomer} title={trackCustomer}
+                  placeholder="All customers (type to search)" onChange={(e) => setTrackCustomer(e.target.value)} />
+                <datalist id="track-customer-list">
+                  {customerNames.map((n) => <option key={n} value={n} />)}
+                </datalist>
+              </PoField>
+              <PoField className="col-6 col-lg-3" icon="bi-geo-alt" label="Location" alwaysFloat caret>
+                <select className="po-input" value={trackLocation} onChange={(e) => setTrackLocation(e.target.value)}>
+                  <option value="">All locations</option>
+                  {locations.map((l) => <option key={l._id} value={l._id}>{l.locationName}</option>)}
+                </select>
+              </PoField>
+              <PoField className="col-6 col-lg-3" icon="bi-person-badge" label="KAS Name" alwaysFloat caret>
+                <select className="po-input" value={trackKas} onChange={(e) => setTrackKas(e.target.value)}>
+                  <option value="">All KAS</option>
+                  {indenterOptions.map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </PoField>
+              <div className="col-6 col-lg-3">
+                <button type="button" className="btn btn-clear-filters w-100" style={{ minHeight: 36 }} onClick={clearTrackFilters}>Clear</button>
               </div>
             </div>
           </div>
