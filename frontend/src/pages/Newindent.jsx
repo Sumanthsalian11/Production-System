@@ -1592,8 +1592,6 @@ specification: "Specification",
     setPinned([ind]);
     fetchFlow([ind.indentNo]);
     fetchExtTickets([ind.indentNo]);
-    setShowForm(false);
-    setShowTrack(true);
     setTrackExtra({}); setTrackNote(""); setHoldReason(""); setTrackErr("");
     setTrackId(ind._id);
   };
@@ -4989,6 +4987,8 @@ specification: "Specification",
             </button>
           </div>
 
+        </div>
+
           {/* ---- Track detail panel ---- */}
           {(() => {
             const ind = indentsAll.find((x) => x._id === trackId);
@@ -5186,7 +5186,6 @@ if (extMode) {
               </div>
             );
           })()}
-        </div>
       </div>
     </>
   );
