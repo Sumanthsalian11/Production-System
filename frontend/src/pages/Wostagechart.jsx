@@ -105,6 +105,9 @@ export async function fetchWoStageTree(woNo, token) {
   const orderQty = Number(rows[0].orderQty) || 0;
   const last = built[built.length - 1];
   const lastQty = last && last.has ? last.qty : 0;
+  // same rule as Production Report: production of the last stage that has entries
+  const lastWithEntry = [...built].reverse().find((s) => s.has);
+  const shownTotal = lastWithEntry ? lastWithEntry.qty : 0;
 
   return {
     workOrder: woNo,
@@ -112,7 +115,7 @@ export async function fetchWoStageTree(woNo, token) {
     customer: rows[0].customerName,
     orderQty,
     productType: rows.find((r) => r.productType)?.productType || "-",
-    total: lastQty,                         // last stage total
+    total: shownTotal,                      // last stage with entries (same as Production Report)
     complete: orderQty > 0 && lastQty >= orderQty,
     stages: built
   };
