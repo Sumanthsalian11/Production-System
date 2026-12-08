@@ -5,6 +5,7 @@ import axios from "axios";
 import BASE_URL from "../config/api";
 import menuItems from "../config/menuItems";
 import ChatPanel from "./ChatPanel";
+import logoSrc from "../assets/Logo.png?inline";
 
 // 6 Organized Categories for the 3D App Launcher Grid (Admin Only)
 const APP_CATEGORIES = [
@@ -1594,7 +1595,7 @@ export default function DashboardLayout() {
             <div className="header-logo-dock" style={{ minWidth: 0 }}>
               <div className="header-logo-chip">
                 <img
-                  src="Logo.png"
+                  src={logoSrc}
                   alt="MPI Logo"
                   style={{
                     height: "28px",

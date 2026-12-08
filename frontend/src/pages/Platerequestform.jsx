@@ -5,6 +5,7 @@ import { jwtDecode } from "jwt-decode";
 import BASE_URL from "../config/api";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
+import logoSrc from "../assets/Logo.png?inline";
 
 // ============================================================================
 // 🎨 CRISP 3D SVG ICONS (Embedded directly - zero external icon dependencies)
@@ -169,7 +170,7 @@ function PlateRequestForm() {
         ratio: img.naturalWidth / img.naturalHeight
       };
     };
-    img.src = "/Logo.png";
+    img.src = logoSrc;
   }, []);
 
   // Cascading activity -> machine selection

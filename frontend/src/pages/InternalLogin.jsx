@@ -19,9 +19,8 @@ import {
 import BASE_URL from "../config/api";
 import useDelayedLoading from "../hooks/useDelayedLoading";
 import LoadingOverlay from "../components/LoadingOverlay";
+import logoSrc from "../assets/Logo.png?inline";
 import "../styles/Internallogin.css";
-
-const BASE = import.meta.env.BASE_URL;
 
 const ROLE_ROUTES = {
   ADMIN: "/internal-register",
@@ -530,7 +529,7 @@ function InternalLogin() {
         <div className="portal-auth-panel">
           <div className="auth-header-bar">
             <div className="brand-lockup">
-              <img src={`${BASE}Logo.png`} alt="MPI logo" className="brand-logo-img" />
+              <img src={logoSrc} alt="MPI logo" className="brand-logo-img" />
               <span className="brand-name">Enterprise Gateway</span>
             </div>
 

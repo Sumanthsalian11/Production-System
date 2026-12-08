@@ -1,5 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
+import logoSrc from "../assets/Logo.png?inline";
 
 /* Brand loader: MPI mark on a glass tile, orbited by a conic ring.
    Markup/CSS is mirrored 1:1 in index.html (#pre-loader-overlay) so the
@@ -10,7 +11,7 @@ const Loader = () => {
       <div aria-label="Loading" role="img" className="mpi-loader">
         <div className="mpi-loader__ring" />
         <div className="mpi-loader__tile">
-          <img src="Logo.png" alt="" />
+          <img src={logoSrc} alt="" />
         </div>
         <div className="mpi-loader__bar"><span /></div>
       </div>
