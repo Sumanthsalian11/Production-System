@@ -21,265 +21,322 @@ import {
   Filter,
 } from "lucide-react";
 
-/* ---------- Light aqua-glass design (same family as the User Register page) ---------- */
+/* ---------- Portal enterprise design (Teal & Soft-Coral, matching the rest of the portal) ---------- */
 const AD_CSS = `
   .pro-container.ad-root {
-    --ink: #0b2f4f; --muted: #4a6f8c; --hint: #8fb0c8;
+    --ink: #1f2937; --muted: #5b6676; --hint: #8a94a3;
+    --teal: #0b3a45; --teal-mid: #0f5560; --teal-soft: #e3f1f4;
+    --brand: #e4572e; --brand-soft: #fde3d8; --brand-soft-2: #fdeee8; --brand-line: #f5b9a1;
+    --line: #e3e7ec; --line-soft: #eef1f4; --field: #cfd6de; --page: #f4f6f8;
+    --head: #a9d0d9; --head-line: #8fbcc7;
     min-height: 100vh;
     max-width: 100%;
     margin: 0;
-    padding: 12px 18px 36px;
+    padding: 14px 20px 36px;
     box-sizing: border-box;
-    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
     color: var(--ink);
-    background:
-      radial-gradient(circle at 12% 6%, rgba(255,255,255,0.9) 0, rgba(255,255,255,0) 30%),
-      radial-gradient(circle at 88% 18%, rgba(160,222,250,0.7) 0, rgba(160,222,250,0) 32%),
-      radial-gradient(circle at 50% 100%, rgba(255,255,255,0.7) 0, rgba(255,255,255,0) 45%),
-      linear-gradient(165deg, #eaf8ff 0%, #d2eefb 45%, #bde5f7 80%, #dff4fd 100%) !important;
+    background: var(--page) !important;
   }
   .ad-root * { box-sizing: border-box; }
 
   /* header */
   .ad-root .pro-header {
     display: flex !important; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    margin: 0 0 12px !important; padding: 8px 20px !important; border-radius: 28px !important;
-    background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(222,244,254,0.8) 100%) !important;
-    border: 1px solid rgba(255,255,255,0.95) !important;
-    backdrop-filter: blur(14px);
-    box-shadow: 0 14px 30px rgba(40,120,170,0.18), inset 0 1px 0 #fff, inset 0 -10px 22px rgba(140,210,245,0.2) !important;
+    margin: 0 0 14px !important; padding: 12px 20px !important; border-radius: 10px !important;
+    background: #ffffff !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06) !important;
   }
   .ad-brand { display: flex; align-items: center; gap: 14px; }
   .ad-emblem {
-    width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #0a6fb8;
-    background: radial-gradient(circle at 30% 25%, #ffffff 0%, #bfe5f8 50%, #8fd0f0 100%);
-    border: 1px solid #86c6e8; box-shadow: 0 6px 14px rgba(40,120,170,0.22), inset 0 2px 3px rgba(255,255,255,0.9);
+    width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--brand);
+    background: var(--brand-soft-2);
+    border: 1px solid var(--brand-line); box-shadow: none;
   }
-  .ad-root .pro-header h1 { margin: 0 !important; font-size: 22px !important; font-weight: 800 !important; letter-spacing: -0.3px; color: #0a4f8c !important; border: none !important; padding: 0 !important; background: none !important; }
+  .ad-root .pro-header h1 { margin: 0 !important; font-size: 20px !important; font-weight: 800 !important; letter-spacing: -0.2px; color: var(--teal) !important; border: none !important; padding: 0 !important; background: none !important; }
   .ad-root .pro-header h1::before, .ad-root .pro-header h1::after { content: none !important; display: none !important; }
-  .ad-brand p { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ad-brand p { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
   .ad-master-search {
-    display: flex; align-items: center; gap: 9px; width: min(360px, 100%); min-height: 42px;
-    padding: 0 13px; border: 1px solid #b7dcef; border-radius: 14px;
-    background: rgba(255,255,255,0.88); color: #4380a5; box-shadow: inset 0 1px 2px rgba(40,120,170,0.06);
+    display: flex; align-items: center; gap: 9px; width: min(360px, 100%); min-height: 38px;
+    padding: 0 12px; border: 1px solid var(--field); border-radius: 8px;
+    background: #ffffff; color: var(--muted); box-shadow: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
-  .ad-master-search input { width: 100%; border: 0; outline: 0; background: transparent; color: #0b2f4f; font: inherit; font-size: 14px; font-weight: 600; }
-  .ad-master-search input::placeholder { color: #789bb2; }
-  .ad-master-search-clear { display: flex; align-items: center; justify-content: center; padding: 3px; border: 0; background: none; color: #5f8ba7; cursor: pointer; }
-  .ad-master-empty { grid-column: 1 / -1; padding: 22px; border: 1px dashed #9fcfe9; border-radius: 16px; color: #4a6f8c; text-align: center; background: rgba(255,255,255,0.65); }
+  .ad-master-search:focus-within {
+    border-color: var(--teal-mid);
+    box-shadow: 0 0 0 3px rgba(15, 85, 96, 0.14);
+  }
+  .ad-master-search input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; }
+  .ad-master-search input::placeholder { color: var(--hint); }
+  .ad-master-search-clear { display: flex; align-items: center; justify-content: center; padding: 3px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .ad-master-search-clear:hover { color: var(--teal); }
+  .ad-master-empty { grid-column: 1 / -1; padding: 22px; border: 1px dashed var(--field); border-radius: 10px; color: var(--muted); text-align: center; background: #ffffff; }
 
-  /* section tabs -> soft cards with pastel icon bubbles */
+  /* section tabs -> clean portal cards with subtle pastel icon tiles */
   .ad-root .admin-section-tabs {
     display: grid !important; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin: 0 0 14px !important;
     padding: 0 !important; background: none !important; border: none !important;
   }
   .ad-root .admin-section-tab {
-    display: flex !important; align-items: center; gap: 10px; text-align: left; cursor: pointer;
-    padding: 7px 12px !important; border-radius: 18px !important; font-family: inherit;
-    background: linear-gradient(180deg, #ffffff 0%, #f1faff 100%) !important; color: #0a4f8c !important;
-    border: 1.5px solid #cfe8f6 !important;
-    box-shadow: 0 6px 14px rgba(40,120,170,0.1), inset 0 1px 0 #fff !important;
-    font-size: 13px !important; font-weight: 800 !important; transition: all 0.16s ease;
+    display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; gap: 10px;
+    min-height: 54px !important; text-align: left; cursor: pointer;
+    padding: 9px 12px !important; border-radius: 10px !important; font-family: inherit;
+    background: #ffffff !important; color: var(--ink) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05) !important;
+    font-size: 13px !important; font-weight: 700 !important; transition: all 0.16s ease;
   }
-  .ad-root .admin-section-tab:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(40,120,170,0.18) !important; }
+  .ad-root .admin-section-tab::after,
+  .ad-root .admin-section-tab:hover::after,
+  .ad-root .admin-section-tab.active::after {
+    background: transparent !important;
+    height: 0 !important;
+    display: none !important;
+  }
+  .ad-root .admin-section-tab svg { opacity: 1; }
+  .ad-root .admin-section-tab:hover {
+    transform: translateY(-1px);
+    border-color: var(--teal-mid) !important;
+    background: var(--teal-soft) !important;
+    color: var(--teal) !important;
+    box-shadow: 0 4px 12px rgba(15, 85, 96, 0.10) !important;
+  }
   .ad-root .admin-section-tab.active {
-    border-color: #5fb4de !important;
-    background: linear-gradient(180deg, #ffffff 0%, #dff2fd 100%) !important;
-    box-shadow: 0 0 0 4px rgba(27,155,224,0.16), 0 10px 20px rgba(40,120,170,0.2), inset 0 1px 0 #fff !important;
-    transform: translateY(-2px);
+    border-color: var(--teal-mid) !important;
+    background: var(--teal-soft) !important;
+    color: var(--teal) !important;
+    box-shadow: 0 0 0 3px rgba(15, 85, 96, 0.15), 0 4px 12px rgba(15, 85, 96, 0.12) !important;
+    transform: translateY(-1px);
   }
   .ad-tab-ico {
-    width: 32px; height: 32px; border-radius: 11px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 4px 9px rgba(40,90,130,0.16), inset 0 2px 3px rgba(255,255,255,0.85), inset 0 -3px 4px rgba(0,0,0,0.05);
+    width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    box-shadow: none;
   }
-  .ad-tab-ico.lavender { background: linear-gradient(145deg, #efe7ff, #c9b8fb); color: #6d4fd6; }
-  .ad-tab-ico.peach    { background: linear-gradient(145deg, #fff0d1, #ffc978); color: #c2650a; }
-  .ad-tab-ico.mint     { background: linear-gradient(145deg, #dcf9ea, #8fe0b8); color: #107a4d; }
-  .ad-tab-ico.sky      { background: linear-gradient(145deg, #e0f3ff, #9fd6f7); color: #0a6fb8; }
-  .ad-tab-ico.rose     { background: linear-gradient(145deg, #ffe4ec, #f9a8c0); color: #be1e55; }
-  .ad-tab-ico.lemon    { background: linear-gradient(145deg, #fffbd1, #f6e27a); color: #8a6d00; }
+  .ad-tab-ico.lavender { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
+  .ad-tab-ico.peach    { background: #fde3d8; color: #c2410c; border: 1px solid #f5b9a1; }
+  .ad-tab-ico.mint     { background: #d9f2e6; color: #14532d; border: 1px solid #a9dcc3; }
+  .ad-tab-ico.sky      { background: #e3f1f4; color: #0b3a45; border: 1px solid #b9d6dd; }
+  .ad-tab-ico.rose     { background: #fdecec; color: #b42323; border: 1px solid #f3c1c1; }
+  .ad-tab-ico.lemon    { background: #fff3d6; color: #854d0e; border: 1px solid #f2d291; }
 
   /* cards */
   .ad-root .pro-card {
-    background: linear-gradient(180deg, rgba(255,255,255,0.94) 0%, rgba(228,246,255,0.9) 100%) !important;
-    border: 1px solid rgba(255,255,255,0.95) !important; border-radius: 22px !important;
-    box-shadow: 0 14px 32px rgba(40,120,170,0.16), inset 0 1px 0 #fff !important;
-    padding: 14px 18px 16px !important; margin-bottom: 14px;
+    background: #ffffff !important;
+    border: 1px solid var(--line) !important; border-radius: 10px !important;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06) !important;
+    padding: 16px 20px !important; margin-bottom: 14px;
   }
-  .ad-root .pro-card-header { margin: 0 0 12px !important; padding: 0 !important; border: none !important; background: transparent !important; }
+  .ad-root .pro-card-header { margin: 0 0 14px !important; padding: 0 0 10px !important; border-bottom: 1px solid var(--line) !important; background: transparent !important; }
   .ad-root .pro-card-header > span {
-    display: inline-flex !important; align-items: center; gap: 9px;
-    font-size: 12px; font-weight: 800; color: #0a4f8c !important; text-transform: uppercase; letter-spacing: 0.7px;
-    padding: 5px 16px 5px 12px; border-radius: 999px;
-    background: linear-gradient(180deg, #ffffff 0%, #d6effc 100%); border: 1px solid #a9d9f2;
-    box-shadow: 0 3px 8px rgba(40,120,170,0.12), inset 0 1px 0 #fff;
+    display: inline-flex !important; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; color: var(--teal) !important; text-transform: uppercase; letter-spacing: 0.6px;
+    padding: 5px 14px 5px 10px; border-radius: 6px;
+    background: var(--teal-soft); border: 1px solid #b9d6dd;
+    box-shadow: none;
   }
-  .ad-root .pro-card-header > span svg { color: #0a6fb8; }
+  .ad-root .pro-card-header > span svg { color: var(--teal-mid); }
 
-  /* form controls */
-  .ad-root .pro-input, .ad-root select.pro-input, .ad-root textarea.pro-input {
-    min-height: 34px; padding: 6px 12px; border: 1.5px solid #9ccbe6 !important; border-radius: 12px !important;
-    background: #fff !important; color: var(--ink) !important; font-size: 13.5px; font-weight: 600; outline: none; font-family: inherit;
-    box-shadow: inset 0 2px 5px rgba(10,80,130,0.1) !important; transition: border-color .18s ease, box-shadow .18s ease;
+  /* form panels & controls */
+  .ad-root .pro-grid,
+  .ad-root .pro-form-row {
+    background: #fafbfc !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 8px !important;
   }
-  .ad-root .pro-input::placeholder { color: var(--hint); font-weight: 600; }
-  .ad-root .pro-input:hover { border-color: #5fb4de !important; }
-  .ad-root .pro-input:focus { border-color: #1b9be0 !important; box-shadow: 0 0 0 4px rgba(27,155,224,0.2), 0 6px 14px rgba(27,155,224,0.12) !important; }
+  .ad-root .pro-input, .ad-root select.pro-input, .ad-root textarea.pro-input {
+    min-height: 36px; padding: 6px 11px; border: 1px solid var(--field) !important; border-radius: 6px !important;
+    background: #fff !important; color: var(--ink) !important; font-size: 13px; font-weight: 500; outline: none; font-family: inherit;
+    box-shadow: none !important; transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .ad-root .pro-input::placeholder { color: var(--hint); font-weight: 500; }
+  .ad-root .pro-input:hover { border-color: #a9b4c0 !important; }
+  .ad-root .pro-input:focus { border-color: var(--teal-mid) !important; box-shadow: 0 0 0 3px rgba(15, 85, 96, 0.15) !important; background: #fff !important; }
 
   /* buttons */
   .ad-root .pro-btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 5px 16px;
-    border: 1px solid #9fcfe9 !important; border-radius: 12px !important; cursor: pointer; text-decoration: none;
-    background: linear-gradient(180deg, #ffffff 0%, #d6effc 100%) !important; color: #08406b !important;
-    font-size: 13px; font-weight: 800; font-family: inherit;
-    box-shadow: 0 3px 0 #b3dcf0, 0 7px 12px rgba(40,120,170,0.14), inset 0 1px 0 #fff !important; transition: all .15s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 14px;
+    border: 1px solid var(--field) !important; border-radius: 6px !important; cursor: pointer; text-decoration: none;
+    background: #ffffff !important; color: var(--ink) !important;
+    font-size: 12.5px; font-weight: 600; font-family: inherit;
+    box-shadow: none !important; transition: all .15s ease;
   }
-  .ad-root .pro-btn:hover { transform: translateY(-1px); }
-  .ad-root .pro-btn:active { transform: translateY(2px); }
+  .ad-root .pro-btn:hover { background: var(--page) !important; border-color: var(--teal-mid) !important; color: var(--teal) !important; transform: none; box-shadow: none !important; }
+  .ad-root .pro-btn:active { transform: translateY(1px); }
   .ad-root .pro-btn.primary {
-    background: linear-gradient(180deg, #d6f0fd 0%, #9ed6f4 100%) !important; border-color: #7fc3e8 !important;
-    box-shadow: 0 3px 0 #7fbbe0, 0 7px 12px rgba(40,120,170,0.18), inset 0 1px 0 rgba(255,255,255,0.8) !important;
+    background: var(--brand-soft) !important; border-color: var(--brand-line) !important; color: #000000 !important; font-weight: 700;
+    box-shadow: none !important;
+  }
+  .ad-root .pro-btn.primary:hover {
+    background: #fbd0bf !important; border-color: #f0a48a !important; color: #000000 !important; transform: none; box-shadow: none !important;
   }
   .ad-root .pro-header .pro-btn.primary {
-    background: linear-gradient(180deg, #ffe3df 0%, #f7a79f 100%) !important; color: #8f1414 !important; border-color: #ee8f8f !important;
-    box-shadow: 0 3px 0 #e08a8a, 0 7px 12px rgba(220,38,38,0.2), inset 0 1px 0 rgba(255,255,255,0.8) !important;
+    background: #fdecec !important; color: #b42323 !important; border-color: #f3c1c1 !important;
+    box-shadow: none !important;
   }
 
   /* lists, toggles */
   .ad-root .material-toggle {
-    display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 2px; padding: 5px 16px; border-radius: 999px; cursor: pointer;
-    background: linear-gradient(180deg, #c9eafb 0%, #96d3f2 100%) !important; color: #08406b !important;
-    border: 1px solid #86c6e8 !important; font-size: 12.5px; font-weight: 800; box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+    display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 4px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+    background: var(--teal-soft) !important; color: var(--teal) !important;
+    border: 1px solid #b9d6dd !important; font-size: 12px; font-weight: 700; box-shadow: none; text-transform: uppercase; letter-spacing: 0.3px;
   }
-  .ad-root .pro-list { list-style: none; }
+  .ad-root .material-toggle:hover {
+    background: #d2e8ee !important; border-color: var(--teal-mid) !important; box-shadow: none !important; transform: none;
+  }
+  .ad-root .pro-list { list-style: none; border-color: var(--line) !important; border-radius: 8px !important; }
   .ad-root .pro-list > li { content-visibility: auto; contain-intrinsic-size: auto 48px; }
   .ad-root .pro-list li {
-    padding: 8px 12px; margin-bottom: 6px; border-radius: 14px; gap: 10px;
-    background: #fff !important; border: 1px solid #d3e8f4 !important; color: var(--ink) !important; font-weight: 600; font-size: 13px;
+    padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; gap: 10px;
+    background: #fff !important; border: 1px solid var(--line) !important; color: var(--ink) !important; font-weight: 500; font-size: 13px;
   }
-  .ad-root .pro-list li:nth-child(even) { background: #f3faff !important; }
-  .ad-root .pro-list li:hover { background: #d9f2fc !important; }
-  .ad-root .search-block { margin: 10px 0; }
-  .ad-root .search-block label { color: #0b2f4f; font-size: 13px; }
+  .ad-root .pro-list li:nth-child(even) { background: #fafbfc !important; }
+  .ad-root .pro-list li:hover { background: var(--brand-soft-2) !important; }
+  .ad-root .pro-list li strong { color: var(--teal) !important; font-weight: 700; }
+  .ad-root .search-block { margin: 10px 0; background: #fafbfc !important; border: 1px solid var(--line) !important; border-radius: 8px !important; }
+  .ad-root .search-block label { color: var(--teal) !important; font-size: 12px; font-weight: 700; }
 
   /* activity / tax pickers */
   .ad-root .activity-builder, .ad-root .machine-picker {
-    background: rgba(255,255,255,0.7) !important; border: 1px solid #cfe8f6 !important; border-radius: 16px !important;
+    background: #fafbfc !important; border: 1px solid var(--line) !important; border-radius: 8px !important;
   }
-  .ad-root .activity-name-field label, .ad-root .picker-header { color: #0a4f8c !important; font-weight: 800; }
+  .ad-root .activity-name-field label, .ad-root .picker-header, .ad-root .picker-header span { color: var(--teal) !important; font-weight: 700; }
+  .ad-root .picker-header strong { background: var(--teal-soft); border: 1px solid #b9d6dd; color: var(--teal); }
   .ad-root .machine-tile {
-    background: #fff !important; border: 1px solid #cfe8f6 !important; border-radius: 12px !important; color: #0b2f4f !important; font-weight: 700;
+    background: #fff !important; border: 1px solid var(--field) !important; border-radius: 8px !important; color: var(--ink) !important; font-weight: 600;
+  }
+  .ad-root .machine-tile:hover {
+    border-color: var(--teal-mid) !important; background: var(--page) !important; box-shadow: none !important; transform: none;
   }
   .ad-root .machine-tile.selected {
-    background: linear-gradient(180deg, #d6f0fd 0%, #9ed6f4 100%) !important; border-color: #5fb4de !important; color: #08406b !important;
+    background: var(--teal-soft) !important; border-color: var(--teal-mid) !important; color: var(--teal) !important; box-shadow: none !important;
+  }
+  .ad-root .machine-tile input { accent-color: var(--teal-mid); }
+
+  /* tables inside admin root (overrides adminPro.css sky table theme) */
+  .pro-container.ad-root table {
+    background: #ffffff;
+    font-size: 13px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  .pro-container.ad-root table thead tr { background: var(--head); }
+  .pro-container.ad-root table thead th {
+    background: var(--head);
+    color: #000000;
+    border-bottom: 1px solid var(--head-line);
+  }
+  .pro-container.ad-root table tbody tr:nth-child(even) { background: #fafbfc; }
+  .pro-container.ad-root table tbody tr:hover { background: var(--brand-soft-2); }
+  .pro-container.ad-root table tbody td {
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--ink);
   }
 
-  .ad-hint { text-align: center; margin: 18px 0; font-size: 14px; font-weight: 700; color: #4a6f8c; }
+  .ad-hint { text-align: center; margin: 18px 0; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 
   /* pagination bar */
   .ad-pager {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    margin-top: 10px; padding: 8px 12px; border-radius: 14px;
-    background: rgba(255,255,255,0.8); border: 1px solid #cfe8f6;
+    margin-top: 10px; padding: 8px 12px; border-radius: 8px;
+    background: #fafbfc; border: 1px solid var(--line);
   }
-  .ad-pager-info { font-size: 12.5px; font-weight: 700; color: #34526b; }
+  .ad-pager-info { font-size: 12.5px; font-weight: 600; color: var(--muted); }
   .ad-pager-btns { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
   .ad-pager .pro-btn { min-height: 30px; padding: 3px 12px; font-size: 12.5px; }
-  .ad-pager .pro-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-  .ad-pager-page { font-size: 12.5px; font-weight: 800; color: #0a4f8c; padding: 0 6px; }
+  .ad-pager .pro-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .ad-pager-page { font-size: 12.5px; font-weight: 700; color: var(--teal); padding: 0 6px; }
   .ad-pager .ad-pager-size { min-height: 30px; height: 30px; width: auto; padding: 2px 10px; font-size: 12.5px; }
 
-  /* master form popup (split card, same look as the Add New User popup) */
+  /* master form popup (split card matching InternalRegister's teal panel) */
   .ad-overlay {
     position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px;
-    background: rgba(40,90,130,0.5); animation: adFade .18s ease;
+    background: rgba(15, 30, 40, 0.45); animation: adFade .18s ease;
   }
   @keyframes adFade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes adPop { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+  @keyframes adPop { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: none; } }
   .ad-modal {
     position: relative; display: flex; width: 100%; max-width: 1180px; height: 90vh; max-height: 90vh;
-    background: #f7fcff; border-radius: 34px; overflow: hidden; border: 1px solid #fff;
-    box-shadow: 0 30px 70px rgba(30,70,110,0.35); animation: adPop .22s ease;
-    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+    background: #ffffff; border-radius: 10px; overflow: hidden; border: 1px solid var(--line);
+    box-shadow: 0 20px 50px rgba(16, 24, 40, 0.3); animation: adPop .2s ease;
+    font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
   }
   .ad-left {
-    position: relative; flex: 0 0 25%; margin: 14px 0 14px 14px; padding: 18px 20px 18px;
+    position: relative; flex: 0 0 24%; margin: 0; padding: 22px 20px;
     display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
-    border-radius: 28px; border: 5px solid #fff; color: #08406b;
-    background:
-      radial-gradient(circle at 20% 15%, rgba(255,255,255,0.85) 0, rgba(255,255,255,0) 40%),
-      radial-gradient(circle at 80% 85%, rgba(255,214,150,0.55) 0, rgba(255,214,150,0) 45%),
-      linear-gradient(160deg, #bfe5f8 0%, #8fd0f0 55%, #6fbbe8 100%);
-    box-shadow: 0 10px 30px rgba(40,120,170,0.25), inset 0 2px 0 rgba(255,255,255,0.7);
+    border-radius: 0; border: none; color: #ffffff;
+    background: linear-gradient(170deg, #0b3a45 0%, #0f5560 100%);
+    box-shadow: none;
   }
-  .ad-left::after { content: ""; position: absolute; right: -70px; top: -12%; height: 124%; width: 110px; background: #f7fcff; border-radius: 50%; }
+  .ad-left::after { display: none; }
   .ad-left-top, .ad-left-center, .ad-left-bottom { position: relative; z-index: 2; }
   .ad-modal-wide { max-width: 1560px; height: 94vh; max-height: 94vh; }
   .ad-modal-wide .ad-left { flex: 0 0 18%; }
-  .ad-left-label { font-size: 12px; font-weight: 800; letter-spacing: 0.3px; }
-  .ad-left-center { text-align: center; padding-right: 22px; }
+  .ad-left-label { font-size: 11.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #ffb59c; }
+  .ad-left-center { text-align: center; padding-right: 0; }
   .ad-left-emblem {
-    width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #0a6fb8;
-    background: radial-gradient(circle at 30% 25%, #ffffff 0%, #e4f5ff 55%, #b6e0f6 100%); border: 2px solid #fff;
-    box-shadow: 0 14px 30px rgba(10,80,130,0.28), inset 0 3px 5px rgba(255,255,255,0.9);
+    width: 70px; height: 70px; margin: 0 auto 12px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #ffb59c;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
+    box-shadow: none;
   }
-  .ad-left-center h2 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.4px; color: #07406b; line-height: 1.15; }
-  .ad-left-center p { margin: 6px auto 0; font-size: 12px; font-weight: 600; color: #1c5a85; line-height: 1.45; }
+  .ad-left-center h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; color: #ffffff; line-height: 1.2; }
+  .ad-left-center p { margin: 6px auto 0; font-size: 12px; font-weight: 500; color: #c9dde1; line-height: 1.45; }
   .ad-left-bottom {
-    align-self: flex-start; padding: 6px 16px; border-radius: 999px; background: rgba(255,255,255,0.75);
-    border: 1px solid rgba(255,255,255,0.95); box-shadow: 0 6px 16px rgba(40,120,170,0.18);
+    align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.22); box-shadow: none;
   }
-  .ad-left-bottom b { display: block; font-size: 13px; font-weight: 800; color: #07406b; line-height: 1.1; }
-  .ad-left-bottom small { font-size: 10.5px; font-weight: 600; color: #2f6d96; }
-  .ad-planet { position: absolute; border-radius: 50%; z-index: 1; }
-  .ad-planet-1 { width: 110px; height: 110px; right: 6px; top: 60px; background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.8), rgba(255,255,255,0.05) 70%); }
-  .ad-planet-2 { width: 46px; height: 46px; left: 18px; bottom: 80px; background: radial-gradient(circle at 30% 30%, #ffe3b0, #ffb347 80%); opacity: 0.85; box-shadow: 0 6px 14px rgba(255,160,0,0.3); }
+  .ad-left-bottom b { display: block; font-size: 13px; font-weight: 700; color: #ffffff; line-height: 1.1; }
+  .ad-left-bottom small { font-size: 10.5px; font-weight: 500; color: #9fc0c7; }
+  .ad-planet { position: absolute; border-radius: 50%; z-index: 1; pointer-events: none; }
+  .ad-planet-1 { width: 120px; height: 120px; right: -30px; top: 48px; background: rgba(255,255,255,0.05); }
+  .ad-planet-2 { width: 64px; height: 64px; left: 16px; bottom: 72px; background: rgba(228,87,46,0.18); box-shadow: none; }
 
-  .ad-right { position: relative; flex: 1; min-width: 0; overflow-y: auto; padding: 18px 26px 22px 12px; }
+  .ad-right { position: relative; flex: 1; min-width: 0; overflow-y: auto; padding: 20px 26px 24px 22px; background: #ffffff; }
   .ad-close {
-    position: absolute; top: 12px; right: 14px; z-index: 5; width: 32px; height: 32px; border-radius: 50%;
-    border: 1px solid #a9d9f2; background: linear-gradient(180deg, #ffffff, #e4f4fd); color: #08406b; font-size: 13px; font-weight: 800; cursor: pointer;
+    position: absolute; top: 12px; right: 14px; z-index: 5; width: 30px; height: 30px; border-radius: 6px;
+    border: 1px solid var(--field); background: #ffffff; color: var(--ink); font-size: 13px; font-weight: 700; cursor: pointer;
+    transition: all 0.15s ease;
   }
-  .ad-close:hover { background: #d6effc; }
+  .ad-close:hover { background: var(--brand-soft); border-color: var(--brand-line); color: #000000; }
   .ad-right .pro-card { background: transparent !important; box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 !important; }
   @media (max-width: 900px) { .ad-left { display: none; } .ad-right { padding: 16px; } .ad-modal { height: 94vh; max-height: 94vh; } }
 
   /* message box (replaces the browser alert / confirm) */
   .ad-msg-overlay {
     position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px;
-    background: rgba(40,90,130,0.5); animation: adFade .15s ease;
+    background: rgba(15, 30, 40, 0.45); animation: adFade .15s ease;
   }
   .ad-msg-box {
-    width: 380px; max-width: 94vw; padding: 22px 26px 20px; text-align: center; border-radius: 28px;
-    background: linear-gradient(180deg, #ffffff 0%, #e8f6fe 100%); border: 1px solid #fff;
-    box-shadow: 0 26px 60px rgba(30,70,110,0.35), inset 0 1px 0 #fff; animation: adPop .2s ease;
-    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+    width: 380px; max-width: 94vw; padding: 24px 24px 20px; text-align: center; border-radius: 12px;
+    background: #ffffff; border: 1px solid var(--line);
+    box-shadow: 0 24px 60px rgba(16, 24, 40, 0.35); animation: adPop .2s ease;
+    font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
   }
   .ad-msg-ico {
-    width: 58px; height: 58px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    font-size: 28px; font-weight: 900; color: #0a6fb8;
-    background: radial-gradient(circle at 30% 25%, #ffffff 0%, #bfe5f8 55%, #8fd0f0 100%);
-    box-shadow: 0 10px 22px rgba(40,120,170,0.25), inset 0 2px 4px rgba(255,255,255,0.9);
+    width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 800; color: #0f5560;
+    background: #e3f1f4; border: 1px solid #b9d6dd;
+    box-shadow: none;
   }
-  .ad-msg-box.success .ad-msg-ico { color: #107a4d; background: radial-gradient(circle at 30% 25%, #ffffff 0%, #c8f3dd 55%, #8fe0b8 100%); }
-  .ad-msg-box.error   .ad-msg-ico { color: #b91c1c; background: radial-gradient(circle at 30% 25%, #ffffff 0%, #fdd0d0 55%, #f7a3a3 100%); }
-  .ad-msg-box.warning .ad-msg-ico { color: #b45309; background: radial-gradient(circle at 30% 25%, #ffffff 0%, #ffedb8 55%, #fcd477 100%); }
-  .ad-msg-box h3 { margin: 0; font-size: 19px; font-weight: 900; color: #0a4f8c; }
-  .ad-msg-box p { margin: 6px 0 16px; font-size: 14px; font-weight: 600; color: #34526b; line-height: 1.45; word-break: break-word; }
+  .ad-msg-box.success .ad-msg-ico { color: #15803d; background: #d9f2e6; border-color: #a9dcc3; }
+  .ad-msg-box.error   .ad-msg-ico { color: #b42323; background: #fdecec; border-color: #f3c1c1; }
+  .ad-msg-box.warning .ad-msg-ico { color: #b45309; background: #fff3d6; border-color: #f2d291; }
+  .ad-msg-box h3 { margin: 0; font-size: 19px; font-weight: 700; color: #0b3a45; }
+  .ad-msg-box p { margin: 6px 0 16px; font-size: 13.5px; font-weight: 500; color: #5b6676; line-height: 1.5; word-break: break-word; }
   .ad-msg-actions { display: flex; gap: 10px; justify-content: center; }
   .ad-msg-btn {
-    min-width: 96px; padding: 8px 20px; border-radius: 12px; border: 1px solid #9fcfe9; cursor: pointer;
-    background: linear-gradient(180deg, #ffffff 0%, #d6effc 100%); color: #08406b; font-size: 13.5px; font-weight: 800; font-family: inherit;
-    box-shadow: 0 3px 0 #b3dcf0, 0 7px 12px rgba(40,120,170,0.14), inset 0 1px 0 #fff;
+    min-width: 96px; padding: 8px 18px; border-radius: 6px; border: 1px solid #cfd6de; cursor: pointer;
+    background: #ffffff; color: #1f2937; font-size: 13px; font-weight: 600; font-family: inherit;
+    box-shadow: none; transition: all 0.15s ease;
   }
-  .ad-msg-btn.primary { background: linear-gradient(180deg, #d6f0fd 0%, #9ed6f4 100%); border-color: #7fc3e8; box-shadow: 0 3px 0 #7fbbe0, 0 7px 12px rgba(40,120,170,0.18); }
-  .ad-msg-btn.danger  { background: linear-gradient(180deg, #ffe3df 0%, #f7a79f 100%); color: #8f1414; border-color: #ee8f8f; box-shadow: 0 3px 0 #e08a8a, 0 7px 12px rgba(220,38,38,0.2); }
-  .ad-msg-btn:hover { transform: translateY(-1px); }
-  .ad-msg-btn:active { transform: translateY(2px); }
+  .ad-msg-btn.primary { background: #fde3d8; border-color: #f5b9a1; color: #000000; font-weight: 700; box-shadow: none; }
+  .ad-msg-btn.danger  { background: #fdecec; color: #b42323; border-color: #f3c1c1; font-weight: 700; box-shadow: none; }
+  .ad-msg-btn:hover { filter: brightness(0.97); }
+  .ad-msg-btn:active { transform: translateY(1px); }
 
   @media (max-width: 768px) {
     .pro-container.ad-root { padding: 10px; }
-    .ad-root .pro-header { border-radius: 20px !important; }
+    .ad-root .pro-header { border-radius: 10px !important; }
   }
 `;
 
@@ -421,13 +478,13 @@ function SearchableSelect({ value, onChange, options, placeholder = "Select" }) 
             maxHeight: 220,
             overflowY: "auto",
             background: "#fff",
-            border: "1.5px solid #9ccbe6",
-            borderRadius: 12,
-            boxShadow: "0 10px 24px rgba(40,120,170,0.22)",
+            border: "1px solid #cfd6de",
+            borderRadius: 8,
+            boxShadow: "0 10px 24px rgba(16, 24, 40, 0.14)",
           }}
         >
           <div
-            style={{ padding: "8px 12px", cursor: "pointer", color: "#8fb0c8", fontWeight: 600, fontSize: 13 }}
+            style={{ padding: "8px 12px", cursor: "pointer", color: "#8a94a3", fontWeight: 600, fontSize: 13 }}
             onMouseDown={(e) => { e.preventDefault(); pick(""); }}
           >
             {placeholder}
@@ -441,20 +498,20 @@ function SearchableSelect({ value, onChange, options, placeholder = "Select" }) 
                 cursor: "pointer",
                 fontSize: 13,
                 fontWeight: 600,
-                color: "#0b2f4f",
-                background: String(o.value) === String(value) ? "#d9f2fc" : "#fff",
+                color: "#1f2937",
+                background: String(o.value) === String(value) ? "#e3f1f4" : "#fff",
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "#eaf7ff")}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#fdeee8")}
               onMouseLeave={(e) =>
                 (e.currentTarget.style.background =
-                  String(o.value) === String(value) ? "#d9f2fc" : "#fff")
+                  String(o.value) === String(value) ? "#e3f1f4" : "#fff")
               }
             >
               {o.label}
             </div>
           ))}
           {list.length === 0 && (
-            <div style={{ padding: "10px 12px", color: "#4a6f8c", textAlign: "center", fontSize: 13 }}>
+            <div style={{ padding: "10px 12px", color: "#5b6676", textAlign: "center", fontSize: 13 }}>
               No users found
             </div>
           )}
@@ -494,23 +551,23 @@ const sapApi = (token) => {
 const sapErr = (e) =>
   `Failed: ${e?.response?.data?.error || e?.response?.data?.message || e?.message || "request failed"}`;
 
-const sapBox = { background: "rgba(255,255,255,0.7)", border: "1px solid #cfe8f6", borderRadius: 16, padding: "12px 14px", margin: "10px 0" };
+const sapBox = { background: "#fafbfc", border: "1px solid #e3e7ec", borderRadius: 10, padding: "12px 14px", margin: "10px 0" };
 const sapGrid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 };
-const sapLbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, fontWeight: 800, color: "#0a4f8c" };
-const sapTh = { padding: "8px 10px", border: "1px solid #7fbfe4", textAlign: "left", color: "#08406b", background: "linear-gradient(180deg, #c9eafb 0%, #96d3f2 100%)", position: "sticky", top: 0, zIndex: 1 };
-const sapTd = { padding: "6px 8px", border: "1px solid #d3e8f4", verticalAlign: "top" };
-const sapScroll = { maxHeight: 380, overflow: "auto", border: "1px solid #a9d9f2", borderRadius: 16, background: "#fff", marginTop: 10 };
-const sapHint = { fontSize: 13, color: "#4a6f8c", fontWeight: 600, margin: "6px 0" };
+const sapLbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, fontWeight: 700, color: "#0b3a45" };
+const sapTh = { padding: "8px 10px", border: "1px solid #8fbcc7", textAlign: "left", color: "#000000", background: "#a9d0d9", position: "sticky", top: 0, zIndex: 1 };
+const sapTd = { padding: "6px 8px", border: "1px solid #eef1f4", verticalAlign: "top" };
+const sapScroll = { maxHeight: 380, overflow: "auto", border: "1px solid #e3e7ec", borderRadius: 8, background: "#fff", marginTop: 10 };
+const sapHint = { fontSize: 13, color: "#5b6676", fontWeight: 500, margin: "6px 0" };
 const sapRow = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" };
 
 const SapField = ({ label, children }) => <label style={sapLbl}>{label}{children}</label>;
 const SapCheck = ({ label, checked, onChange }) => (
-  <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 13, color: "#0b2f4f" }}>
+  <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13, color: "#1f2937" }}>
     <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
     {label}
   </label>
 );
-const SapLoading = () => <div style={{ padding: 30, textAlign: "center", color: "#4a6f8c", fontWeight: 700 }}>Loading…</div>;
+const SapLoading = () => <div style={{ padding: 30, textAlign: "center", color: "#5b6676", fontWeight: 700 }}>Loading…</div>;
 
 /* ---------------------------- Logic & thresholds ---------------------------- */
 function SapLogicPanel({ token, showAlert, askConfirm }) {
@@ -766,7 +823,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
             <button
               type="button"
               onClick={() => setSelectedRule(selectedRule === r.key ? null : r.key)}
-              style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", cursor: "pointer", padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontWeight: 800, color: "#0a4f8c", fontFamily: "inherit" }}
+              style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", cursor: "pointer", padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontWeight: 700, color: "#0b3a45", fontFamily: "inherit" }}
             >
               <span>{i + 1}. {r.name}</span>
               <span>{selectedRule === r.key ? "Close ▲" : "Edit ▼"}</span>
@@ -824,7 +881,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
       </div>
 
       <div style={{ ...sapBox, marginTop: 16, padding: 18 }}>
-        <div style={{ fontWeight: 800, color: "#0a4f8c", marginBottom: 14, fontSize: 15 }}>Calculation &amp; Operational Control Options</div>
+        <div style={{ fontWeight: 700, color: "#0b3a45", marginBottom: 14, fontSize: 15 }}>Calculation &amp; Operational Control Options</div>
         <div style={sapGrid}>
           <SapCheck label="Dispatch = total dispatch − total wastage" checked={s.options.net} onChange={(v) => setO("net", v)} />
           <SapCheck label="Reversals: match with From/To swapped" checked={s.options.flip} onChange={(v) => setO("flip", v)} />
@@ -915,10 +972,10 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
 
   return (
     <div
-      onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 8px 20px rgba(10, 79, 140, 0.18)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 2px 8px rgba(10, 79, 140, 0.10)"; e.currentTarget.style.transform = "translateY(0)"; }}
-      style={{ ...sapBox, margin: 0, boxShadow: "0 2px 8px rgba(10, 79, 140, 0.10)", transition: "box-shadow 160ms ease, transform 160ms ease" }}>
-      <button type="button" onClick={onToggle} style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", cursor: "pointer", fontWeight: 800, color: "#0a4f8c", fontFamily: "inherit", display: "flex", justifyContent: "space-between" }}>
+      onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 6px 16px rgba(15, 85, 96, 0.14)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
+      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 3px rgba(16, 24, 40, 0.06)"; e.currentTarget.style.transform = "translateY(0)"; }}
+      style={{ ...sapBox, margin: 0, boxShadow: "0 1px 3px rgba(16, 24, 40, 0.06)", transition: "box-shadow 160ms ease, transform 160ms ease" }}>
+      <button type="button" onClick={onToggle} style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", cursor: "pointer", fontWeight: 700, color: "#0b3a45", fontFamily: "inherit", display: "flex", justifyContent: "space-between" }}>
         <span>{m.name} • {m.rows.length} variants</span>
         <span>{expanded ? "Close ▲" : "Open ▼"}</span>
       </button>
@@ -967,7 +1024,7 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
           </div>
 
           <div style={{ ...sapBox, marginTop: 12 }}>
-            <div style={{ fontWeight: 800, color: "#0a4f8c", marginBottom: 6 }}>Opening Stock (one-time upload)</div>
+            <div style={{ fontWeight: 700, color: "#0b3a45", marginBottom: 6 }}>Opening Stock (one-time upload)</div>
             <p style={sapHint}>
               Excel: Column A = Customer Stock Variant, Column B = Opening Stock. Stored per variant and used automatically
               by the report. Uploading again updates the variants in the file.{" "}
@@ -1010,10 +1067,10 @@ function SapMapsPanel({ token, showAlert, askConfirm }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginTop: 12 }}>
         {maps.map((m) => (
           <button key={m.id + m.name + m.rows.length} type="button" onClick={() => setOpenId(m.id)}
-            onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 8px 20px rgba(10, 79, 140, 0.18)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 2px 8px rgba(10, 79, 140, 0.10)"; e.currentTarget.style.transform = "translateY(0)"; }}
-            style={{ ...sapBox, margin: 0, minHeight: 72, cursor: "pointer", textAlign: "left", fontWeight: 800, color: "#0a4f8c", fontSize: 14, boxShadow: "0 2px 8px rgba(10, 79, 140, 0.10)", transition: "box-shadow 160ms ease, transform 160ms ease" }}>
-            <span>{m.name}</span><br /><small style={{ fontWeight: 600, color: "#4a6f8c" }}>{m.rows.length} variants</small>
+            onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 6px 16px rgba(15, 85, 96, 0.14)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 3px rgba(16, 24, 40, 0.06)"; e.currentTarget.style.transform = "translateY(0)"; }}
+            style={{ ...sapBox, margin: 0, minHeight: 72, cursor: "pointer", textAlign: "left", fontWeight: 700, color: "#0b3a45", fontSize: 14, boxShadow: "0 1px 3px rgba(16, 24, 40, 0.06)", transition: "box-shadow 160ms ease, transform 160ms ease" }}>
+            <span>{m.name}</span><br /><small style={{ fontWeight: 600, color: "#5b6676" }}>{m.rows.length} variants</small>
           </button>
         ))}
       </div>
@@ -1021,8 +1078,8 @@ function SapMapsPanel({ token, showAlert, askConfirm }) {
       {openId !== null && (() => {
         const selected = maps.find((m) => String(m.id) === String(openId));
         return selected ? (
-          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(5, 25, 42, 0.58)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-            <div role="dialog" aria-modal="true" aria-label={`Edit ${selected.name}`} onClick={(e) => e.stopPropagation()} style={{ width: "min(1100px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#f5fbff", borderRadius: 16, boxShadow: "0 20px 60px rgba(0,0,0,.3)" }}>
+          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(15, 30, 40, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+            <div role="dialog" aria-modal="true" aria-label={`Edit ${selected.name}`} onClick={(e) => e.stopPropagation()} style={{ width: "min(1100px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#ffffff", border: "1px solid #e3e7ec", borderRadius: 12, boxShadow: "0 20px 50px rgba(16,24,40,.3)" }}>
               <SapMapCard key={selected.id + selected.name + selected.rows.length} m={selected} reload={reload} expanded onToggle={() => setOpenId(null)} api={api} showAlert={showAlert} askConfirm={askConfirm} />
             </div>
           </div>
@@ -1058,7 +1115,7 @@ function SapTplCard({ t, maps, reload, api, showAlert, askConfirm, onClose }) {
   return (
     <div style={{ ...sapBox, margin: 0, padding: 18, maxHeight: "88vh", overflowY: "auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}>
-        <strong style={{ color: "#0a4f8c", fontSize: 17 }}>{t.name}</strong>
+        <strong style={{ color: "#0b3a45", fontSize: 17 }}>{t.name}</strong>
         <button type="button" className="pro-btn" onClick={onClose}>Close</button>
       </div>
       <div style={sapGrid}>
@@ -1078,12 +1135,12 @@ function SapTplCard({ t, maps, reload, api, showAlert, askConfirm, onClose }) {
         <SapCheck label="Internal control template (adds Exceptions & Audit sheet)" checked={d.internal} onChange={(v) => up("internal", v)} />
         <SapCheck label="Add rack-wise closing sheet" checked={d.rack} onChange={(v) => up("rack", v)} />
       </div>
-      <div style={{ fontWeight: 800, color: "#0a4f8c", marginBottom: 6, fontSize: 13 }}>
+      <div style={{ fontWeight: 700, color: "#0b3a45", marginBottom: 6, fontSize: 13 }}>
         Columns &amp; Display Ordering ({d.cols.filter((c) => c.s).length} of {d.cols.length} enabled)
       </div>
       <div style={{ ...sapGrid, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
         {d.cols.map((c, j) => (
-          <div key={c.k} style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: "1px solid #cfe8f6", borderRadius: 12, padding: "4px 8px" }}>
+          <div key={c.k} style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: "1px solid #e3e7ec", borderRadius: 8, padding: "4px 8px" }}>
             <input type="checkbox" checked={!!c.s} onChange={(e) => setCol(j, "s", e.target.checked)} />
             <input className="pro-input" style={{ flex: 1 }} value={c.l} onChange={(e) => setCol(j, "l", e.target.value)} />
             <button className="pro-btn" title="Move up" onClick={() => move(j, -1)}>↑</button>
@@ -1128,9 +1185,9 @@ function SapTemplatesPanel({ token, showAlert, askConfirm }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginTop: 12 }}>
         {data.tpls.map((t) => (
           <button key={t.id + t.name} type="button" onClick={() => setOpenId(t.id)}
-            onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 8px 20px rgba(10, 79, 140, 0.18)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 2px 8px rgba(10, 79, 140, 0.10)"; e.currentTarget.style.transform = "translateY(0)"; }}
-            style={{ ...sapBox, margin: 0, minHeight: 72, cursor: "pointer", textAlign: "left", fontWeight: 800, color: "#0a4f8c", fontSize: 14, boxShadow: "0 2px 8px rgba(10, 79, 140, 0.10)", transition: "box-shadow 160ms ease, transform 160ms ease" }}>
+            onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 6px 16px rgba(15, 85, 96, 0.14)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 3px rgba(16, 24, 40, 0.06)"; e.currentTarget.style.transform = "translateY(0)"; }}
+            style={{ ...sapBox, margin: 0, minHeight: 72, cursor: "pointer", textAlign: "left", fontWeight: 700, color: "#0b3a45", fontSize: 14, boxShadow: "0 1px 3px rgba(16, 24, 40, 0.06)", transition: "box-shadow 160ms ease, transform 160ms ease" }}>
             {t.name}
           </button>
         ))}
@@ -1139,8 +1196,8 @@ function SapTemplatesPanel({ token, showAlert, askConfirm }) {
       {openId !== null && (() => {
         const selected = data.tpls.find((t) => String(t.id) === String(openId));
         return selected ? (
-          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(5, 25, 42, 0.58)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-            <div role="dialog" aria-modal="true" aria-label={`Edit ${selected.name}`} onClick={(e) => e.stopPropagation()} style={{ width: "min(1100px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#f5fbff", borderRadius: 16, boxShadow: "0 20px 60px rgba(0,0,0,.3)" }}>
+          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(15, 30, 40, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+            <div role="dialog" aria-modal="true" aria-label={`Edit ${selected.name}`} onClick={(e) => e.stopPropagation()} style={{ width: "min(1100px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#ffffff", border: "1px solid #e3e7ec", borderRadius: 12, boxShadow: "0 20px 50px rgba(16,24,40,.3)" }}>
               <SapTplCard t={selected} maps={data.maps} reload={reload} api={api} showAlert={showAlert} askConfirm={askConfirm} onClose={() => setOpenId(null)} />
             </div>
           </div>
@@ -1189,7 +1246,7 @@ function SapAuditPanel({ token, showAlert }) {
                 <td style={sapTd}>{x.detail}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={5} style={{ ...sapTd, textAlign: "center", color: "#4a6f8c" }}>No audit entries recorded yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} style={{ ...sapTd, textAlign: "center", color: "#5b6676" }}>No audit entries recorded yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -2351,8 +2408,8 @@ const [supplierFilter, setSupplierFilter] = useState("");
               key={id}
               style={{
                 display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px",
-                borderRadius: 999, background: "#d6f0fd", border: "1px solid #7fc3e8",
-                fontSize: 12, fontWeight: 800, color: "#08406b",
+                borderRadius: 999, background: "#e3f1f4", border: "1px solid #b9d6dd",
+                fontSize: 12, fontWeight: 700, color: "#0b3a45",
               }}
             >
               S{idx + 1}: {activityNameById(id)}
@@ -2462,10 +2519,10 @@ const [supplierFilter, setSupplierFilter] = useState("");
   );
   const thStyle = {
     padding: "10px",
-    border: "1px solid #7fbfe4",
+    border: "1px solid #8fbcc7",
     textAlign: "left",
-    color: "#08406b",
-    background: "linear-gradient(180deg, #c9eafb 0%, #96d3f2 100%)",
+    color: "#000000",
+    background: "#a9d0d9",
   };
 
   const stickyThStyle = {
@@ -2477,59 +2534,59 @@ const [supplierFilter, setSupplierFilter] = useState("");
 
   const tdStyle = {
     padding: "10px",
-    border: "1px solid #d3e8f4",
+    border: "1px solid #eef1f4",
   };
 
   const inputStyle = {
     padding: "6px 10px",
     width: "100%",
-    borderRadius: "10px",
-    border: "1.5px solid #9ccbe6",
+    borderRadius: "6px",
+    border: "1px solid #cfd6de",
     background: "#fff",
-    color: "#0b2f4f",
-    fontWeight: 600,
+    color: "#1f2937",
+    fontWeight: 500,
   };
 
   const btnStyle = {
     padding: "6px 14px",
-    background: "linear-gradient(180deg, #d6f0fd 0%, #9ed6f4 100%)",
-    color: "#08406b",
-    border: "1px solid #7fc3e8",
-    borderRadius: "10px",
-    fontWeight: 800,
+    background: "#fde3d8",
+    color: "#000000",
+    border: "1px solid #f5b9a1",
+    borderRadius: "6px",
+    fontWeight: 700,
     cursor: "pointer",
-    boxShadow: "0 3px 0 #7fbbe0",
+    boxShadow: "none",
   };
 
-  // Soft green upload label (replaces the repeated inline green style)
+  // Soft green upload label (matches portal success button style)
   const uploadLabelStyle = {
     padding: "7px 16px",
-    background: "linear-gradient(180deg, #d4f6e5 0%, #9ee3c0 100%)",
-    color: "#07583b",
-    border: "1px solid #7fd3ab",
-    borderRadius: "12px",
+    background: "#d9f2e6",
+    color: "#14532d",
+    border: "1px solid #a9dcc3",
+    borderRadius: "6px",
     cursor: "pointer",
-    fontSize: "14px",
-    fontWeight: 800,
+    fontSize: "13px",
+    fontWeight: 700,
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
-    boxShadow: "0 3px 0 #84cba9",
+    boxShadow: "none",
   };
 
   // Reusable styles for Filter and Scrollbars
   const filterBoxStyle = {
-    background: "rgba(255,255,255,0.7)",
-    border: "1px solid #cfe8f6",
-    borderRadius: "16px",
+    background: "#fafbfc",
+    border: "1px solid #e3e7ec",
+    borderRadius: "8px",
     padding: "10px 14px",
     margin: "12px 0 10px 0",
   };
 
   const filterTitleStyle = {
-    fontSize: "13px",
-    fontWeight: "800",
-    color: "#0a4f8c",
+    fontSize: "12.5px",
+    fontWeight: "700",
+    color: "#0b3a45",
     marginBottom: "8px",
     display: "flex",
     alignItems: "center",
@@ -2544,25 +2601,25 @@ const [supplierFilter, setSupplierFilter] = useState("");
 
   const filterInputStyle = {
     padding: "6px 10px",
-    borderRadius: "10px",
-    border: "1.5px solid #9ccbe6",
+    borderRadius: "6px",
+    border: "1px solid #cfd6de",
     background: "#fff",
     fontSize: "12.5px",
-    fontWeight: 600,
-    color: "#0b2f4f",
+    fontWeight: 500,
+    color: "#1f2937",
     width: "100%",
     boxSizing: "border-box",
   };
 
   const clearBtnStyle = {
     padding: "3px 10px",
-    background: "linear-gradient(180deg, #ffffff 0%, #fee2e2 100%)",
-    border: "1px solid #f3a5a5",
-    color: "#b91c1c",
+    background: "#fdecec",
+    border: "1px solid #f3c1c1",
+    color: "#b42323",
     borderRadius: "999px",
     cursor: "pointer",
     fontSize: "11px",
-    fontWeight: 800,
+    fontWeight: 700,
     display: "inline-flex",
     alignItems: "center",
     gap: "3px",
@@ -2572,25 +2629,25 @@ const [supplierFilter, setSupplierFilter] = useState("");
     maxHeight: "380px",
     overflowY: "auto",
     overflowX: "hidden",
-    border: "1px solid #a9d9f2",
-    borderRadius: "16px",
+    border: "1px solid #e3e7ec",
+    borderRadius: "8px",
     padding: "8px",
     marginTop: "10px",
-    background: "rgba(255,255,255,0.8)",
+    background: "#ffffff",
     scrollbarWidth: "thin",
-    scrollbarColor: "#96d3f2 #eaf7ff",
+    scrollbarColor: "#b5c0cb #f1f3f6",
   };
 
   const tableScrollContainerStyle = {
     maxHeight: "380px",
     overflowY: "auto",
     overflowX: "auto",
-    border: "1px solid #a9d9f2",
-    borderRadius: "16px",
+    border: "1px solid #e3e7ec",
+    borderRadius: "8px",
     marginTop: "10px",
     background: "#fff",
     scrollbarWidth: "thin",
-    scrollbarColor: "#96d3f2 #eaf7ff",
+    scrollbarColor: "#b5c0cb #f1f3f6",
   };
 
   const masterSections = [
@@ -3408,7 +3465,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             </li>
           ))}
           {paperGroups.length === 0 && (
-            <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+            <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
               No paper groups added yet
             </li>
           )}
@@ -3639,7 +3696,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredPriorities.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching priorities found
                     </li>
                   )}
@@ -3773,7 +3830,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredBranches.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching branches found
                     </li>
                   )}
@@ -3931,7 +3988,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredInnerPackings.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching inner packing records found
                     </li>
                   )}
@@ -4065,7 +4122,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
               📤 Export Excel
             </button>
 
-            {uploadingItems && <span style={{ fontSize: "13px", color: "#08406b" }}>Uploading...</span>}
+            {uploadingItems && <span style={{ fontSize: "13px", color: "#0b3a45" }}>Uploading...</span>}
           </div>
 
           {uploadResult && (
@@ -4271,7 +4328,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredItems.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching items found
                     </li>
                   )}
@@ -4393,7 +4450,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredTransportations.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching transportation records found
                     </li>
                   )}
@@ -4428,7 +4485,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             Save
           </button>
 
-          <p style={{ marginTop: 12, fontSize: 13, color: "#4a6f8c", fontWeight: 600 }}>
+          <p style={{ marginTop: 12, fontSize: 13, color: "#5b6676", fontWeight: 600 }}>
             Production Entry allows total Production Impression up to Planner Impression + this %. Total Qty activities use their own waste % in Activity Validation.
           </p>
         </motion.div>
@@ -4441,7 +4498,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             <span><Activity size={18} /> Activity Validation</span>
           </div>
 
-          <p style={{ marginBottom: 10, fontSize: 13, color: "#4a6f8c", fontWeight: 600 }}>
+          <p style={{ marginBottom: 10, fontSize: 13, color: "#5b6676", fontWeight: 600 }}>
             Choose how Production Entry validates each activity. <b>Impression</b> = Planner Impression + waste %
             (current behaviour). <b>Total Qty</b> = Planner Total Qty of the work order + the Total Qty Waste % set below.
           </p>
@@ -4480,7 +4537,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 ))}
                 {activities.length === 0 && (
                   <tr>
-                    <td colSpan={3} style={{ padding: 14, textAlign: "center", color: "#4a6f8c" }}>
+                    <td colSpan={3} style={{ padding: 14, textAlign: "center", color: "#5b6676" }}>
                       No activities found
                     </td>
                   </tr>
@@ -4535,7 +4592,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
 
           {summaryTab === "floor" && (
             <>
-              <p style={{ marginBottom: 10, fontSize: 13, color: "#4a6f8c", fontWeight: 600 }}>
+              <p style={{ marginBottom: 10, fontSize: 13, color: "#5b6676", fontWeight: 600 }}>
                 Tick the machines that should appear under each activity in the Production Summary Report
                 (and its Excel export). Unticked machines are hidden. New activities and machines show by default.
               </p>
@@ -4582,13 +4639,13 @@ const [supplierFilter, setSupplierFilter] = useState("");
                             </label>
                           );
                         })}
-                        {ids.length === 0 && <span style={{ color: "#4a6f8c" }}>No machines in this activity</span>}
+                        {ids.length === 0 && <span style={{ color: "#5b6676" }}>No machines in this activity</span>}
                       </div>
                     </div>
                   );
                 })}
                 {activities.length === 0 && (
-                  <div style={{ padding: 14, textAlign: "center", color: "#4a6f8c" }}>No activities found</div>
+                  <div style={{ padding: 14, textAlign: "center", color: "#5b6676" }}>No activities found</div>
                 )}
               </div>
 
@@ -4600,7 +4657,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
 
           {summaryTab === "perso" && (
             <>
-              <p style={{ marginBottom: 10, fontSize: 13, color: "#4a6f8c", fontWeight: 600 }}>
+              <p style={{ marginBottom: 10, fontSize: 13, color: "#5b6676", fontWeight: 600 }}>
                 Tick the printers that should appear under each machine in the Perso Production Summary Report
                 (and its Excel export). Unticked printers are hidden. New printers show by default.
               </p>
@@ -4637,13 +4694,13 @@ const [supplierFilter, setSupplierFilter] = useState("");
                             </label>
                           );
                         })}
-                        {names.length === 0 && <span style={{ color: "#4a6f8c" }}>No printers for this machine</span>}
+                        {names.length === 0 && <span style={{ color: "#5b6676" }}>No printers for this machine</span>}
                       </div>
                     </div>
                   );
                 })}
                 {persoMachineList.length === 0 && (
-                  <div style={{ padding: 14, textAlign: "center", color: "#4a6f8c" }}>No machines found</div>
+                  <div style={{ padding: 14, textAlign: "center", color: "#5b6676" }}>No machines found</div>
                 )}
               </div>
 
@@ -4719,7 +4776,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 </li>
               ))}
               {plateReasons.length === 0 && (
-                <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                   No reasons added yet
                 </li>
               )}
@@ -4787,7 +4844,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 </li>
               ))}
               {plateMasters.length === 0 && (
-                <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                   No plates added yet
                 </li>
               )}
@@ -4835,7 +4892,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 </li>
               ))}
               {laminations.length === 0 && (
-                <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>No laminations added yet</li>
+                <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>No laminations added yet</li>
               )}
             </ul>
           </div>
@@ -4923,7 +4980,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredSuppliers.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching suppliers found
                     </li>
                   )}
@@ -5034,7 +5091,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredFreightChargeTypes.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching freight charge types found
                     </li>
                   )}
@@ -5145,7 +5202,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredFreightTypes.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching freight types found
                     </li>
                   )}
@@ -5256,7 +5313,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredMachineStatuses.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching machine statuses found
                     </li>
                   )}
@@ -5394,7 +5451,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredPaperSizes.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching paper sizes found
                     </li>
                   )}
@@ -5481,7 +5538,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 <ul className="pro-list" style={{ margin: 0, padding: 0 }}>
                   {filteredPrinters.map((p) => (
                     <li key={p._id}>
-                      <div style={{ fontWeight: 800, color: "#0a4f8c", marginBottom: "8px" }}>
+                      <div style={{ fontWeight: 800, color: "#0b3a45", marginBottom: "8px" }}>
                         {p.machineName}
                       </div>
                       <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
@@ -5560,13 +5617,13 @@ const [supplierFilter, setSupplierFilter] = useState("");
                           </li>
                         ))}
                         {p.printerNames.length === 0 && (
-                          <li style={{ color: "#8fb0c8", fontSize: "0.85rem" }}>No matching printers</li>
+                          <li style={{ color: "#8a94a3", fontSize: "0.85rem" }}>No matching printers</li>
                         )}
                       </ul>
                     </li>
                   ))}
                   {filteredPrinters.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching printers found
                     </li>
                   )}
@@ -5622,7 +5679,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 }}
               />
             </label>
-            {uploadingInspections && <span style={{ fontSize: "13px", color: "#08406b" }}>Uploading...</span>}
+            {uploadingInspections && <span style={{ fontSize: "13px", color: "#0b3a45" }}>Uploading...</span>}
           </div>
 
           {inspectionUploadResult && (
@@ -5742,7 +5799,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   {filteredInspections.length === 0 && (
                     <tbody>
                       <tr>
-                        <td colSpan={7} style={{ padding: "14px", textAlign: "center", color: "#4a6f8c" }}>
+                        <td colSpan={7} style={{ padding: "14px", textAlign: "center", color: "#5b6676" }}>
                           No matching inspection specifications found
                         </td>
                       </tr>
@@ -5856,7 +5913,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   </li>
                 ))}
                 {gstTaxes.length === 0 && (
-                  <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                  <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                     No GST records found
                   </li>
                 )}
@@ -5872,7 +5929,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             <span><MapPin size={18} /> Indent Routing</span>
           </div>
 
-          <p style={{ marginBottom: 10, fontSize: 13, color: "#4a6f8c", fontWeight: 600 }}>
+          <p style={{ marginBottom: 10, fontSize: 13, color: "#5b6676", fontWeight: 600 }}>
             Choose which user locations' indents a user receives in Purchase Order &gt; Order Requests.
             This is the location of the person who raised the indent, not the requested location.
             Users without a rule receive indents from all locations.
@@ -5970,7 +6027,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 </li>
               ))}
               {routingRules.length === 0 && (
-                <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                   No routing rules yet. Every user receives all locations.
                 </li>
               )}
@@ -6053,7 +6110,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   </li>
                 ))}
                 {roles.length === 0 && (
-                  <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>No custom roles yet</li>
+                  <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>No custom roles yet</li>
                 )}
               </ul>
             </div>
@@ -6206,12 +6263,12 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   <span>Product types per TO user (click a user to choose; none ticked = all)</span>
                   <strong>{emails.length} users</strong>
                 </div>
-                <div style={{ fontSize: 12, color: "#4a6f8c", fontWeight: 600, margin: "4px 0 6px" }}>
+                <div style={{ fontSize: 12, color: "#5b6676", fontWeight: 600, margin: "4px 0 6px" }}>
                   CC users always receive all product types.
                 </div>
 
                 {emails.length === 0 && (
-                  <div style={{ padding: 8, color: "#4a6f8c" }}>
+                  <div style={{ padding: 8, color: "#5b6676" }}>
                     Enter TO emails above, then click a user to pick product types.
                   </div>
                 )}
@@ -6237,20 +6294,20 @@ const [supplierFilter, setSupplierFilter] = useState("");
                         style={{
                           display: "flex", alignItems: "center", justifyContent: "space-between",
                           gap: 8, padding: "8px 12px", marginBottom: 6, cursor: "pointer",
-                          borderRadius: 12, background: "#fff", border: "1px solid #cfe8f6",
+                          borderRadius: 8, background: "#fff", border: "1px solid #e3e7ec",
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = "#eaf7ff")}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = "#fdeee8")}
                         onMouseLeave={(e) => (e.currentTarget.style.background = "#fff")}
                       >
                         <strong style={{ fontSize: 13, wordBreak: "break-all" }}>{email}</strong>
-                        <span style={{ fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", color: sel.length ? "#107a4d" : "#4a6f8c" }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", color: sel.length ? "#15803d" : "#5b6676" }}>
                           {sel.length ? `${sel.length} / ${allProductTypes.length} types` : "All types"} ▸
                         </span>
                       </div>
                     );
                   })}
                   {visible.length === 0 && emails.length > 0 && (
-                    <div style={{ padding: 8, color: "#4a6f8c", textAlign: "center" }}>No matching user</div>
+                    <div style={{ padding: 8, color: "#5b6676", textAlign: "center" }}>No matching user</div>
                   )}
                 </div>
 
@@ -6294,7 +6351,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                             </label>
                           ))}
                           {allProductTypes.length === 0 && (
-                            <span style={{ color: "#4a6f8c" }}>No product types found in Items master</span>
+                            <span style={{ color: "#5b6676" }}>No product types found in Items master</span>
                           )}
                         </div>
                       </div>
@@ -6366,7 +6423,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   </li>
                 ))}
                 {mailList.length === 0 && (
-                  <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                  <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                     No stored mail settings found
                   </li>
                 )}
@@ -6532,7 +6589,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredMachines.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching machines found
                     </li>
                   )}
@@ -6610,11 +6667,11 @@ const [supplierFilter, setSupplierFilter] = useState("");
                         <td style={tdStyle}>{m.machineName}</td>
                         <td style={tdStyle}>
                           {machineCapacity[m._id] ? (
-                            <span style={{ color: "#0a4f8c", fontWeight: "700" }}>
+                            <span style={{ color: "#0b3a45", fontWeight: "700" }}>
                               {machineCapacity[m._id]} /hr
                             </span>
                           ) : (
-                            <span style={{ color: "#8fb0c8" }}>Not set</span>
+                            <span style={{ color: "#8a94a3" }}>Not set</span>
                           )}
                         </td>
                         <td style={tdStyle}>
@@ -6655,7 +6712,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     ))}
                     {filteredCapacityMachines.length === 0 && (
                       <tr>
-                        <td colSpan={4} style={{ padding: "14px", textAlign: "center", color: "#4a6f8c" }}>
+                        <td colSpan={4} style={{ padding: "14px", textAlign: "center", color: "#5b6676" }}>
                           No matching machines found
                         </td>
                       </tr>
@@ -6782,7 +6839,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                       })}
                       {rows.length === 0 && (
                         <tr>
-                          <td colSpan={maxStages + 3} style={{ padding: 14, textAlign: "center", color: "#4a6f8c" }}>
+                          <td colSpan={maxStages + 3} style={{ padding: 14, textAlign: "center", color: "#5b6676" }}>
                             No item stages found
                           </td>
                         </tr>
@@ -6984,7 +7041,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredActivities.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching activities found
                     </li>
                   )}
@@ -7172,7 +7229,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredLocations.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching locations found
                     </li>
                   )}
@@ -7253,7 +7310,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 }}
               />
             </label>
-            {uploadingMaterials && <span style={{ fontSize: "13px", color: "#08406b" }}>Uploading...</span>}
+            {uploadingMaterials && <span style={{ fontSize: "13px", color: "#0b3a45" }}>Uploading...</span>}
           </div>
 
           {materialUploadResult && (
@@ -7409,7 +7466,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                     </li>
                   ))}
                   {filteredMaterials.length === 0 && (
-                    <li style={{ padding: "10px", color: "#4a6f8c", textAlign: "center" }}>
+                    <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>
                       No matching materials found
                     </li>
                   )}
