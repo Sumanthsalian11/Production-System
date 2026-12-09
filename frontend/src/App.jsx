@@ -62,6 +62,7 @@ const SapUpload = lazy(() => import("./pages/SapUpload"));
 const SapReports = lazy(() => import("./pages/SapReports"));
 const PrepressArtworkDashboard = lazy(() => import("./pages/Prepressartworkdashboard"));
 const SapTeam = lazy(() => import("./pages/SapTeam"));
+const MachineUtilization = lazy(() => import("./pages/MachineUtilization"));
 
 /* SESSION HANDLING: refreshed tokens, background polling, forced logout */
 const BACKGROUND_URLS = ["/api/auth/announcement", "/api/messenger/unread"];
@@ -590,6 +591,14 @@ function App() {
                 element={
                   <ProtectedRoute allowedRoles={["ADMIN","KAS","PLANNER", "ORDER MANAGEMENT","PRODUCTION","DISPATCH","SUPERVISOR"]}>
                     <InwardRegister />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/machine-utilization"
+                element={
+                  <ProtectedRoute allowedRoles={["ADMIN","KAS","PLANNER", "ORDER MANAGEMENT","PRODUCTION","DISPATCH","SUPERVISOR"]}>
+                    <MachineUtilization />
                   </ProtectedRoute>
                 }
               />

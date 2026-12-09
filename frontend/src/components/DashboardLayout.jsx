@@ -39,7 +39,7 @@ const APP_CATEGORIES = [
     color: "#6f42c1",
     bgLight: "#f2edfa",
     borderGlow: "#d6c7f0",
-    routes: ["/waste", "/summary", "/production-report", "/perso-report", "/perso-machine-report", "/billing-report", "/welcome-board", "/production-portal","/form-responses", "/sap-upload", "/sap-reports"]
+    routes: ["/waste", "/summary", "/production-report", "/perso-report", "/perso-machine-report", "/billing-report", "/welcome-board", "/production-portal","/form-responses", "/sap-upload", "/sap-reports", "/machine-utilization"]
   },
   {
     title: "Inward & Quality Control",
