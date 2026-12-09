@@ -4556,7 +4556,7 @@ const getPdfRemarks = (wo) => {
                             </td>
                             <td>{order.products?.length ? order.products[0].productCode : order.productCode || "-"}</td>
                             <td>
-                              {order.itemPdfPath ? (
+                              {itemFileOf(order) ? (
                                 <a
                                   href={`${BASE_URL}${itemFileOf(order)}`}
                                   onClick={(e) => openArtwork(e, itemFileOf(order), "Artwork")}

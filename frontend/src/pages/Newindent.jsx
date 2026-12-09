@@ -1486,13 +1486,13 @@ specification: "Specification",
 
     if (indentNoFilter) {
       result = result.filter(ind =>
-        ind.indentNo?.toLowerCase().includes(indentNoFilter.toLowerCase())
+        String(ind.indentNo ?? "").toLowerCase().includes(indentNoFilter.toLowerCase())
       );
     }
 
     if (productCodeFilter) {
       result = result.filter(ind =>
-        ind.items?.[0]?.productCode?.toLowerCase().includes(productCodeFilter.toLowerCase())
+        String(ind.items?.[0]?.productCode ?? "").toLowerCase().includes(productCodeFilter.toLowerCase())
       );
     }
     if (fromDate) {
@@ -1516,7 +1516,7 @@ specification: "Specification",
     }
     if (customerFilter) {
       result = result.filter(ind =>
-        ind.items?.[0]?.customerName?.toLowerCase().includes(customerFilter.toLowerCase())
+        String(ind.items?.[0]?.customerName ?? "").toLowerCase().includes(customerFilter.toLowerCase())
       );
     }
 
