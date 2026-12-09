@@ -124,6 +124,7 @@ const buildRows = (list, machineNameById) => {
         bd: 0,
         idle: 0,
         [bucket]: hrs,
+        statusHours: { [String(it.machineStatus || "").trim()]: hrs },
       });
     });
   });
@@ -782,6 +783,7 @@ export default function MachineUtilization() {
 
   const [records, setRecords] = useState([]);
   const [masterMachines, setMasterMachines] = useState([]);
+  const [masterStatuses, setMasterStatuses] = useState([]);
   const [machineCapacities, setMachineCapacities] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -803,6 +805,9 @@ export default function MachineUtilization() {
         }
       })
       .catch((e) => console.error("Error fetching machines:", e));
+    axios.get(`${BASE_URL}/api/master/machine-status`, { headers })
+      .then((r) => setMasterStatuses(Array.isArray(r.data) ? r.data.map((s) => s.statusName).filter(Boolean) : []))
+      .catch((e) => console.error("Error fetching machine statuses:", e));
     axios
       .get(`${BASE_URL}/api/capacity`, { headers })
       .then((r) => {
@@ -880,6 +885,11 @@ export default function MachineUtilization() {
   }, [masterMachines, machineCapacities]);
 
   const rows = useMemo(() => buildRows(records, machineNameById), [records, machineNameById]);
+  const tableStatuses = useMemo(() => {
+    const names = [...masterStatuses, ...records.map((r) => r.machineStatus).filter(Boolean)];
+    return [...new Map(names.map((name) => [String(name).trim().toLowerCase(), String(name).trim()])).values()]
+      .filter((name) => !["production", "working"].includes(name.toLowerCase()));
+  }, [masterStatuses, records]);
   const scoped = useMemo(
     () => rows.filter((r) => (!selMc.size || selMc.has(r.mc)) && (!selLoc.size || r.locations.some((loc) => selLoc.has(loc)))),
     [rows, selMc, selLoc]
@@ -942,6 +952,7 @@ export default function MachineUtilization() {
         mt: 0,
         bd: 0,
         idle: 0,
+        statusHours: {},
         wo: new Set(),
       };
       scoped.forEach((r) => {
@@ -949,6 +960,9 @@ export default function MachineUtilization() {
         x[r.sh === "Day" ? "day" : "night"] += r.imp;
         ["p", "mr", "mt", "bd", "idle"].forEach((k) => {
           x[k] += r[k];
+        });
+        Object.entries(r.statusHours || {}).forEach(([status, hours]) => {
+          x.statusHours[status] = (x.statusHours[status] || 0) + hours;
         });
         if (r.wo) x.wo.add(r.wo);
       });
@@ -1540,10 +1554,7 @@ export default function MachineUtilization() {
                       <th>Total impr.</th>
                       <th>% of {fmtCompact(benchPerDay)}</th>
                       <th>Prod h</th>
-                      <th>Make-ready h</th>
-                      <th>Maint. h</th>
-                      <th>Breakdown h</th>
-                      <th>Idle h</th>
+                      {tableStatuses.map((status) => <th key={status}>{status} h</th>)}
                       <th>Util %</th>
                     </tr>
                   </thead>
@@ -1578,10 +1589,10 @@ export default function MachineUtilization() {
                             <span className={`mu-badge ${utilBadgeClass(benchPct)}`}>{pc(benchPct)}</span>
                           </td>
                           <td>{h1(x.p)}</td>
-                          <td>{h1(x.mr)}</td>
-                          <td>{h1(x.mt)}</td>
-                          <td className={x.bd > 0 ? "mu-td-bd" : ""}>{h1(x.bd)}</td>
-                          <td>{h1(x.idle)}</td>
+                          {tableStatuses.map((status) => {
+                            const hours = Object.entries(x.statusHours).find(([name]) => name.toLowerCase() === status.toLowerCase())?.[1] || 0;
+                            return <td key={status} className={status.toLowerCase().includes("break") && hours > 0 ? "mu-td-bd" : ""}>{h1(hours)}</td>;
+                          })}
                           <td>
                             <span className={`mu-badge ${utilBadgeClass(utilPct)}`}>{pc(utilPct)}</span>
                           </td>
@@ -1594,7 +1605,7 @@ export default function MachineUtilization() {
                               {x.sun && <span className="mu-sun-tag">Sun</span>}
                             </span>
                           </td>
-                          <td colSpan={11} className="mu-no-data-cell">
+                          <td colSpan={8 + tableStatuses.length} className="mu-no-data-cell">
                             no data logged
                           </td>
                         </tr>
@@ -1608,10 +1619,7 @@ export default function MachineUtilization() {
                       <td>{fmt(imp)}</td>
                       <td>{pc(pctBenchData)}</td>
                       <td>{h1(p)}</td>
-                      <td>{h1(mrHrs)}</td>
-                      <td>{h1(mtHrs)}</td>
-                      <td>{h1(bdHrs)}</td>
-                      <td>{h1(idleHrs)}</td>
+                      {tableStatuses.map((status) => <td key={status}>{h1(A.reduce((sum, row) => sum + (Object.entries(row.statusHours).find(([name]) => name.toLowerCase() === status.toLowerCase())?.[1] || 0), 0))}</td>)}
                       <td>{pc(pctTimeUtil)}</td>
                     </tr>
                   </tbody>
