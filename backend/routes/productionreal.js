@@ -115,7 +115,7 @@ const clearReportCache = () => reportCache.clear();
 // only the fields the dashboard actually reads
 const SLIM_FIELDS = {
   workOrder: 1, customerName: 1, jobDescription: 1, productType: 1, machineStatus: 1,
-  productionDate: 1, productionFromTime: 1, productionToTime: 1,
+  productionDate: 1, productionFromTime: 1, productionToTime: 1, shift: 1,
   productionQty: 1, wastageQty: 1, productionImpression: 1, pages: 1,
   orderQty: 1, remarks: 1, createdAt: 1, userLocations: 1,
   "machiness.activityId": 1, "machiness.machineId": 1,
