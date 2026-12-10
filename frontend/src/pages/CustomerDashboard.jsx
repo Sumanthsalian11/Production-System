@@ -180,6 +180,7 @@ function CustomerDashboard() {
   const [selectedIndent, setSelectedIndent] = useState(null);
   const [orFilter, setOrFilter] = useState({
     artwork: "Pending",
+    indentNo: "",
     productCode: "",
     productType: "",
     location: "",
@@ -1588,6 +1589,13 @@ const PAGE_SIZE = 30;
 
   const filteredIndents = viewGroups.filter((i) => {
     if (orFilter.artwork && artStatusOf(i) !== orFilter.artwork) return false;
+    if (
+      orFilter.indentNo &&
+      !String(i.indentNo ?? "")
+        .toLowerCase()
+        .includes(orFilter.indentNo.trim().toLowerCase())
+    )
+      return false;
     const it = i.items?.[0] || {};
     if (
       orFilter.productCode &&
@@ -3070,6 +3078,22 @@ const PAGE_SIZE = 30;
               <div className="row g-2 align-items-end">
                 <PoField
                   className="col-6 col-lg-2"
+                  icon="bi-hash"
+                  label="Indent No"
+                  filled={has(orFilter.indentNo)}
+                >
+                  <input
+                    type="text"
+                    className="po-input"
+                    value={orFilter.indentNo}
+                    onChange={(e) =>
+                      setOrFilter((p) => ({ ...p, indentNo: e.target.value }))
+                    }
+                  />
+                </PoField>
+
+                <PoField
+                  className="col-6 col-lg-2"
                   icon="bi-upc-scan"
                   label="Product Code"
                   filled={has(orFilter.productCode)}
@@ -3174,7 +3198,7 @@ const PAGE_SIZE = 30;
                     type="button"
                     className="po-fbtn clear"
                     onClick={() =>
-                      setOrFilter({ artwork: "", productCode: "", productType: "", location: "", customer: "" })
+                      setOrFilter({ artwork: "", indentNo: "", productCode: "", productType: "", location: "", customer: "" })
                     }
                   >
                     <i className="bi bi-x-circle"></i> Clear
