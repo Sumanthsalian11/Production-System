@@ -1197,7 +1197,8 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
       return res.status(400).json({ message: "Required: " + missing.join(", ") });
     }
 
-    if (indent.status === "APPROVED") {
+    const isAdmin = String(req.user?.role || "").toUpperCase() === "ADMIN";
+    if (indent.status === "APPROVED" && !isAdmin) {
       return res.status(400).json({ message: "This indent is already converted to an order and cannot be edited" });
     }
 
@@ -1280,6 +1281,68 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
 
     await indent.save();
     await saveItemDefaults(productCode, req.body);
+
+    // Keep the processed order and any work order in step with an admin edit
+    // made from Stationary Indent.
+    if (indent.status === "APPROVED" && isAdmin) {
+      const first = await IndentRequest.findOne({ indentNo: indent.indentNo }).select("groupId").lean();
+      const related = first?.groupId
+        ? await IndentRequest.find({ groupId: first.groupId })
+        : [indent];
+      const order = await CustomerOrder.findOne({ indentNo: indent.indentNo });
+      if (order) {
+        const sourceItem = indent.items[0];
+        [
+          "productCode", "materialType", "description", "customerName", "colorFront",
+          "colorBack", "wasteQty", "jobSize", "inkDetails", "lamination", "finish",
+          "jobNo", "sampleType", "paperGroup", "paperSize", "millName", "gsm",
+          "specification", "itemPdfPath"
+        ].forEach((field) => {
+          if (sourceItem[field] !== undefined) order[field] = sourceItem[field];
+        });
+        order.location = indent.location;
+        order.locationSplits = related.map((doc) => {
+          const oldSplit = (order.locationSplits || []).find((s) => String(s.location || "") === String(doc.location || ""));
+          return {
+            location: doc.location,
+            locationName: oldSplit?.locationName || "",
+            quantity: Number(doc.items?.[0]?.quantity) || 0,
+            deliveryDate: doc.items?.[0]?.deliveryDate || null
+          };
+        });
+        const baseQty = related.reduce((sum, doc) => sum + (Number(doc.items?.[0]?.quantity) || 0), 0);
+        order.quantity = order.orderWastePct > 0
+          ? Math.ceil(baseQty + (baseQty * order.orderWastePct) / 100)
+          : baseQty;
+        await order.save();
+        const WorkOrder = require("../models/WorkOrder");
+        const woSet = {
+          customer: order.customerName,
+          productCode: order.productCode,
+          productName: order.description,
+          purchaseOrderNo: order.purchaseOrderNo,
+          poDate: order.poDate,
+          expectedDeliveryDate: order.expectedDeliveryDate,
+          orderQty: order.quantity,
+          totalQty: order.quantity,
+          wasteQty: order.wasteQty,
+          jobSize: order.jobSize,
+          inkDetails: order.inkDetails,
+          remarks: order.remarks,
+          itemPdfPath: order.itemPdfPath
+        };
+        if (order.colorFront !== "" && order.colorFront != null && !Number.isNaN(Number(order.colorFront))) {
+          woSet.colorFront = Number(order.colorFront);
+        }
+        if (order.colorBack !== "" && order.colorBack != null && !Number.isNaN(Number(order.colorBack))) {
+          woSet.colorBack = Number(order.colorBack);
+        }
+        await WorkOrder.updateMany(
+          { customerOrderId: order._id },
+          { $set: woSet }
+        );
+      }
+    }
 
     res.status(200).json({
       message: "Indent updated successfully",

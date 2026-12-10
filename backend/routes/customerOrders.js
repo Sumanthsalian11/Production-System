@@ -4,6 +4,7 @@ const CustomerOrder = require("../models/CustomerOrder");
 const authMiddleware = require("../middleware/authMiddleware");
 const User = require("../models/User");
 const Item = require("../models/Item");
+const IndentRequest = require("../models/Indentrequest");
 const multer = require("multer");
 const path = require("path");
 
@@ -17,6 +18,88 @@ const storage = multer.diskStorage({
 });
 
 const upload = multer({ storage });
+
+const ORDER_INDENT_FIELDS = [
+  "productCode", "materialType", "description", "customerName", "colorFront",
+  "colorBack", "wasteQty", "jobSize", "inkDetails", "lamination", "finish",
+  "jobNo", "sampleType", "paperGroup", "paperSize", "millName", "gsm",
+  "specification", "itemPdfPath"
+];
+
+async function syncOrderCopies(order) {
+  if (order.indentNo) {
+    const first = await IndentRequest.findOne({ indentNo: order.indentNo }).select("groupId").lean();
+    const indents = first?.groupId
+      ? await IndentRequest.find({ groupId: first.groupId })
+      : await IndentRequest.find({ indentNo: order.indentNo });
+    const splits = order.locationSplits || [];
+    const wasteFactor = 1 + (Number(order.orderWastePct) || 0) / 100;
+    const targetBaseQty = Math.max(0, Math.round((Number(order.quantity) || 0) / wasteFactor));
+    if (indents.length === 1) {
+      if (splits[0]) splits[0].quantity = targetBaseQty;
+    } else if (splits.length) {
+      const oldTotal = splits.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0);
+      let allocated = 0;
+      splits.forEach((split, index) => {
+        const qty = index === splits.length - 1
+          ? targetBaseQty - allocated
+          : oldTotal > 0
+          ? Math.round(targetBaseQty * (Number(split.quantity) || 0) / oldTotal)
+          : Math.floor(targetBaseQty / splits.length);
+        split.quantity = Math.max(0, qty);
+        allocated += split.quantity;
+      });
+    }
+    for (const indent of indents) {
+      const item = indent.items?.[0];
+      if (!item) continue;
+      for (const field of ORDER_INDENT_FIELDS) {
+        if (order[field] !== undefined && order[field] !== null) item[field] = order[field];
+      }
+      if (order.remarks !== undefined) item.remark = order.remarks;
+      const split = splits.find((s) => String(s.location || "") === String(indent.location || ""));
+      if (split) {
+        item.quantity = split.quantity;
+        if (split.deliveryDate) item.deliveryDate = split.deliveryDate;
+      } else if (indents.length === 1) {
+        item.quantity = targetBaseQty;
+      }
+      if (!split && order.expectedDeliveryDate) item.deliveryDate = order.expectedDeliveryDate;
+      indent.orderType = order.orderType || indent.orderType;
+      await indent.save();
+    }
+    if (splits.length) {
+      order.locationSplits = splits;
+      await order.save();
+    }
+  }
+
+  const WorkOrder = require("../models/WorkOrder");
+  const workOrderFields = {
+    customer: order.customerName,
+    productCode: order.productCode,
+    productName: order.description,
+    purchaseOrderNo: order.purchaseOrderNo,
+    poDate: order.poDate,
+    expectedDeliveryDate: order.expectedDeliveryDate,
+    location: order.location?.locationName || undefined,
+    orderQty: order.quantity,
+    totalQty: order.quantity,
+    wasteQty: order.wasteQty,
+    jobSize: order.jobSize,
+    inkDetails: order.inkDetails,
+    remarks: order.remarks,
+    itemPdfPath: order.itemPdfPath
+  };
+  if (order.colorFront !== "" && order.colorFront != null && !Number.isNaN(Number(order.colorFront))) {
+    workOrderFields.colorFront = Number(order.colorFront);
+  }
+  if (order.colorBack !== "" && order.colorBack != null && !Number.isNaN(Number(order.colorBack))) {
+    workOrderFields.colorBack = Number(order.colorBack);
+  }
+  Object.keys(workOrderFields).forEach((key) => workOrderFields[key] === undefined && delete workOrderFields[key]);
+  await WorkOrder.updateMany({ customerOrderId: order._id }, { $set: workOrderFields });
+}
 
 // =============================================
 // CREATE CUSTOMER ORDER (Direct from Purchase Order)
@@ -382,6 +465,7 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
     }
+    await syncOrderCopies(order);
     res.status(200).json(order);
   } catch (err) {
     console.error("UPDATE ORDER ERROR:", err);

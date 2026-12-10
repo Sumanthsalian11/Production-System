@@ -232,6 +232,7 @@ function NewIndent() {
   const [materials, setMaterials] = useState([]);
   const [paperGroupList, setPaperGroupList] = useState([]); // [{ group, gsms: [] }]
   const [loggedInUser, setLoggedInUser] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const [errors, setErrors] = useState({});
   const [extraRows, setExtraRows] = useState([]);
   const setExtra = (i, k, v) => setExtraRows((p) => p.map((r, x) => (x === i ? { ...r, [k]: v } : r)));
@@ -585,9 +586,11 @@ function NewIndent() {
     const token = localStorage.getItem("token");
     if (token) {
       const decoded = jwtDecode(token);
-      setLoggedInUser(decoded.name || decoded.username);
-      setIndenterFilter(decoded.name || decoded.username);
-      setIndenterFilter(decoded.name || decoded.username);
+      const admin = String(decoded.role || "").toUpperCase() === "ADMIN";
+      const userName = decoded.name || decoded.username;
+      setLoggedInUser(userName);
+      setIsAdmin(admin);
+      setIndenterFilter(admin ? "" : userName);
     }
     fetchLocations();
     fetchIndents();
@@ -1353,11 +1356,11 @@ specification: "Specification",
 
   // ===== EDIT ACTION =====
   const handleEdit = (ind) => {
-    if (ind.status === "APPROVED") {
+    if (ind.status === "APPROVED" && !isAdmin) {
       Swal.fire({ icon: "info", title: "Not allowed", text: "This indent is already converted to an order and cannot be edited.", confirmButtonColor: "#3085d6" });
       return;
     }
-    if (ind.user !== loggedInUser) {
+    if (ind.user !== loggedInUser && !isAdmin) {
       Swal.fire({ icon: "warning", title: "Not allowed", text: "Only the user who raised this indent can edit it.", confirmButtonColor: "#3085d6" });
       return;
     }
@@ -4803,8 +4806,8 @@ specification: "Specification",
                           <button
                             type="button"
                             className="btn-action-edit"
-                            disabled={ind.user !== loggedInUser || ind.status === "APPROVED"}
-                            title={ind.status === "APPROVED" ? "Already converted to an order, cannot edit" : ind.user !== loggedInUser ? "Only the user who raised this indent can edit it" : ""}
+                            disabled={(ind.user !== loggedInUser && !isAdmin) || (ind.status === "APPROVED" && !isAdmin)}
+                            title={ind.status === "APPROVED" && !isAdmin ? "Already converted to an order, cannot edit" : ind.user !== loggedInUser && !isAdmin ? "Only the user who raised this indent can edit it" : ""}
                             onClick={() => handleEdit(ind)}
                           >
                             Edit

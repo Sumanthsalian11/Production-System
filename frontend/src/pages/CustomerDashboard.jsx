@@ -267,6 +267,7 @@ const PAGE_SIZE = 30;
   const locationRef = useRef();
   const fileRef = useRef();
   const [loggedInUser, setLoggedInUser] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const token = localStorage.getItem("token");
 
   useEffect(() => {
@@ -280,6 +281,7 @@ const PAGE_SIZE = 30;
             ""
         );
         setLoggedInUser(decoded.name || decoded.username || "");
+        setIsAdmin(String(decoded.role || "").toUpperCase() === "ADMIN");
       } catch (e) {
         console.error("Token decoding error:", e);
       }
@@ -5119,14 +5121,14 @@ const PAGE_SIZE = 30;
                         </td>
 
                         <td className="text-center align-middle">
-                          {order.user === loggedInUser ? (
+                          {order.user === loggedInUser || isAdmin ? (
                             <div className="d-flex gap-2 justify-content-center">
                               <button
                                 className="btn btn-sm btn-warning"
                                 onClick={() => handleEdit(order)}
-                                disabled={convertedOrderIds.includes(String(order._id))}
+                                disabled={convertedOrderIds.includes(String(order._id)) && !isAdmin}
                                 title={
-                                  convertedOrderIds.includes(String(order._id))
+                                  convertedOrderIds.includes(String(order._id)) && !isAdmin
                                     ? "Already converted to Work Order — cannot edit"
                                     : ""
                                 }
