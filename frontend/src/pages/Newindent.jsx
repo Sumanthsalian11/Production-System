@@ -3264,7 +3264,7 @@ specification: "Specification",
                         ))}
                       </select>
                     ) : (
-                      <input name="description" className="po-input" value={form.description} title={form.description} readOnly={searchMode !== "sample"} onChange={handleChange} />
+                      <input name="description" className="po-input" maxLength={41} value={form.description} title={form.description} readOnly={searchMode !== "sample"} onChange={handleChange} />
                     )}
                   </PoField>
                   <PoField className="col-6 col-md-4" icon="bi-palette" label="Color Front" filled={has(form.colorFront)}>
@@ -3956,7 +3956,7 @@ specification: "Specification",
                     <input className="po-input" value={newItem.customerName} onChange={(e) => setNewItem((p) => ({ ...p, customerName: e.target.value }))} />
                   </PoField>
                   <PoField className="col-12" icon="bi-card-text" label="Description" required filled={has(newItem.description)}>
-                    <input className="po-input" value={newItem.description} onChange={(e) => setNewItem((p) => ({ ...p, description: e.target.value }))} />
+                    <input className="po-input" maxLength={41} value={newItem.description} onChange={(e) => setNewItem((p) => ({ ...p, description: e.target.value }))} />
                   </PoField>
                   <PoField className="col-12 col-md-4" icon="bi-tag" label="Product Type" required filled={has(newItem.materialType)}>
                     <input className="po-input" list="indent-newitem-types" value={newItem.materialType} onChange={(e) => setNewItem((p) => ({ ...p, materialType: e.target.value }))} />

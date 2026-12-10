@@ -388,7 +388,7 @@ function Pager({ page, totalPages, total, pageSize, onPage, onPageSize }) {
   );
 }
 
-function AddableSelect({ value, onChange, options, placeholder, disabled, noAdd }) {
+function AddableSelect({ value, onChange, options, placeholder, disabled, noAdd, maxLength }) {
   const [adding, setAdding] = useState(false);
 
   // no stored options yet (new customer) -> plain text box
@@ -400,6 +400,7 @@ function AddableSelect({ value, onChange, options, placeholder, disabled, noAdd 
           style={{ flex: 1 }}
           autoFocus={adding}
           placeholder={`New ${placeholder}`}
+          maxLength={maxLength}
           value={value}
           onChange={(e) => onChange(e.target.value)}
         />
@@ -4062,6 +4063,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 value={newItem[key]}
                 options={optionsFor(key)}
                 disabled={!newItem.customerName}
+                maxLength={key === "description" ? 41 : undefined}
                 onChange={(v) => setNewItem({ ...newItem, [key]: v })}
               />
             ))}
@@ -4236,6 +4238,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                                 key={key}
                                 className="pro-input"
                                 placeholder={key}
+                                maxLength={key === "description" ? 41 : undefined}
                                 value={editingData[key] || ""}
                                 onChange={(e) =>
                                   setEditingData({ ...editingData, [key]: e.target.value })
