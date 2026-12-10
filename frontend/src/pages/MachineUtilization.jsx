@@ -777,7 +777,6 @@ export default function MachineUtilization() {
   // Per-chart legend filters (Chart 1 synced with the Status Breakdown Legend strip)
   const [timeHidden, setTimeHidden] = useState(new Set());
   const [impHidden, setImpHidden] = useState(new Set());
-  const [cumHidden, setCumHidden] = useState(new Set());
 
   const [onlyDataDays, setOnlyDataDays] = useState(false);
 
@@ -1137,10 +1136,6 @@ export default function MachineUtilization() {
 
   const labels = R.map((x) => x.d);
   const hasV = (x, v) => (x.has ? v : null);
-  let ca = 0;
-  let cb = 0;
-  const cumA = R.map((x) => (x.has ? (ca += x.imp) : null));
-  const cumB = R.map((x) => (cb += x.bench));
   const maxCap = Math.max(24, ...R.map((x) => x.capH));
 
   const reset = () => {
@@ -1154,7 +1149,6 @@ export default function MachineUtilization() {
     setSelLoc(new Set());
     setTimeHidden(new Set());
     setImpHidden(new Set());
-    setCumHidden(new Set());
     const hit = masterMachines.find((m) => normName(m.machineName) === DEFAULT_MACHINE);
     setSelMc(hit ? new Set([hit.machineName]) : new Set());
   };
@@ -1167,8 +1161,7 @@ export default function MachineUtilization() {
     selLoc.size > 0 ||
     !inclSun ||
     timeHidden.size > 0 ||
-    impHidden.size > 0 ||
-    cumHidden.size > 0;
+    impHidden.size > 0;
 
   const tableRows = onlyDataDays ? A : R;
 
@@ -1380,14 +1373,13 @@ export default function MachineUtilization() {
                   Sundays excluded <X size={11} />
                 </button>
               )}
-              {(timeHidden.size > 0 || impHidden.size > 0 || cumHidden.size > 0) && (
+              {(timeHidden.size > 0 || impHidden.size > 0) && (
                 <button
                   type="button"
                   className="mu-chip"
                   onClick={() => {
                     setTimeHidden(new Set());
                     setImpHidden(new Set());
-                    setCumHidden(new Set());
                   }}
                 >
                   Legend filters active <X size={11} />
@@ -1494,27 +1486,6 @@ export default function MachineUtilization() {
                   { type: "bar", label: "Night shift", data: R.map((x) => hasV(x, x.night)), color: COLORS.night },
                   { type: "line", key: "benchmark", label: `Benchmark (${fmtCompact(benchPerDay)})`, data: R.map((x) => x.bench), color: COLORS.bench, dash: true, points: 0 },
                   { type: "line", label: "% of benchmark", axis: "y2", data: R.map((x) => hasV(x, x.bench ? +((x.imp / x.bench) * 100).toFixed(1) : null)), color: COLORS.ok, points: 3.5, tip: (v) => v + "%" },
-                ]}
-              />
-            </div>
-
-            {/* Chart 3: Cumulative Impressions */}
-            <div className="mu-card">
-              <div className="mu-card-head">
-                <div>
-                  <h2>Cumulative impressions vs cumulative benchmark</h2>
-                  <p>Running progress against cumulative rated capacity across the selected window.</p>
-                </div>
-              </div>
-              <Chart
-                labels={labels}
-                left={{ title: "Impressions", min: 0, fmt: fmtCompact }}
-                hiddenKeys={cumHidden}
-                onHiddenChange={setCumHidden}
-                showTotalInTip={false}
-                series={[
-                  { type: "line", label: "Cumulative benchmark", data: cumB, color: COLORS.bench, dash: true, points: 0 },
-                  { type: "line", label: "Cumulative actual", data: cumA, color: COLORS.ok, fill: true, points: 3 },
                 ]}
               />
             </div>
@@ -1850,6 +1821,43 @@ const CSS = `
 @media(max-width:420px){
   .mu-f{grid-template-columns:1fr}
 }
+
+/* Visual refinement: preserve the existing dashboard content and controls. */
+.mu-page{--bg:#f1f4f7;--bd:#dce4eb;--field:#c8d3dd;--accent:#155e63;--teal:#103f47;--teal-soft:#e8f2f2;background:radial-gradient(ellipse at 12% -12%,rgba(209,228,230,.62),transparent 32%),radial-gradient(ellipse at 94% 2%,rgba(225,232,241,.62),transparent 28%),var(--bg);padding:24px clamp(14px,2.2vw,32px) 40px}
+.mu-wrap{max-width:1540px}
+.mu-filter-panel{background:linear-gradient(145deg,#fff 0%,#fbfcfd 72%,#f6fafb 100%);border-color:#d9e2e8;border-radius:17px;padding:19px 21px;margin-bottom:19px;box-shadow:0 5px 18px rgba(18,42,58,.055),0 1px 2px rgba(18,42,58,.035)}
+.mu-filter-title{gap:11px}
+.mu-filter-title>svg{width:16px;height:16px;padding:8px;border-radius:10px;background:linear-gradient(145deg,#e5f1f1,#f0f6f6);color:#155e63;box-sizing:content-box}
+.mu-filter-title strong{font-size:14px;letter-spacing:-.02em}
+.mu-filter-title span{margin-top:3px;line-height:1.5}
+.mu-f{gap:12px}
+.mu-f input[type=text],.mu-f input[type=date],.mu-sum{height:40px;border-radius:10px;background:#fbfcfd}
+.mu-f input:focus,.mu-sum:focus-visible{background:#fff}
+.mu-preset{height:30px;padding:0 11px}
+.mu-preset.is-active{background:linear-gradient(135deg,#155e63,#103f47);border-color:#103f47;box-shadow:0 3px 8px rgba(16,63,71,.19)}
+.mu-btn{border-radius:10px}
+.mu-refresh{background:linear-gradient(135deg,#176b70,#103f47);box-shadow:0 4px 11px rgba(16,63,71,.22)}
+.mu-k,.mu-card{background:linear-gradient(155deg,#fff 0%,#fff 68%,#fbfcfd 100%);border-color:#dce4eb;border-radius:16px;box-shadow:0 3px 10px rgba(18,42,58,.05),0 1px 2px rgba(18,42,58,.035)}
+.mu-k{min-height:102px;padding:15px 16px;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.mu-k:hover{transform:translateY(-2px);border-color:#c3d1dc;box-shadow:0 9px 22px rgba(18,42,58,.1)}
+.mu-k:before{top:16px;bottom:16px;width:4px}
+.mu-k-top>span:first-child{font-size:10.5px;letter-spacing:.055em;text-transform:uppercase}
+.mu-k b{font-size:clamp(18px,1.55vw,23px);margin-top:7px}
+.mu-k-bar{height:5px;margin-top:9px}
+.mu-card{margin-bottom:19px;padding:21px 23px}
+.mu-card-head{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #e9eef2}
+.mu-card h2{font-size:15px;letter-spacing:-.025em}
+.mu-card p{margin-top:3px;margin-bottom:0;font-size:12px;line-height:1.55}
+.mu-legend-bar{margin-bottom:13px}
+.mu-leg-btn{padding:6px 10px;border-color:#e0e7ec;background:#f8fafb}
+.mu-leg-btn:hover{border-color:#bfced7;background:#f0f6f6}
+.mu-sc{border-color:#dfe6ec;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(18,42,58,.035)}
+.mu-page th{background:#f4f7f9;color:#536273}
+.mu-page th,.mu-page td{padding:10px 12px}
+.mu-page tbody tr:nth-child(even):not(.mu-total):not(.mu-muted-row){background:#fbfcfd}
+.mu-page tbody tr:hover:not(.mu-total):not(.mu-muted-row){background:#edf5f5}
+.mu-total td{background:#edf3f5}
+
 @media(prefers-reduced-motion:reduce){
   .mu-page *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
