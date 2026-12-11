@@ -62,7 +62,15 @@ async function verifyLDAPUser(username, password) {
       await bindOnce(d.url, bindUser, password);
       return true; // authenticated in this domain
     } catch (err) {
-      if (err.name === "InvalidCredentialsError") continue; // try the next domain
+      if (err.name === "InvalidCredentialsError") {
+        // Windows (AD) tells why the sign-in failed, e.g. "data 775" = account locked
+        const adCode = (String(err.message).match(/data ([0-9a-f]+)/i) || [])[1];
+        if (["775", "533", "532", "773", "701"].includes(String(adCode).toLowerCase())) {
+          err.adCode = String(adCode).toLowerCase();
+          throw err; // stop here: password is not the problem
+        }
+        continue; // wrong password -> try the next domain
+      }
       console.warn(`LDAP ${d.key} unavailable:`, err.name, err.message);
       connectionError = err;
     }

@@ -184,6 +184,16 @@ exports.internalLogin = async (req, res) => {
         isMatch = true;
       } catch (ldapErr) {
         debug = `LDAP bind as "${user.ldapUsername || user.email}" → ${ldapErr.name}: ${ldapErr.message}`;
+        if (ldapErr.adCode) {
+          const AD_MESSAGES = {
+            "775": "Your Windows (domain) account is locked. Wait for it to unlock or contact IT.",
+            "533": "Your Windows (domain) account is disabled. Contact IT.",
+            "532": "Your Windows (domain) password has expired. Change it on your PC, then sign in again.",
+            "773": "You must change your Windows (domain) password first. Change it on your PC, then sign in again.",
+            "701": "Your Windows (domain) account has expired. Contact IT.",
+          };
+          return res.status(403).json({ message: AD_MESSAGES[ldapErr.adCode], debug });
+        }
         if (ldapErr.name !== "InvalidCredentialsError") {
           console.error("LDAP authentication error:", ldapErr.message);
           return res.status(503).json({
