@@ -277,6 +277,7 @@ function NewIndent() {
   const navigate = useNavigate();
   const quantityRef = useRef();
   const locationRef = useRef();
+  const latestCodeRef = useRef("");
 
   const [form, setForm] = useState({
     // ===== SAMPLE REQUEST =====
@@ -910,6 +911,7 @@ function NewIndent() {
     if (!code) return;
     try {
       const res = await axios.get(`${BASE_URL}/api/master/items/${code}`);
+      if (latestCodeRef.current !== code) return;
       setForm(prev => ({
         ...prev,
         materialType: res.data.materialType || "",
@@ -985,6 +987,7 @@ function NewIndent() {
 
     if (name === "productCode") {
       newValue = onlyAlphaNumeric(value);
+      latestCodeRef.current = newValue;
 
       // Sample Request: product code is optional free text and must not overwrite customer / type
       if (searchMode === "sample") {
@@ -3188,7 +3191,7 @@ specification: "Specification",
                   >
                     <input
                       ref={productCodeRef}
-                      readOnly={searchMode !== "code"}
+                      readOnly={searchMode === "sample"}
                       type="text"
                       name="productCode"
                       className="po-input"
