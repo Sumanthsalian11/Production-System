@@ -803,6 +803,7 @@ const PAGE_SIZE = 30;
             (order.planningLocation || order.userLocations?.[0] || loginLocation || "").toLowerCase()
         )?.locationName || "",
       expectedDeliveryDate: order.expectedDeliveryDate?.slice(0, 10) || "",
+      qtyWithWaste: order.quantity ?? "",
       wastePct: order.orderWastePct ?? "",
       estimatedCost: order.estimatedCost ?? "",
       orderNature: order.orderNature || ""
@@ -930,14 +931,12 @@ const PAGE_SIZE = 30;
     let newErrors = {};
     if (!indentForm.orderType) newErrors.orderType = "Required";
     if (!indentForm.orderNature) newErrors.orderNature = "Required";
-    if (!editingId) {
-      const baseQty = Number(selectedIndent?.items?.[0]?.quantity) || 0;
-      const typedQty = Number(indentForm.qtyWithWaste);
-      if (indentForm.qtyWithWaste === "" || indentForm.qtyWithWaste == null) {
-        newErrors.qtyWithWaste = "Required";
-      } else if (!Number.isInteger(typedQty) || typedQty < baseQty) {
-        newErrors.qtyWithWaste = `Enter a whole number, at least ${baseQty}`;
-      }
+    const baseQty = baseIndentQty();
+    const typedQty = Number(indentForm.qtyWithWaste);
+    if (indentForm.qtyWithWaste === "" || indentForm.qtyWithWaste == null) {
+      newErrors.qtyWithWaste = "Required";
+    } else if (!Number.isInteger(typedQty) || typedQty < baseQty) {
+      newErrors.qtyWithWaste = `Enter a whole number, at least ${baseQty}`;
     }
     if (indentForm.wastePct === "" || indentForm.wastePct === null || indentForm.wastePct === undefined) {
       newErrors.wastePct = "Required";
@@ -977,9 +976,18 @@ const PAGE_SIZE = 30;
   };
 
   // user types Order Qty (with waste) -> Waste % is worked out from it
+  const baseIndentQty = () => {
+    const currentOrder = editingId ? orders.find((x) => x._id === editingId) : null;
+    if (currentOrder) {
+      const wasteFactor = 1 + (Number(currentOrder.orderWastePct) || 0) / 100;
+      return Math.round((Number(currentOrder.quantity) || 0) / wasteFactor);
+    }
+    return Number(selectedIndent?.items?.[0]?.quantity) || 0;
+  };
+
   const handleQtyWithWasteChange = (e) => {
     const v = e.target.value;
-    const b = Number(selectedIndent?.items?.[0]?.quantity) || 0;
+    const b = baseIndentQty();
     const q = Number(v);
     let p = "";
     if (v !== "" && b > 0 && Number.isFinite(q)) {
@@ -1018,7 +1026,7 @@ const PAGE_SIZE = 30;
         fd.append("wasteQty", o.wasteQty || "");
         fd.append("jobSize", o.jobSize || "");
         fd.append("inkDetails", o.inkDetails || "");
-        fd.append("quantity", o.quantity || "");
+        fd.append("quantity", indentForm.qtyWithWaste || "");
         fd.append("location", o.location?._id || o.location || "");
         fd.append("orderType", indentForm.orderType);
         fd.append("orderNature", indentForm.orderNature || "");
@@ -1292,9 +1300,10 @@ const PAGE_SIZE = 30;
 
   // indent quantity + waste %, rounded up (same maths the server uses)
   const orderQtyWithWaste = () => {
+    if (editingId) return indentForm.qtyWithWaste ?? "";
     const b = Number(selectedIndent?.items?.[0]?.quantity) || 0;
     const p = Number(indentForm.wastePct) || 0;
-    if (editingId || p <= 0) return b;
+    if (p <= 0) return b;
     return Math.ceil(b + (b * p) / 100);
   };
 
@@ -3879,24 +3888,19 @@ const PAGE_SIZE = 30;
                         className="col-md-4"
                         icon="bi-123"
                         label="Order Quantity (with waste)"
-                        required={!editingId}
+                        required
                         error={errors.qtyWithWaste}
                         alwaysFloat
                       >
-                        {editingId ? (
-                          <input className="po-input" value={orderQtyWithWaste()} readOnly />
-                        ) : (
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            className="po-input"
-                            value={indentForm.qtyWithWaste ?? ""}
-                            onChange={handleQtyWithWasteChange}
-                            onWheel={(e) => e.currentTarget.blur()}
-                            
-                          />
-                        )}
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          className="po-input"
+                          value={orderQtyWithWaste()}
+                          onChange={handleQtyWithWasteChange}
+                          onWheel={(e) => e.currentTarget.blur()}
+                        />
                       </PoField>
                     )}
 
