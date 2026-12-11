@@ -36,7 +36,7 @@ app.use(
     origin: ["https://mpi2apps.mpimanipal.com", "http://localhost:5173"], // your frontend
     methods: ["GET", "POST", "PUT","PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Background"],
-    exposedHeaders: ["X-Refreshed-Token"],
+    exposedHeaders: ["X-Refreshed-Token", "Retry-After"],
     credentials: true,
   }),
 );

@@ -420,14 +420,24 @@ function InternalLogin() {
       if (target) navigate(target);
       else setError("Your role is not recognised. Contact your administrator.");
     } catch (err) {
-      const d = err.response?.data;
-      if (err.response?.status === 423 && d?.remainingSeconds) {
-        setLockEndsAt(Date.now() + d.remainingSeconds * 1000);
+      const d = err.response?.data && typeof err.response.data === "object" ? err.response.data : {};
+      const locked = err.response?.status === 423;
+      if (locked) {
+        const secs =
+          Number(d.remainingSeconds) ||
+          Number(err.response?.headers?.["retry-after"]) ||
+          30 * 60;
+        setLockEndsAt(Date.now() + secs * 1000);
         setNow(Date.now());
       } else {
         setLockEndsAt(null);
       }
-      setError((d?.message || "Invalid credentials. Check your details and try again.") + (d?.debug ? `  [${d.debug}]` : ""));
+      setError(
+        (d.message ||
+          (locked
+            ? "Account locked due to too many failed attempts. Contact an administrator to unlock sooner."
+            : "Invalid credentials. Check your details and try again.")) + (d.debug ? `  [${d.debug}]` : "")
+      );
     }
 
     setLoading(false);

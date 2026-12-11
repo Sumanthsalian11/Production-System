@@ -168,6 +168,7 @@ exports.internalLogin = async (req, res) => {
 
     // ---- Lockout check (non-admin only) ----
     if (user.role !== "ADMIN" && user.lockUntil && user.lockUntil > new Date()) {
+      res.set("Retry-After", String(Math.ceil((user.lockUntil.getTime() - Date.now()) / 1000)));
       return res.status(423).json({
         message: "Account locked due to too many failed attempts. Contact an administrator to unlock sooner.",
         remainingSeconds: Math.ceil((user.lockUntil.getTime() - Date.now()) / 1000),
@@ -205,6 +206,7 @@ exports.internalLogin = async (req, res) => {
             { _id: user._id },
             { $set: { failedLoginAttempts: 0, lockUntil: new Date(Date.now() + 30 * 60 * 1000) } }
           );
+          res.set("Retry-After", String(30 * 60));
           return res.status(423).json({
             message: "Too many failed attempts. Account locked. Contact an administrator to unlock sooner.",
             remainingSeconds: 30 * 60,
