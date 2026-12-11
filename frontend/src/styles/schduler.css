@@ -11,8 +11,8 @@
 /* ===== MACHINE ROW ===== */
 
 .machine-row .gantt_task_content {
- background: linear-gradient(180deg, #22a9ed 0%, #0872a6 100%) !important;
-  color: #000000 !important;
+ background: linear-gradient(180deg, #0f5560 0%, #0b3a45 100%) !important;
+  color: #ffffff !important;
   border-radius: 8px;
   font-weight: bold;
 }

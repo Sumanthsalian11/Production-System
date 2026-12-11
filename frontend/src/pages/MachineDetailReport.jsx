@@ -693,31 +693,41 @@ function MachineDetailReport({ initial, machines, machineStatuses, customers, lo
   };
 
   return (
-    <div className="container md-page" style={{ maxWidth: "100%", fontSize: 14, background: "#fff", padding: 18, minHeight: "100vh" }}>
+    <div className="container md-page" style={{ maxWidth: "100%", fontSize: 14, background: "transparent", padding: "16px 20px 50px", minHeight: "100vh" }}>
       <style>{`
-        .md-page .card{border:1px solid rgba(20,111,156,.42)!important;border-radius:12px!important;background:rgba(221,243,252,.94)!important;box-shadow:0 12px 28px rgba(14,86,122,.22)!important}
-        .md-page .card-header{border:0;border-radius:12px 12px 0 0!important;background:#a9dcf3!important;color:#06324d!important;padding:12px 16px}
-        .md-page .form-label{color:#092f47;font-weight:700;margin-bottom:5px}
-        .md-page .form-control,.md-page .form-select{min-height:38px;border:1px solid rgba(14,94,135,.62)!important;border-radius:8px;font-weight:600}
-        .md-page .btn{border:0;border-radius:8px;font-weight:700;min-height:38px}
-        .md-page .btn-primary{background:linear-gradient(135deg,#0877ad,#16a4dc)!important;color:#fff!important}
-        .md-page .table-responsive{background:#fff!important;border-radius:0 0 12px 12px}
-        .md-page thead th{background:#bfe6f8!important;color:#06324d!important;border-color:rgba(20,111,156,.25)!important;font-size:13px;vertical-align:middle;white-space:nowrap;text-align:center}
-        .md-page thead th.dt-group{background:#a9dcf3!important}
-        .md-page tbody td{border-color:rgba(20,93,130,.28)!important;vertical-align:middle;text-align:center;font-weight:500}
-        .md-page td.left{text-align:left}
+        .md-page{font-family:'Noto Sans','Segoe UI',system-ui,-apple-system,sans-serif;color:#000}
+        .md-page *{box-sizing:border-box;font-family:inherit}
+        .md-page .card{background:#ffffff!important;border:1px solid #d1d5db!important;border-radius:10px!important;box-shadow:0 16px 36px -4px rgba(0,0,0,.14),0 8px 16px -6px rgba(0,0,0,.08)!important;margin-bottom:24px;overflow:hidden}
+        .md-page .filter-card-styled{background:#f0f7f9!important;border:1px solid #b8d4db!important;border-top:3px solid #0f5560!important}
+        .md-page .card-header{background:#f8fafc!important;border-bottom:1.5px solid #cbd5e1!important;color:#000!important;padding:12px 18px!important;font-size:14px;font-weight:800!important}
+        .md-page .form-label{color:#000!important;font-size:11px!important;font-weight:800!important;text-transform:uppercase!important;letter-spacing:.04em;margin-bottom:5px;display:block}
+        .md-page .form-control,.md-page .form-select{min-height:40px;height:40px;border:1.5px solid #000!important;border-radius:6px!important;background-color:#fff!important;color:#000!important;font-size:13px!important;font-weight:700!important;box-shadow:0 1px 3px rgba(0,0,0,.06)!important}
+        .md-page .form-control:focus,.md-page .form-select:focus{border-color:#0f5560!important;box-shadow:0 0 0 3px rgba(15,85,96,.25)!important}
+        .md-page .btn{height:40px;border-radius:6px!important;font-size:12px!important;font-weight:800!important;letter-spacing:.02em;border:1px solid transparent!important;box-shadow:0 2px 4px rgba(0,0,0,.15)!important}
+        .md-page .btn-success{background:#10b981!important;color:#fff!important;border-color:#059669!important}
+        .md-page .btn-success:hover{background:#059669!important;border-color:#047857!important}
+        .md-page .btn-secondary{background:#475569!important;color:#fff!important;border-color:#334155!important}
+        .md-page .btn-secondary:hover{background:#334155!important;border-color:#1e293b!important}
+        .md-page .table-responsive{background:#fff!important;border:none}
+        .md-page table{width:100%;border-collapse:separate!important;border-spacing:0!important;font-size:12.5px;color:#000;background:#fff}
+        .md-page thead tr th{background:#0f5560!important;color:#fff!important;font-weight:700!important;font-size:11px!important;text-transform:uppercase!important;letter-spacing:.05em!important;padding:11px 12px!important;border-bottom:2px solid #0b3a45!important;border-right:1px solid rgba(255,255,255,.18)!important;border-top:none!important;border-left:none!important;white-space:nowrap;text-align:center!important;vertical-align:middle!important}
+        .md-page thead tr th.dt-group{background:#0b3a45!important}
+        .md-page tbody td{padding:9px 12px!important;border-bottom:1px solid #e2e8f0!important;border-right:1px solid #f1f5f9!important;border-left:none!important;border-top:none!important;color:#000!important;font-weight:600;vertical-align:middle;text-align:center!important}
+        .md-page tbody tr:nth-child(even) td{background:#fafbfc!important}
+        .md-page tbody tr:hover td{background:#f1f5f9!important}
+        .md-page td.left{text-align:left!important}
         .md-page td.mono{font-variant-numeric:tabular-nums}
-        .md-page tfoot td{background:#c9f7c9!important;color:#000;font-weight:800;text-align:center}
+        .md-page tfoot td{background:#eef7f9!important;color:#0b3a45!important;font-weight:800!important;text-align:center!important;border-top:2px solid #0f5560!important;border-bottom:2px solid #0f5560!important}
       `}</style>
 
-      <div className="card shadow-lg p-3 mb-4">
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <h5 className="m-0" style={{ color: "#06324d", fontWeight: 800 }}>Machine Detail</h5>
+      <div className="card filter-card-styled p-3 mb-4">
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <h5 className="m-0" style={{ color: "#000000", fontWeight: 800, fontSize: 16 }}>Machine Detail</h5>
           <div className="d-flex gap-2">
-            <button className="btn btn-primary px-4" onClick={exportExcel} disabled={exporting}>
+            <button className="btn btn-success px-4" onClick={exportExcel} disabled={exporting}>
               {exporting ? "Preparing…" : machine ? "Export Excel" : "Export All Machines (ZIP)"}
             </button>
-            <button className="btn btn-primary px-4" onClick={onBack}>← Back to Production Report</button>
+            <button className="btn btn-secondary px-4" onClick={onBack}>← Back to Production Report</button>
           </div>
         </div>
 

@@ -986,164 +986,263 @@ function ProductionReport() {
       style={{
         maxWidth: "100%",
         fontSize: "14px",
-        background: "#ffffff",
-        border: "1px solid rgba(12, 90, 130, 0.38)",
-        borderRadius: "0px"
+        background: "transparent",
+        padding: "16px 20px 50px"
       }}
     >
       {/* ======================================================================
-          🎨 INTEGRATED STYLES MATCHING THE OVERALL SYSTEM THEME
+          🎨 INTEGRATED STYLES MATCHING REEL REPORT THEME
           ====================================================================== */}
       <style>{`
         .production-report-universe {
-          min-height: 100vh;
-          padding: 18px;
-          color: #08283d;
-          background: #ffffff !important;
+          font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+          color: #000000;
+        }
+
+        .production-report-universe * {
+          box-sizing: border-box;
+          font-family: inherit;
         }
 
         .production-report-universe .report-hero-title {
-          color: #06324d;
+          color: #0b3a45;
           letter-spacing: 0;
           font-size: 28px;
           font-weight: 800;
-          text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
         }
 
+        /* ── HEAVY 3D ELEVATION SHADOWS FOR EVERY GRID & CARD ── */
         .production-report-universe .card {
-          border: 1px solid rgba(20, 111, 156, 0.42) !important;
-          border-radius: 12px !important;
-          background: rgba(221, 243, 252, 0.94) !important;
-          backdrop-filter: blur(16px);
-          -webkit-backdrop-filter: blur(16px);
-          box-shadow: 0 12px 28px rgba(14, 86, 122, 0.22) !important;
+          background: #ffffff !important;
+          border: 1px solid #d1d5db !important;
+          border-radius: 10px !important;
+          box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.14), 0 8px 16px -6px rgba(0, 0, 0, 0.08) !important;
+          margin-bottom: 24px;
+          overflow: hidden;
+          transition: box-shadow 0.25s ease, transform 0.2s ease;
+        }
+
+        .production-report-universe .card:hover {
+          box-shadow: 0 22px 42px -4px rgba(0, 0, 0, 0.18), 0 12px 20px -6px rgba(0, 0, 0, 0.12) !important;
+        }
+
+        /* ── LIGHT COLOR TINT FOR FILTER GRID CARD ── */
+        .production-report-universe .filter-card-styled {
+          background: #f0f7f9 !important;
+          border: 1px solid #b8d4db !important;
+          border-top: 3px solid #0f5560 !important;
         }
 
         .production-report-universe h5,
         .production-report-universe h6 {
-          color: #062b42 !important;
+          color: #000000 !important;
           font-weight: 800;
-          padding: 6px 0;
+          font-size: 16px;
+          margin: 0;
         }
 
+        /* ── FILTER FIELDS: BLACK BORDER & HIGH VISIBILITY ── */
         .production-report-universe .form-label {
-          color: #092f47 !important;
-          font-weight: 700;
+          color: #000000 !important;
+          font-size: 11px !important;
+          font-weight: 800 !important;
+          text-transform: uppercase !important;
+          letter-spacing: 0.04em;
           margin-bottom: 5px;
+          display: block;
         }
 
         .production-report-universe .form-control,
         .production-report-universe .form-select {
-          min-height: 38px;
-          border: 1px solid rgba(14, 94, 135, 0.62) !important;
-          border-radius: 8px;
-          background-color: rgba(255, 255, 255, 0.98) !important;
-          color: #071f31;
-          font-weight: 600;
-          box-shadow: inset 0 1px 2px rgba(8, 55, 83, 0.08);
+          min-height: 40px;
+          height: 40px;
+          border: 1.5px solid #000000 !important;
+          border-radius: 6px !important;
+          background-color: #ffffff !important;
+          color: #000000 !important;
+          font-size: 13px !important;
+          font-weight: 700 !important;
+          outline: none;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+          transition: all 0.15s ease;
         }
 
         .production-report-universe .form-control:focus,
         .production-report-universe .form-select:focus {
-          border-color: #087fb5 !important;
-          box-shadow: 0 0 0 3px rgba(8, 127, 181, 0.22) !important;
+          border-color: #0f5560 !important;
+          box-shadow: 0 0 0 3px rgba(15, 85, 96, 0.25) !important;
         }
 
+        /* ── Action Buttons ── */
         .production-report-universe .btn {
-          border: 0;
-          border-radius: 8px;
-          font-weight: 700;
-          min-height: 38px;
-          box-shadow: 0 7px 15px rgba(10, 78, 115, 0.24);
-          transition: transform 0.12s ease, box-shadow 0.12s ease;
+          height: 40px;
+          border-radius: 6px !important;
+          font-size: 12px !important;
+          font-weight: 800 !important;
+          letter-spacing: 0.02em;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          border: 1px solid transparent !important;
+          transition: all 0.15s ease;
+          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15) !important;
         }
 
         .production-report-universe .btn:active {
-          transform: translateY(2px);
-          box-shadow: 0 2px 6px rgba(10, 78, 115, 0.2);
+          transform: translateY(1px);
         }
 
         .production-report-universe .btn-primary {
-          background: linear-gradient(135deg, #0877ad, #16a4dc) !important;
+          background: #0f5560 !important;
           color: #ffffff !important;
+          border-color: #0b3a45 !important;
+        }
+
+        .production-report-universe .btn-primary:hover {
+          background: #0b3a45 !important;
+          border-color: #082b35 !important;
+        }
+
+        .production-report-universe .btn-success {
+          background: #10b981 !important;
+          color: #ffffff !important;
+          border-color: #059669 !important;
+        }
+
+        .production-report-universe .btn-success:hover {
+          background: #059669 !important;
+          border-color: #047857 !important;
+        }
+
+        .production-report-universe .btn-secondary {
+          background: #475569 !important;
+          color: #ffffff !important;
+          border-color: #334155 !important;
+        }
+
+        .production-report-universe .btn-secondary:hover {
+          background: #334155 !important;
+          border-color: #1e293b !important;
         }
 
         .production-report-universe .btn-danger {
-          background: linear-gradient(135deg, #e05252, #ff7b7b) !important;
+          background: #dc2626 !important;
           color: #ffffff !important;
+          border-color: #b91c1c !important;
         }
 
+        /* ── Card Header ── */
         .production-report-universe .card-header {
-          border: 0;
-          border-radius: 12px 12px 0 0 !important;
-          background: #a9dcf3 !important;
-          color: #06324d !important;
-          padding: 12px 16px;
+          background: #f8fafc !important;
+          border-bottom: 1.5px solid #cbd5e1 !important;
+          color: #000000 !important;
+          padding: 12px 18px !important;
+          font-size: 14px;
+          font-weight: 800 !important;
+          letter-spacing: -0.01em;
         }
 
+        /* ── Table Container ── */
         .production-report-universe .table-responsive {
           background: #ffffff !important;
-          border-radius: 0 0 12px 12px;
+          border: none;
         }
 
         .production-report-universe table {
-          color: #09283d;
+          width: 100%;
+          border-collapse: separate !important;
+          border-spacing: 0 !important;
+          font-size: 12.5px;
+          color: #000000;
           background: #ffffff;
         }
 
-        .production-report-universe thead th {
-          background: #bfe6f8 !important;
-          color: #06324d !important;
-          border-color: rgba(20, 111, 156, 0.25) !important;
-          font-size: 13px;
-          vertical-align: middle;
+        /* ── ALL TABLE HEADERS: CENTERED WITH RICH TEAL COLOR ── */
+        .production-report-universe thead tr th {
+          background: #0f5560 !important;
+          color: #ffffff !important;
+          font-weight: 700 !important;
+          font-size: 11px !important;
+          text-transform: uppercase !important;
+          letter-spacing: 0.05em !important;
+          padding: 11px 12px !important;
+          border-bottom: 2px solid #0b3a45 !important;
+          border-right: 1px solid rgba(255, 255, 255, 0.18) !important;
+          border-top: none !important;
+          border-left: none !important;
           white-space: nowrap;
-          text-align: center;
+          text-align: center !important;
+          vertical-align: middle !important;
+        }
+
+        .production-report-universe thead tr th:last-child {
+          border-right: none !important;
         }
 
         .production-report-universe tbody td {
-          border-color: rgba(20, 93, 130, 0.28) !important;
+          padding: 9px 12px !important;
+          border-bottom: 1px solid #e2e8f0 !important;
+          border-right: 1px solid #f1f5f9 !important;
+          border-left: none !important;
+          border-top: none !important;
+          color: #000000 !important;
+          font-weight: 600;
           vertical-align: middle;
-          text-align: center;
-          font-weight: 500;
+          text-align: center !important;
+        }
+
+        .production-report-universe tbody td:last-child {
+          border-right: none !important;
+        }
+
+        .production-report-universe tbody td.text-danger {
+          color: #dc2626 !important;
+        }
+
+        .production-report-universe tbody td.text-success {
+          color: #059669 !important;
+        }
+
+        .production-report-universe tbody tr:nth-child(even) td {
+          background: #fafbfc !important;
         }
 
         .production-report-universe tbody tr:hover td {
-          background: #d9f2fc !important;
+          background: #f1f5f9 !important;
         }
 
         /* 3D Elevated KPI Tiles */
         .kpi-tile-3d {
-          background: rgba(255, 255, 255, 0.95);
-          border: 1px solid rgba(20, 111, 156, 0.35);
-          border-radius: 14px;
+          background: #ffffff;
+          border: 1px solid #d1d5db;
+          border-top: 3px solid #0f5560;
+          border-radius: 10px;
           padding: 18px 14px;
           text-align: center;
           flex: 1;
-          box-shadow: 
-            0 8px 18px rgba(14, 86, 122, 0.15),
-            inset 0 1px 0 #ffffff;
-          transition: transform 0.15s ease;
+          box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.14), 0 8px 16px -6px rgba(0, 0, 0, 0.08);
+          transition: transform 0.2s ease, box-shadow 0.25s ease;
         }
 
         .kpi-tile-3d:hover {
           transform: translateY(-2px);
-          box-shadow: 0 12px 24px rgba(14, 86, 122, 0.22);
+          box-shadow: 0 22px 42px -4px rgba(0, 0, 0, 0.18), 0 12px 20px -6px rgba(0, 0, 0, 0.12);
         }
 
         .kpi-title-label {
-          font-size: 12px;
+          font-size: 11px;
           font-weight: 800;
-          color: #475569;
+          color: #334155;
           text-transform: uppercase;
-          letter-spacing: 0.3px;
+          letter-spacing: 0.04em;
           margin-bottom: 4px;
         }
 
         .kpi-number-stat {
           font-size: 26px;
           font-weight: 900;
-          color: #06324d;
+          color: #0b3a45;
           letter-spacing: -0.5px;
         }
 
@@ -1248,50 +1347,18 @@ function ProductionReport() {
 
         .production-report-universe .dt-table td.left { text-align: left; }
         .production-report-universe .dt-table td.mono { font-variant-numeric: tabular-nums; }
-        .production-report-universe .dt-table th.dt-group { background: #a9dcf3 !important; }
+        .production-report-universe .dt-table th.dt-group { background: #0b3a45 !important; }
         .production-report-universe .dt-table tfoot td {
-          background: #bfe6f8 !important; color: #06324d; font-weight: 800;
+          background: #eef7f9 !important; color: #0b3a45; font-weight: 800;
         }
         .production-report-universe .dt-muted { color: #94a3b8; }
 
-        /* Clear column + row borders for ALL tables (stay visible with sticky headers) */
-        .production-report-universe table {
-          border-collapse: separate !important;
-          border-spacing: 0;
-          border-left: 1px solid #4f8aa6;
-          border-top: 1px solid #4f8aa6;
-        }
-
-        .production-report-universe table th,
-        .production-report-universe table td {
-          border: 0 !important;
-          border-right: 1px solid #4f8aa6 !important;
-          border-bottom: 1px solid #4f8aa6 !important;
-        }
-
         /* thick divider after the fixed columns and after every activity group (Activity Summary) */
-        .production-report-universe table .grp-end {
-          border-right: 3px solid #0877ad !important;
+        .production-report-universe table thead th.grp-end {
+          border-right: 3px solid rgba(255, 255, 255, 0.45) !important;
         }
-
-        /* Clear column + row borders for ALL tables (stay visible with sticky headers) */
-        .production-report-universe table {
-          border-collapse: separate !important;
-          border-spacing: 0;
-          border-left: 1px solid #4f8aa6;
-          border-top: 1px solid #4f8aa6;
-        }
-
-        .production-report-universe table th,
-        .production-report-universe table td {
-          border: 0 !important;
-          border-right: 1px solid #4f8aa6 !important;
-          border-bottom: 1px solid #4f8aa6 !important;
-        }
-
-        /* thick divider after the fixed columns and after every activity group (Activity Summary) */
-        .production-report-universe table .grp-end {
-          border-right: 3px solid #0877ad !important;
+        .production-report-universe table tbody td.grp-end {
+          border-right: 3px solid #0f5560 !important;
         }
 
         /* Respect users who prefer no motion */
@@ -1305,8 +1372,7 @@ function ProductionReport() {
 
         @media (max-width: 768px) {
           .production-report-universe {
-            padding: 12px;
-            border-radius: 14px !important;
+            padding: 10px;
           }
 
           .production-report-universe .report-hero-title {
@@ -1322,8 +1388,8 @@ function ProductionReport() {
       {/* ======================================================================
           FILTER BAR CARD
           ====================================================================== */}
-      <div className="card shadow-lg p-3 mb-4">
-        <h5 className="mb-2" style={{ color: "#06324d" }}>
+      <div className="card filter-card-styled p-3 mb-4">
+        <h5 className="mb-3">
           Filters
         </h5>
 
@@ -1424,12 +1490,12 @@ function ProductionReport() {
           </div>
 
           <div className="col-md-2 d-flex align-items-end mt-2">
-            <button className="btn btn-danger w-100" onClick={clearFilters}>
+            <button className="btn btn-secondary w-100" onClick={clearFilters}>
               Clear
             </button>
           </div>
   <div className="col-md-4 d-flex align-items-end mt-2">
-          <button className="btn btn-primary px-4" onClick={exportExcel}>
+          <button className="btn btn-success px-4" onClick={exportExcel}>
             Export Excel
           </button>
           <button className="btn btn-primary ms-2 text-nowrap" onClick={() => setShowMachineDetail(true)}>
@@ -2113,27 +2179,28 @@ function ProductionReport() {
       {woDetail !== null && (
         <div className="wt-backdrop" onClick={() => setWoDetail(null)}>
           <style>{`
-            .wt-backdrop{position:fixed;inset:0;background:rgba(6,40,61,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
-            .wt-modal{background:#fff;border-radius:12px;width:min(96vw,1400px);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.35)}
-            .wt-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#a9dcf3;border-radius:12px 12px 0 0;color:#06324d}
-            .wt-legend{padding:8px 16px;font-size:12px;color:#475569}
-            .wt-legend span{display:inline-block;width:12px;height:12px;background:#c9f7c9;border:1px solid #2e9e3f;border-radius:3px;vertical-align:middle;margin-right:6px}
+            .wt-backdrop{position:fixed;inset:0;background:rgba(11,58,69,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
+            .wt-modal{background:#fff;border-radius:10px;border:1px solid #d1d5db;width:min(96vw,1400px);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+            .wt-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#0f5560;border-radius:10px 10px 0 0;color:#ffffff}
+            .wt-head .btn{height:32px;min-height:32px;padding:0 12px}
+            .wt-legend{padding:8px 16px;font-size:12px;color:#334155;font-weight:600}
+            .wt-legend span{display:inline-block;width:12px;height:12px;background:#dcfce7;border:1px solid #059669;border-radius:3px;vertical-align:middle;margin-right:6px}
             .wt-scroll{overflow:auto;padding:12px 20px 24px}
             .wt-node{display:flex;flex-direction:column;align-items:center;position:relative;padding:20px 8px 0}
             .wt-node.root{padding:0}
             .wt-children{display:flex;justify-content:center;position:relative;padding-top:20px;width:max-content;margin:0 auto}
-            .wt-children::before{content:"";position:absolute;top:0;left:50%;border-left:2px solid #6aa7c4;height:20px}
-            .wt-children>.wt-node::before,.wt-children>.wt-node::after{content:"";position:absolute;top:0;right:50%;width:50%;height:20px;border-top:2px solid #6aa7c4}
-            .wt-children>.wt-node::after{right:auto;left:50%;border-left:2px solid #6aa7c4}
+            .wt-children::before{content:"";position:absolute;top:0;left:50%;border-left:2px solid #8fbcc7;height:20px}
+            .wt-children>.wt-node::before,.wt-children>.wt-node::after{content:"";position:absolute;top:0;right:50%;width:50%;height:20px;border-top:2px solid #8fbcc7}
+            .wt-children>.wt-node::after{right:auto;left:50%;border-left:2px solid #8fbcc7}
             .wt-children>.wt-node:first-child::before,.wt-children>.wt-node:last-child::after{border-top:0 none}
-            .wt-children>.wt-node:last-child::before{border-right:2px solid #6aa7c4}
+            .wt-children>.wt-node:last-child::before{border-right:2px solid #8fbcc7}
             .wt-children>.wt-node:only-child::before{display:none}
-            .wt-children>.wt-node:only-child::after{border-top:0;border-left:2px solid #6aa7c4}
-            .wt-box{min-width:170px;border:2px solid #0877ad;border-radius:8px;background:#fff;padding:8px 10px;font-size:12px;text-align:center;line-height:1.5;color:#08283d}
+            .wt-children>.wt-node:only-child::after{border-top:0;border-left:2px solid #8fbcc7}
+            .wt-box{min-width:170px;border:2px solid #0f5560;border-radius:8px;background:#fff;padding:8px 10px;font-size:12px;text-align:center;line-height:1.5;color:#000000}
             .wt-box .wt-title{font-weight:800;font-size:13px;margin-bottom:2px}
-            .wt-wo{background:#bfe6f8;min-width:260px}
-            .wt-mach{border-style:solid;border-color:#7aa7bd;background:#f7fbfe}
-            .wt-box.recent{background:#c9f7c9;border-color:#2e9e3f}
+            .wt-wo{background:#e3f1f4;border-color:#0f5560;color:#0b3a45;min-width:260px}
+            .wt-mach{border-style:solid;border-color:#8fbcc7;background:#f8fafc}
+            .wt-box.recent{background:#dcfce7;border-color:#059669}
             .wt-box.empty{background:#f1f3f5;border:2px dashed #aab;color:#777}
           `}</style>
 
@@ -2213,12 +2280,12 @@ function ProductionReport() {
         <div className="pr-loader-overlay">
           <style>{`
             .pr-loader-overlay{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.75);backdrop-filter:blur(2px)}
-            .pr-loader-box{width:min(90vw,380px);display:flex;flex-direction:column;gap:12px;padding:26px 30px;border-radius:12px;background:#fff;border:1px solid rgba(20,111,156,.35);box-shadow:0 16px 36px rgba(14,86,122,.25)}
+            .pr-loader-box{width:min(90vw,380px);display:flex;flex-direction:column;gap:12px;padding:26px 30px;border-radius:10px;background:#fff;border:1px solid #cbd5e1;box-shadow:0 16px 36px rgba(0,0,0,.18)}
             .pr-loader-top{display:flex;justify-content:space-between;align-items:center}
-            .pr-loader-text{font-size:13px;font-weight:700;color:#06324d}
-            .pr-loader-pct{font-size:18px;font-weight:900;color:#0877ad;font-variant-numeric:tabular-nums}
-            .pr-bar{height:12px;border-radius:999px;background:#d9f2fc;overflow:hidden}
-            .pr-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#0877ad,#16a4dc);transition:width .25s ease}
+            .pr-loader-text{font-size:13px;font-weight:700;color:#0b3a45}
+            .pr-loader-pct{font-size:18px;font-weight:900;color:#0f5560;font-variant-numeric:tabular-nums}
+            .pr-bar{height:12px;border-radius:999px;background:#e3f1f4;overflow:hidden}
+            .pr-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#0b3a45,#0f5560);transition:width .25s ease}
           `}</style>
           <div className="pr-loader-box">
             <div className="pr-loader-top">

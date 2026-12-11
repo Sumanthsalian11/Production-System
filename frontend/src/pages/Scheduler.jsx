@@ -20,10 +20,19 @@ import BASE_URL from "../config/api";
 const STYLES = `
   .sch-root {
     --navy:   #0f5560;
-    --navy2:  #0f5560;
+    --navy2:  #0b3a45;
     --blue:   #0f5560;
     --blue-l: #0b3a45;
-    --teal:   #0f5560;
+    --teal:   #0b3a45;
+    --teal-mid: #0f5560;
+    --teal-soft: #e3f1f4;
+    --brand:  #e4572e;
+    --brand-dark: #c9461f;
+    --brand-soft: #fdeee8;
+    --brand-soft-2: #fde3d8;
+    --brand-line: #f5b9a1;
+    --head:   #a9d0d9;
+    --head-line: #8fbcc7;
     --amber:  #d97706;
     --red:    #dc2626;
     --green:  #1f9d6b;
@@ -33,7 +42,7 @@ const STYLES = `
     --text:   #0f172a;
     --muted:  #5b6676;
     font-family: 'Noto Sans', sans-serif;
-    background: radial-gradient(circle at 10% 20%, #d8f1fb 0%, #edf9fe 90.2%);
+    background: var(--bg);
     min-height: 100vh;
     padding: 0;
     color: var(--text);
@@ -321,7 +330,7 @@ const STYLES = `
     transition: background 0.12s ease;
   }
   .gantt_grid_data .gantt_row:hover { background: #fdeee8 !important; }
-  .gantt_grid_data .gantt_row.gantt_selected { background: #e0f2fe !important; }
+  .gantt_grid_data .gantt_row.gantt_selected { background: #e3f1f4 !important; }
   .gantt_cell {
     border-right: 1px solid #f4f6f8 !important;
     font-size: 12.5px !important;
@@ -425,54 +434,50 @@ const STYLES = `
     padding: 0 !important;
     overflow: hidden;
   }
-      /* ══ AQUA GLASS THEME (same as Purchase Order page) ══ */
+      /* ══ PORTAL ENTERPRISE THEME (Teal & Soft-Coral, matching the rest of the portal) ══ */
   .sch-root {
-    background:
-      radial-gradient(circle at 12% 6%, rgba(255,255,255,.9) 0, rgba(255,255,255,0) 30%),
-      radial-gradient(circle at 88% 18%, rgba(244,246,248,0) 0, rgba(244,246,248,0) 32%),
-      linear-gradient(#f4f6f8, #f4f6f8);
-    background-attachment: fixed;
-    color: #000000;
+    background: #f4f6f8;
+    color: #0f172a;
   }
 
   /* top bar */
   .sch-topbar {
-    background: linear-gradient(180deg, rgba(255,255,255,.92) 0%, rgba(222,244,254,.8) 100%);
-    border-bottom: 1px solid #fff;
-    box-shadow: 0 14px 30px rgba(16,24,40,.07), inset 0 1px 0 #fff;
+    background: linear-gradient(135deg, #0b3a45 0%, #0f5560 100%);
+    border-bottom: 1px solid #0b3a45;
+    box-shadow: 0 4px 16px rgba(11, 58, 69, 0.2);
   }
   .sch-topbar-icon {
     background: #fde3d8;
-    border: 1px solid #8fbcc7;
+    border: 1px solid #f5b9a1;
   }
-  .sch-topbar h1 { color: #0b3a45; }
-  .sch-topbar p { color: #5b6676; }
+  .sch-topbar h1 { color: #ffffff; }
+  .sch-topbar p { color: rgba(255,255,255,.78); }
   .sch-topbar-badge {
-    background: linear-gradient(180deg, #fff 0%, #dff6ff 100%);
-    border: 1px solid #cfd6de;
-    color: #000000;
+    background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.22);
+    color: #ffffff;
   }
 
-  /* glass cards */
+  /* portal cards */
   .sch-card {
-    background: linear-gradient(180deg, rgba(255,255,255,.94) 0%, rgba(228,246,255,.9) 100%);
-    border: 1px solid rgba(255,255,255,.95);
-    border-radius: 22px;
-    box-shadow: 0 12px 28px rgba(16,24,40,.07), inset 0 1px 0 #fff;
+    background: #ffffff;
+    border: 1px solid #e3e7ec;
+    border-radius: 16px;
+    box-shadow: 0 2px 10px rgba(16,24,40,.05);
   }
   .sch-card-head.navy,
   .sch-card-head.blue,
   .sch-card-head.teal,
   .sch-card-head.dark {
-    background: linear-gradient(180deg, #a9d0d9 0%, #a9d0d9 100%);
-    color: #000000;
-    border-bottom: 1px solid #8fbcc7;
-    box-shadow: inset 0 1px 0 #fff;
+    background: linear-gradient(135deg, #0b3a45 0%, #0f5560 100%);
+    color: #ffffff;
+    border-bottom: 1px solid #0b3a45;
+    box-shadow: none;
   }
   .sch-card-head .head-count {
-    background: linear-gradient(180deg, #fff, #d6effc);
-    color: #0b3a45;
-    border: 1px solid #cfd6de;
+    background: rgba(255,255,255,.16);
+    color: #ffffff;
+    border: 1px solid rgba(255,255,255,.28);
   }
 
   /* pending table */
@@ -480,34 +485,36 @@ const STYLES = `
     background: linear-gradient(180deg, #a9d0d9 0%, #a9d0d9 100%);
     border-bottom: 2px solid #8fbcc7;
   }
-  .wo-table th { color: #000000 !important; }
-  .wo-table td { color: #000000; font-weight: 600; border-bottom: 1px solid #eef1f4; }
+  .wo-table th { color: #0b3a45 !important; }
+  .wo-table td { color: #0f172a; font-weight: 600; border-bottom: 1px solid #eef1f4; }
   .wo-table tbody tr:nth-child(even) td { background: #fafbfc; }
   .wo-table tbody tr:hover td { background: #fdeee8; }
-  .wo-num { color: #0a6fb8
-; }
+  .wo-num { color: #0f5560; }
 
-  /* glossy blue buttons */
+  /* soft-coral action buttons */
   .btn-sched,
   button[title="Auto-schedule every pending row onto the Gantt"]:not(:disabled) {
     background: linear-gradient(180deg, #fde3d8 0%, #fde3d8 100%) !important;
-    color: #000000 !important;
+    color: #0b3a45 !important;
     border: 1px solid #f5b9a1 !important;
-    box-shadow: 0 2px 0 #f5b9a1, 0 6px 12px rgba(16,24,40,.07), inset 0 1px 0 #fff;
+    box-shadow: 0 1px 3px rgba(16,24,40,.06), inset 0 1px 0 #fff;
   }
-  .btn-sched:hover { background: linear-gradient(180deg, #fbd0bf 0%, #fbd0bf 100%); }
+  .btn-sched:hover,
+  button[title="Auto-schedule every pending row onto the Gantt"]:not(:disabled):hover {
+    background: linear-gradient(180deg, #fbd0bf 0%, #fbd0bf 100%) !important;
+  }
 
   /* form fields */
-  .form-field label { color: #000000; }
+  .form-field label { color: #0f172a; }
   .form-field input,
   .form-field select,
   .form-field textarea {
     border: 1.5px solid #cfd6de;
     border-radius: 12px;
     background: #fff;
-    color: #000000;
+    color: #0f172a;
     font-weight: 600;
-    box-shadow: inset 0 2px 5px rgba(10,80,130,.1);
+    box-shadow: none;
   }
   .form-field input:focus,
   .form-field select:focus,
@@ -515,7 +522,7 @@ const STYLES = `
     border-color: #0f5560;
     box-shadow: 0 0 0 4px rgba(15,85,96,.15);
   }
-  .form-field input:disabled { background: #eef7fc; color: #5b6676; }
+  .form-field input:disabled { background: #f4f6f8; color: #5b6676; }
 
   /* gantt header */
   .gantt_grid_scale,
@@ -525,13 +532,13 @@ const STYLES = `
   }
   .gantt_grid_head_cell,
   .gantt_scale_cell {
-    color: #000000 !important;
-    border-right: 1px solid rgba(8,64,107,.15) !important;
+    color: #0b3a45 !important;
+    border-right: 1px solid rgba(11,58,69,.15) !important;
   }
   .gantt_scale_line:nth-child(1) .gantt_scale_cell {
-    color: #000000 !important;
+    color: #0b3a45 !important;
     background: rgba(255,255,255,.3) !important;
-    border-bottom: 1px solid rgba(8,64,107,.15) !important;
+    border-bottom: 1px solid rgba(11,58,69,.15) !important;
   }
   /* ===== PLANNER TYPOGRAPHY ===== */
   .sch-root { font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Arial, sans-serif; font-size: 12.5px; }
@@ -841,7 +848,7 @@ const Scheduler = () => {
            </div>`
         : "";
       const isBlocked = task.color === "red";
-      const badgeBg = isBlocked ? "#fee2e2" : "#e0f2fe";
+      const badgeBg = isBlocked ? "#fee2e2" : "#e3f1f4";
       const badgeColor = isBlocked ? "#dc2626" : "#0f5560";
       const statusText = isBlocked ? "BLOCKED" : "SCHEDULED";
 
@@ -1133,7 +1140,7 @@ const Scheduler = () => {
         end_date: new Date(s.endTime),
         duration: (s._endTimeMs - s._startTimeMs) / (1000 * 60 * 60),
         parent: `machine_${machine}`,
-        color: s.isBlocked ? "red" : s.priority === "HIGH" ? "#ff0000" : s.priority === "MEDIUM" ? "#ff9800" : "#28a745",
+        color: s.isBlocked ? "red" : s.priority === "HIGH" ? "#dc2626" : s.priority === "MEDIUM" ? "#d97706" : "#1f9d6b",
         activityName
       });
     }
@@ -2486,8 +2493,8 @@ const Scheduler = () => {
                   width: 42,
                   height: 42,
                   borderRadius: 12,
-                  background: "#e0f2fe",
-                  border: "1px solid #bae6fd",
+                  background: "#fdeee8",
+                  border: "1px solid #f5b9a1",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -2698,7 +2705,7 @@ const Scheduler = () => {
                       borderRadius: 8,
                       fontSize: 12,
                       color: "#fff",
-                      background: "#ea580c",
+                      background: "#e4572e",
                       cursor: "pointer",
                       display: "flex",
                       alignItems: "center",
@@ -2770,15 +2777,15 @@ const Scheduler = () => {
                 Status:
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#334155", fontWeight: 600 }}>
-                <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#ff0000", display: "inline-block", boxShadow: "0 0 5px rgba(255,0,0,0.5)" }} />
+                <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#dc2626", display: "inline-block", boxShadow: "0 0 5px rgba(220,38,38,0.4)" }} />
                 High Priority
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#334155", fontWeight: 600 }}>
-                <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#ff9800", display: "inline-block", boxShadow: "0 0 5px rgba(255,152,0,0.5)" }} />
+                <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#d97706", display: "inline-block", boxShadow: "0 0 5px rgba(217,119,6,0.4)" }} />
                 Medium Priority
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#334155", fontWeight: 600 }}>
-                <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#28a745", display: "inline-block", boxShadow: "0 0 5px rgba(40,167,69,0.5)" }} />
+                <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#1f9d6b", display: "inline-block", boxShadow: "0 0 5px rgba(31,157,107,0.4)" }} />
                 Low Priority
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#dc2626", fontWeight: 600 }}>
