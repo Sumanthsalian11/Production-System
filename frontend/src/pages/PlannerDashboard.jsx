@@ -151,6 +151,7 @@ function PlannerDashboard() {
   const [qtyEditWo, setQtyEditWo] = useState(null);
   const [planningUserEdit, setPlanningUserEdit] = useState("");
   const [qtyEditValue, setQtyEditValue] = useState("");
+  const [qtyLocationValues, setQtyLocationValues] = useState([]);
   const [qtyColorFront, setQtyColorFront] = useState("");
   const [qtyColorBack, setQtyColorBack] = useState("");
   const [qtySaving, setQtySaving] = useState(false);
@@ -881,6 +882,7 @@ const getPdfRemarks = (wo) => {
   const openQtyEdit = (wo) => {
     setQtyEditWo(wo);
     setQtyEditValue(String(wo.orderQty ?? ""));
+    setQtyLocationValues((wo.locationSplits || []).map((split) => String(split.quantity ?? "")));
     setQtyColorFront(String(wo.colorFront ?? ""));
     setQtyColorBack(String(wo.colorBack ?? ""));
   };
@@ -888,6 +890,13 @@ const getPdfRemarks = (wo) => {
   const handleSaveQty = async () => {
     const newQty = Number(qtyEditValue);
     if (!newQty || newQty <= 0) return showAlert("Enter a valid Order Quantity");
+    if ((qtyEditWo.locationSplits?.length || 0) > 1) {
+      const splitTotal = qtyLocationValues.reduce((sum, value) => sum + (Number(value) || 0), 0);
+      if (qtyLocationValues.some((value) => value === "" || !Number.isFinite(Number(value)) || Number(value) < 0))
+        return showAlert("Enter a valid quantity for every location");
+      if (Math.abs(splitTotal - newQty) > 0.000001)
+        return showAlert("Location quantities must add up to the New Order Quantity");
+    }
     if (Number(qtyEditWo.boxQty) > newQty)
       return showAlert("Quantity in Box cannot be greater than Order Qty");
     if (qtyColorFront === "" || qtyColorBack === "")
@@ -898,7 +907,12 @@ const getPdfRemarks = (wo) => {
     try {
       await axios.patch(
         `${BASE_URL}/api/workorders/${qtyEditWo._id}/order-qty`,
-        calcQtyChange(qtyEditWo, newQty, qtyColorFront, qtyColorBack),
+        {
+          ...calcQtyChange(qtyEditWo, newQty, qtyColorFront, qtyColorBack),
+          ...(qtyEditWo.locationSplits?.length > 1
+            ? { locationSplitQuantities: qtyLocationValues.map(Number) }
+            : {})
+        },
         { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
       );
       showAlert("Success", `Order Qty / Colors updated for WO ${qtyEditWo.efiWoNumber} ✅`, "success");
@@ -5410,7 +5424,7 @@ const getPdfRemarks = (wo) => {
 
             {qtyEditWo && (
               <div className="wo-overlay" onClick={() => setQtyEditWo(null)}>
-                <div className="wo-modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+                <div className="wo-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
                   <div className="wo-head">
                     <div className="wo-head-left">
                       <div className="wo-icon"><Icons.Layers /></div>
@@ -5423,7 +5437,7 @@ const getPdfRemarks = (wo) => {
                   </div>
 
                   <div className="wo-info-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0,1fr))", marginBottom: 12 }}>
-                    <div className="wo-info"><span>Current qty</span><b>{qtyEditWo.orderQty}</b></div>
+                    <div className="wo-info"><span>Current qty</span><b>{qtyEditWo.locationSplits?.length > 1 ? qtyEditValue : qtyEditWo.orderQty}</b></div>
                     <div className="wo-info"><span>Waste %</span><b>{qtyEditWo.wasteQty}%</b></div>
                     <div className="wo-info"><span>Current color F / B</span><b>{qtyEditWo.colorFront ?? "-"} / {qtyEditWo.colorBack ?? "-"}</b></div>
                     <div className="wo-info wide">
@@ -5443,6 +5457,44 @@ const getPdfRemarks = (wo) => {
                         autoFocus
                       />
                     </PoField>
+
+                    {qtyEditWo.locationSplits?.length > 1 && (
+                      <div className="col-12">
+                        <div className="wo-panel" style={{ marginTop: 4 }}>
+                          <div className="wo-panel-head">
+                            <span className="wo-panel-title">Quantity by location</span>
+                            <span className="wo-panel-note">
+                              Total: {qtyLocationValues.reduce((sum, value) => sum + (Number(value) || 0), 0)}
+                            </span>
+                          </div>
+                          <div className="row g-2">
+                            {qtyEditWo.locationSplits.map((split, index) => (
+                              <PoField
+                                key={`${split.location || split.locationName || index}-${index}`}
+                                className="col-6"
+                                icon="bi-geo-alt"
+                                label={split.locationName || `Location ${index + 1}`}
+                                required
+                                filled={has(qtyLocationValues[index])}
+                              >
+                                <input
+                                  type="number"
+                                  min="0"
+                                  className="po-input"
+                                  value={qtyLocationValues[index] ?? ""}
+                                  onChange={(e) => {
+                                    const nextValues = qtyLocationValues.map((value, i) => i === index ? e.target.value : value);
+                                    setQtyLocationValues(nextValues);
+                                    setQtyEditValue(String(nextValues.reduce((sum, value) => sum + (Number(value) || 0), 0)));
+                                  }}
+                                />
+                              </PoField>
+                            ))}
+                          </div>
+                          <small className="text-muted">Location quantities must add up to New Order Quantity.</small>
+                        </div>
+                      </div>
+                    )}
 
                     <PoField className="col-6" icon="bi-palette" label="Color Front" required filled={has(qtyColorFront)}>
                       <input

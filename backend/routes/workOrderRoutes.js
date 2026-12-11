@@ -519,13 +519,40 @@ router.patch("/:id/order-qty", authMiddleware, async (req, res) => {
       return res.status(403).json({ message: "Not allowed for this location" });
     }
 
-    const { orderQty, totalQty, impFront, impBack, totalImp, machinesImp = [], colorFront, colorBack } = req.body;
+    const {
+      orderQty,
+      totalQty,
+      impFront,
+      impBack,
+      totalImp,
+      machinesImp = [],
+      colorFront,
+      colorBack,
+      locationSplitQuantities
+    } = req.body;
 
     if (!(Number(orderQty) > 0)) {
       return res.status(400).json({ message: "Invalid quantity" });
     }
     if (Number(workOrder.boxQty) > Number(orderQty)) {
       return res.status(400).json({ message: "Quantity in Box cannot exceed Order Qty" });
+    }
+
+    if (locationSplitQuantities !== undefined) {
+      if (
+        !Array.isArray(locationSplitQuantities) ||
+        locationSplitQuantities.length !== workOrder.locationSplits.length ||
+        locationSplitQuantities.some((quantity) => !Number.isFinite(Number(quantity)) || Number(quantity) < 0)
+      ) {
+        return res.status(400).json({ message: "Invalid location quantities" });
+      }
+      const splitTotal = locationSplitQuantities.reduce((sum, quantity) => sum + Number(quantity), 0);
+      if (Math.abs(splitTotal - Number(orderQty)) > 0.000001) {
+        return res.status(400).json({ message: "Location quantities must add up to Order Qty" });
+      }
+      workOrder.locationSplits.forEach((split, index) => {
+        split.quantity = Number(locationSplitQuantities[index]);
+      });
     }
 
     if (colorFront !== undefined) workOrder.colorFront = Number(colorFront) || 0;
