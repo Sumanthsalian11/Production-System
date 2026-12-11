@@ -63,6 +63,7 @@ const userSchema = new mongoose.Schema(
     // account lockout (non-admin)
     failedLoginAttempts: { type: Number, default: 0 },
     lockUntil: { type: Date, default: null },
+    adLockedAt: { type: Date, default: null }, // last time Windows (AD) reported this account locked
 
     // optional domain username; if empty the user's email is used for the bind
     ldapUsername: {

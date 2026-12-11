@@ -207,6 +207,8 @@ function InternalRegister() {
 
   useEffect(() => {
     fetchUsers();
+    const t = setInterval(() => fetchUsers().catch(() => {}), 30000);
+    return () => clearInterval(t);
   }, []);
 
 const handleChange = (e) => {
@@ -2040,6 +2042,11 @@ const handleChange = (e) => {
                             {isUserLocked(user) && (
                               <div style={{ fontSize: "0.7rem", fontWeight: 700, color: C.danger }}>
                                 🔒 Locked until {new Date(user.lockUntil).toLocaleTimeString()}
+                              </div>
+                            )}
+                            {user.authType === "ldap" && user.adLockedAt && (
+                              <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "#92400e" }}>
+                                ⚠️ Windows account locked (seen {new Date(user.adLockedAt).toLocaleString()}) – contact IT
                               </div>
                             )}
                           </div>

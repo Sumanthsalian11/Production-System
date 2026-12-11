@@ -192,6 +192,9 @@ exports.internalLogin = async (req, res) => {
             "773": "You must change your Windows (domain) password first. Change it on your PC, then sign in again.",
             "701": "Your Windows (domain) account has expired. Contact IT.",
           };
+          if (ldapErr.adCode === "775") {
+            await User.updateOne({ _id: user._id }, { $set: { adLockedAt: new Date() } });
+          }
           return res.status(403).json({ message: AD_MESSAGES[ldapErr.adCode], debug });
         }
         if (ldapErr.name !== "InvalidCredentialsError") {
@@ -243,6 +246,7 @@ exports.internalLogin = async (req, res) => {
     // Store login location, or use the user's first location
     user.failedLoginAttempts = 0;
     user.lockUntil = null;
+    user.adLockedAt = null; // signed in fine, so Windows is no longer locked
     user.loginLocation = location || user.locations?.[0] || "";
     await user.save();
 
