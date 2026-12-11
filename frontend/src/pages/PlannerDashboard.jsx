@@ -5314,6 +5314,11 @@ const getPdfRemarks = (wo) => {
                               required
                             />
                           </PoField>
+
+                          <div className="wo-info s2">
+                            <span>Total qty</span>
+                            <b className="wo-accent">{workOrderForm.totalQty || 0}</b>
+                          </div>
                         </div>
 
                         {(r.extraMaterials || []).map((em, mIdx) => (
@@ -5669,7 +5674,21 @@ const getPdfRemarks = (wo) => {
                       {displayedWorkOrders.map(wo => (
                         <tr key={wo._id}>
                           <td>{wo.slNo}</td>
-                          <td className="fw-bold text-primary">{wo.efiWoNumber}</td>
+                          <td>
+                            {loggedInUser && wo.planningUser && wo.planningUser.trim() === loggedInUser.trim() ? (
+                              <button
+                                type="button"
+                                className="p-0 border-0 bg-transparent"
+                                style={{ font: "inherit", color: "inherit", cursor: "pointer" }}
+                                title={`Edit planned work order ${wo.efiWoNumber}`}
+                                onClick={() => handleEditWorkOrder(wo)}
+                              >
+                                {wo.efiWoNumber}
+                              </button>
+                            ) : (
+                              <span>{wo.efiWoNumber}</span>
+                            )}
+                          </td>
                           <td className="font-monospace fw-bold">{wo.productCode}</td>
                           <td>{wo.purchaseOrderNo || "--"}</td>
                           <td>
