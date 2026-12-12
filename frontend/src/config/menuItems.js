@@ -5,6 +5,7 @@
 const menuItems = [
   { to: "/internal-register", icon: "bi-person-plus", label: "User Register", roles: ["admin"] },
   { to: "/admin", icon: "bi-grid", label: "Masters", roles: ["admin"] },
+  { to: "/archived-records", icon: "bi-archive", label: "Archived Records", roles: ["admin"] },
   { to: "/new-in", icon: "bi-grid", label: "Stationary Indent", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
    { to: "/artwork-repository", icon: "bi-images", label: "Artwork Repository", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },
   { to: "/customer-dashboard", icon: "bi-card-list", label: "Order Management", roles: ["admin", "kas", "planner", "order management", "supervisor","dispatch","production"] },

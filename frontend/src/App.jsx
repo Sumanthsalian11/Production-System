@@ -24,6 +24,7 @@ const InternalRegister = lazy(() => import("./pages/InternalRegister"));
 const ManualBoxPage = lazy(() => import("./pages/ManualBoxPage"));
 const CertificateNumbering = lazy(() => import("./pages/Certificatenumbering"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const ArchivedRecords = lazy(() => import("./pages/ArchivedRecords"));
 const PlannerDashboard = lazy(() => import("./pages/PlannerDashboard"));
 const CustomerDashboard = lazy(() => import("./pages/CustomerDashboard"));
 const Production = lazy(() => import("./pages/Production"));
@@ -214,6 +215,14 @@ function App() {
                 element={
                   <ProtectedRoute allowedRoles={["ADMIN"]}>
                     <AdminDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/archived-records"
+                element={
+                  <ProtectedRoute allowedRoles={["ADMIN"]}>
+                    <ArchivedRecords />
                   </ProtectedRoute>
                 }
               />
