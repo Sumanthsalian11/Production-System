@@ -1,12 +1,43 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import Swal from "sweetalert2";
 import BASE_URL from "../config/api";
 
 const tabs = [
   { id: "indents", label: "Stationary Indents", type: "indent" },
-  { id: "orders", label: "Orders", type: "order" },
+  { id: "orders", label: "Order Management", type: "order" },
   { id: "workOrders", label: "Planning", type: "planning" }
 ];
+
+const ARCHIVE_CSS = `
+  .archive-page { --archive-teal: #0b3a45; --archive-teal-mid: #0f5560; --archive-coral: #e4572e; --archive-line: #e3e7ec; --archive-muted: #697586; color: #1f2937; font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .archive-page .archive-heading { display: flex; align-items: center; gap: 12px; }
+  .archive-page .archive-heading-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 10px; color: var(--archive-teal); background: #e3f1f4; border: 1px solid #b9d6dd; font-size: 19px; }
+  .archive-page h3 { color: var(--archive-teal); font-weight: 750; letter-spacing: -.25px; }
+  .archive-page .archive-subtitle { color: var(--archive-muted); font-size: 13px; }
+  .archive-page .nav-tabs { justify-content: center; border-bottom: 0; gap: 10px; margin-bottom: 18px !important; }
+  .archive-page .nav-tabs .nav-link { color: #566273; background: #fff; border: 1px solid #dce4e8; border-radius: 9px; font-size: 13px; font-weight: 700; padding: 10px 18px; box-shadow: 0 3px 9px rgba(11,58,69,.10); transition: transform .15s ease, box-shadow .15s ease, background .15s ease; }
+  .archive-page .nav-tabs .nav-link:hover { color: var(--archive-teal); background: #f4f8f9; border-color: #b9d6dd; box-shadow: 0 5px 13px rgba(11,58,69,.16); transform: translateY(-1px); }
+  .archive-page .nav-tabs .nav-link.active { color: #fff; background: linear-gradient(135deg, var(--archive-teal), var(--archive-teal-mid)); border-color: var(--archive-teal); box-shadow: 0 5px 14px rgba(11,58,69,.24), inset 0 -3px 0 var(--archive-coral); }
+  .archive-page .archive-filter-panel { padding: 14px; margin-bottom: 14px; background: #fff; border: 1px solid var(--archive-line); border-radius: 10px; box-shadow: 0 2px 8px rgba(16,24,40,.045); }
+  .archive-page .form-label { color: var(--archive-teal); font-size: 11.5px; font-weight: 700; }
+  .archive-page .form-control, .archive-page .form-select { min-height: 36px; border-color: #cfd6de; border-radius: 6px; color: #1f2937; font-size: 12.5px; box-shadow: none; }
+  .archive-page .form-control:focus, .archive-page .form-select:focus { border-color: var(--archive-teal-mid); box-shadow: 0 0 0 3px rgba(15,85,96,.12); }
+  .archive-page .card { border: 1px solid var(--archive-line); border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(16,24,40,.06) !important; }
+  .archive-page .card-header { padding: 11px 14px; color: #fff; background: linear-gradient(90deg, var(--archive-teal), var(--archive-teal-mid)); border-bottom: 2px solid var(--archive-coral); font-size: 13px; letter-spacing: .2px; }
+  .archive-page .table { color: #263442; font-size: 11.5px; }
+  .archive-page .table thead th, .archive-page .table thead.table-dark th { position: sticky; top: 0; z-index: 2; padding: 8px 9px; color: #fff; background: var(--archive-teal) !important; border-color: #28606a; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .archive-page .table tbody td, .archive-page .table tbody th { padding: 7px 9px; border-color: #e7ebef; vertical-align: middle; }
+  .archive-page .archive-long-text { overflow-wrap: anywhere; white-space: normal; }
+  .archive-page .archive-expand-text { display: inline-block; margin-left: 4px; padding: 0; border: 0; color: var(--archive-teal-mid); background: transparent; font-size: 10px; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+  .archive-page .table tbody tr:hover > * { background: #fff3ed; }
+  .archive-page .table .btn-primary { color: #fff; background: var(--archive-coral); border-color: var(--archive-coral); font-weight: 650; }
+  .archive-page .table .btn-primary:hover { background: #c94a27; border-color: #c94a27; }
+  .archive-page .table .btn-outline-secondary { color: var(--archive-teal); border-color: #b9d6dd; }
+  .archive-page .table .btn-outline-secondary:hover { color: var(--archive-teal); background: #e3f1f4; border-color: var(--archive-teal-mid); }
+  .archive-page .table .badge { font-weight: 650; }
+  .archive-page .alert { border-radius: 8px; font-size: 13px; }
+`;
 
 const flattenRecord = (value, prefix = "", result = {}) => {
   Object.entries(value || {}).forEach(([key, item]) => {
@@ -31,11 +62,25 @@ const displayValue = (value) => {
   return String(value);
 };
 
+function ExpandableText({ value, limit = 36 }) {
+  const [expanded, setExpanded] = useState(false);
+  const text = displayValue(value);
+  if (text.length <= limit) return text;
+  return (
+    <span className="archive-long-text">
+      {expanded ? text : `${text.slice(0, limit)}…`}
+      <button type="button" className="archive-expand-text" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
+        {expanded ? "Less" : "More"}
+      </button>
+    </span>
+  );
+}
+
 const formatDate = (value, withTime = false) => value
   ? new Date(value).toLocaleString("en-IN", withTime ? undefined : { dateStyle: "medium" })
   : "—";
 
-function ArchivedOrdersTable({ rows, busyId, onRestore }) {
+function ArchivedOrdersTable({ rows, busyId, onRestore, onDelete }) {
   return (
     <div className="card shadow-lg mb-4">
       <div className="card-header text-center"><strong>Archived Customer Orders</strong></div>
@@ -43,17 +88,17 @@ function ArchivedOrdersTable({ rows, busyId, onRestore }) {
         <table className="table table-striped table-bordered table-hover align-middle text-center mb-0 small" style={{ minWidth: "3200px" }}>
           <thead className="table-dark sticky-top">
             <tr>
-              <th>Ticket No</th><th>PO No</th><th>Order Date</th><th>Expected Date</th><th>Product Code</th><th>Product Type</th>
+              <th>Action</th><th>Ticket No</th><th>PO No</th><th>Order Date</th><th>Expected Date</th><th>Product Code</th><th>Product Type</th>
               <th>Description</th><th>Customer</th><th>Job Size</th><th>Lamination</th><th>Finish</th><th>Job No</th><th>Sample Type</th>
               <th>Artwork</th><th>Specification</th><th>Paper</th><th>GSM</th><th>Order Qty</th><th>Waste %</th><th>Estimated Cost</th>
               <th>Location</th><th>Order Type</th><th>Order Nature</th><th>Supplier Name</th><th>Remarks</th><th>Attachment</th>
-              <th>User</th><th>User Location</th><th>Color Front</th><th>Color Back</th><th>Waste Qty</th><th>Ink Details</th>
-              <th>Item PDF</th><th>Source</th><th>Indent No</th><th>Status</th><th>Created At</th><th>Archived At</th><th>Archived By</th><th>Action</th>
+              <th>User</th><th>User Location</th><th>Indent No</th><th>Archived At</th><th>Archived By</th>
             </tr>
           </thead>
           <tbody>
-            {!rows.length ? <tr><td colSpan="40" className="p-4 text-center text-muted">No Orders Found</td></tr> : rows.map((order) => (
+            {!rows.length ? <tr><td colSpan="32" className="p-4 text-center text-muted">No Orders Found</td></tr> : rows.map((order) => (
               <tr key={order._id}>
+                <td><div className="d-inline-flex gap-1"><button className="btn btn-sm btn-primary" disabled={busyId === order._id} onClick={() => onRestore("order", order._id)}>{busyId === order._id ? "Working…" : "Restore"}</button><button className="btn btn-sm btn-danger" disabled={busyId === order._id} onClick={() => onDelete("order", order._id)}>{busyId === order._id ? "Working…" : "Delete"}</button></div></td>
                 <td className="fw-bold">{order.ticketNo || "-"}</td>
                 <td className="fw-bold text-primary">{order.purchaseOrderNo || "-"}</td>
                 <td>{formatDate(order.poDate)}</td>
@@ -61,25 +106,22 @@ function ArchivedOrdersTable({ rows, busyId, onRestore }) {
                   ? order.locationSplits.map((split) => `${split.locationName || "-"}: ${formatDate(split.deliveryDate)}`).join(" | ")
                   : formatDate(order.expectedDeliveryDate)}</td>
                 <td className="fw-semibold">{displayValue(order.productCode)}</td>
-                <td>{displayValue(order.materialType)}</td><td>{displayValue(order.description)}</td><td>{displayValue(order.customerName)}</td>
+                <td><ExpandableText value={order.materialType} /></td><td><ExpandableText value={order.description} limit={42} /></td><td><ExpandableText value={order.customerName} /></td>
                 <td>{displayValue(order.jobSize)}</td><td>{displayValue(order.lamination)}</td><td>{displayValue(order.finish)}</td>
                 <td>{displayValue(order.jobNo)}</td><td>{displayValue(order.sampleType)}</td>
                 <td>{order.artwork?.fileName || (order.artwork?.filePath ? "Available" : "—")}</td>
-                <td>{displayValue(order.specification)}</td>
+                <td><ExpandableText value={order.specification} limit={42} /></td>
                 <td>{[order.paperGroup, order.paperSize, order.millName].filter(Boolean).join(" / ") || "—"}</td>
                 <td>{displayValue(order.gsm)}</td><td className="fw-bold">{displayValue(order.quantity)}{order.supplierSplits?.length > 1 && <div className="fw-normal">{order.supplierSplits.map((split) => split.quantity).join(", ")}</div>}</td>
                 <td>{order.supplierSplits?.length > 1 ? <><div>{order.supplierSplits.map((split) => `${Number(split.wastePct || 0).toFixed(2)}%`).join(", ")}</div><div className="fw-bold">Total: {Number(order.orderWastePct || 0).toFixed(2)}%</div></> : `${Number(order.orderWastePct || 0).toFixed(2)}%`}</td>
                 <td>{order.estimatedCost ? Number(order.estimatedCost).toLocaleString("en-IN") : "—"}</td>
                 <td>{order.location?.locationName || "—"}</td>
                 <td><span className={`badge ${order.orderType === "Inhouse" ? "bg-primary" : order.orderType === "Out Source" ? "bg-warning text-dark" : "bg-info text-dark"}`}>{order.orderType || "—"}</span></td>
-                <td>{displayValue(order.orderNature)}</td><td>{displayValue(order.remarks)}</td><td>{displayValue(order.remarks2)}</td>
+                <td><ExpandableText value={order.orderNature} /></td><td><ExpandableText value={order.remarks} limit={42} /></td><td><ExpandableText value={order.remarks2} limit={42} /></td>
                 <td>{order.attachment ? <a href={`${BASE_URL}/uploads/${order.attachment}`} target="_blank" rel="noreferrer" className="btn btn-sm btn-info">View</a> : "—"}</td>
                 <td>{order.user || "System"}</td><td>{order.userLocations?.join(", ") || "—"}</td>
-                <td>{displayValue(order.colorFront)}</td><td>{displayValue(order.colorBack)}</td><td>{displayValue(order.wasteQty)}</td>
-                <td>{displayValue(order.inkDetails)}</td><td>{displayValue(order.itemPdfPath)}</td><td>{displayValue(order.source)}</td>
-                <td>{displayValue(order.indentNo)}</td><td>{displayValue(order.status)}</td><td>{formatDate(order.createdAt, true)}</td>
+                <td>{displayValue(order.indentNo)}</td>
                 <td>{formatDate(order.archivedAt, true)}</td><td>{displayValue(order.archivedBy)}</td>
-                <td><button className="btn btn-sm btn-primary" disabled={busyId === order._id} onClick={() => onRestore("order", order._id)}>{busyId === order._id ? "Restoring…" : "Restore"}</button></td>
               </tr>
             ))}
           </tbody>
@@ -89,39 +131,39 @@ function ArchivedOrdersTable({ rows, busyId, onRestore }) {
   );
 }
 
-function ArchivedIndentsTable({ rows, busyId, onRestore }) {
+function ArchivedIndentsTable({ rows, busyId, onRestore, onDelete }) {
   return (
     <div className="card shadow-lg mb-4">
       <div className="card-header text-center"><strong>Archived Stationary Indents</strong></div>
       <div className="table-responsive" style={{ maxHeight: "420px", overflowY: "auto" }}>
         <table className="table border-black table-bordered table-hover align-middle text-center bg-white mb-0 small" style={{ minWidth: 2600 }}>
           <thead className="table-dark sticky-top"><tr>
-            <th>Indent No</th><th>Product Code</th><th>Description</th><th>Customer</th><th>Delivery Date</th><th>Product Type</th><th>Qty</th>
+            <th>Action</th><th>Indent No</th><th>Product Code</th><th>Description</th><th>Customer</th><th>Delivery Date</th><th>Product Type</th><th>Qty</th>
             <th>Requested Location</th><th>Lamination</th><th>Finish</th><th>Group</th><th>GSM</th><th>Job No</th><th>SO No</th><th>SO Date</th>
             <th>Sample Type</th><th>Product Family</th><th>Physical Reference</th><th>Expected Order Value</th><th>Costing Confirmation</th>
             <th>Customer PO No</th><th>Customer PO Date</th><th>Type of Billing</th><th>Customer Copy</th><th>Artwork</th><th>Status</th>
-            <th>Remarks</th><th>Specification</th><th>Requested By</th><th>Requested At</th><th>User Location</th><th>Archived At</th><th>Archived By</th><th>Action</th>
+            <th>Remarks</th><th>Specification</th><th>Requested By</th><th>Requested At</th><th>User Location</th><th>Archived At</th><th>Archived By</th>
           </tr></thead>
           <tbody>
             {!rows.length ? <tr><td colSpan="34" className="text-center text-muted py-4">No Indents Found</td></tr> : rows.map((indent) => {
               const item = indent.items?.[0] || {};
               return <tr key={indent._id}>
+                <td><div className="d-inline-flex gap-1"><button className="btn btn-sm btn-primary" disabled={busyId === indent._id} onClick={() => onRestore("indent", indent._id)}>{busyId === indent._id ? "Working…" : "Restore"}</button><button className="btn btn-sm btn-danger" disabled={busyId === indent._id} onClick={() => onDelete("indent", indent._id)}>{busyId === indent._id ? "Working…" : "Delete"}</button></div></td>
                 <td className="fw-bold text-primary">{displayValue(indent.indentNo)}</td><td className="fw-semibold">{displayValue(item.productCode)}</td>
-                <td>{displayValue(item.description)}</td><td>{displayValue(item.customerName)}</td><td>{formatDate(item.deliveryDate)}</td>
+                <td><ExpandableText value={item.description} limit={42} /></td><td><ExpandableText value={item.customerName} /></td><td>{formatDate(item.deliveryDate)}</td>
                 <td>{displayValue(item.materialType)}</td><td className="fw-semibold">{displayValue(item.quantity)}</td>
                 <td>{indent.location?.locationName || "—"}</td><td>{displayValue(item.lamination)}</td><td>{displayValue(item.finish)}</td>
                 <td>{displayValue(item.paperGroup)}</td><td>{displayValue(item.gsm)}</td><td>{displayValue(item.jobNo)}</td>
                 <td>{displayValue(item.soNo)}</td><td>{formatDate(item.soDate)}</td><td>{displayValue(item.sampleType)}</td>
-                <td>{displayValue(item.productFamily)}</td><td>{displayValue(item.physicalReference)}</td>
+                <td><ExpandableText value={item.productFamily} /></td><td><ExpandableText value={item.physicalReference} limit={42} /></td>
                 <td>{item.expectedOrderValue ? Number(item.expectedOrderValue).toLocaleString("en-IN") : "—"}</td>
                 <td>{displayValue(item.costingConfirmation)}</td><td>{displayValue(item.customerPoNo)}</td><td>{formatDate(item.customerPoDate)}</td>
-                <td>{displayValue(item.typeOfBilling)}</td>
+                <td><ExpandableText value={item.typeOfBilling} /></td>
                 <td>{item.customerCopy?.filePath ? <a href={`${BASE_URL}${item.customerCopy.filePath}`} target="_blank" rel="noreferrer">View</a> : "—"}</td>
                 <td>{item.artwork?.filePath ? <a href={`${BASE_URL}${item.artwork.filePath}`} target="_blank" rel="noreferrer">View</a> : (item.artworkVersions || []).map((v) => `v${v.version} ${v.status}`).join(", ") || "—"}</td>
-                <td>{displayValue(indent.status)}</td><td>{displayValue(item.remark)}</td><td>{displayValue(item.specification)}</td>
+                <td>{displayValue(indent.status)}</td><td><ExpandableText value={item.remark} limit={42} /></td><td><ExpandableText value={item.specification} limit={42} /></td>
                 <td>{indent.user || "System"}</td><td>{formatDate(indent.createdAt, true)}</td><td>{indent.userLocations?.join(", ") || "—"}</td>
                 <td>{formatDate(indent.archivedAt, true)}</td><td>{displayValue(indent.archivedBy)}</td>
-                <td><button className="btn btn-sm btn-primary" disabled={busyId === indent._id} onClick={() => onRestore("indent", indent._id)}>{busyId === indent._id ? "Restoring…" : "Restore"}</button></td>
               </tr>;
             })}
           </tbody>
@@ -137,37 +179,38 @@ const joinMachineValues = (workOrder, field) => (workOrder.machines || []).map((
   return value === true ? "Yes" : value === false ? "No" : value || "";
 }).filter(Boolean).join(", ") || "—";
 
-function ArchivedPlanningTable({ rows, busyId, onRestore }) {
+function ArchivedPlanningTable({ rows, busyId, onRestore, onDelete }) {
   return (
     <div className="card shadow-lg mb-4">
       <div className="card-header text-center"><strong>Archived Planning Work Orders</strong></div>
       <div className="table-responsive" style={{ maxHeight: "420px", overflowY: "auto" }}>
         <table className="table table-striped table-bordered table-hover align-middle text-center mb-0 small" style={{ minWidth: 3000 }}>
           <thead className="table-dark sticky-top"><tr>
-            <th>SL No</th><th>WO No</th><th>Product Code</th><th>PO No</th><th>Priority</th><th>Customer Name</th><th>Product Type</th>
+            <th>Action</th><th>SL No</th><th>WO No</th><th>Product Code</th><th>PO No</th><th>Priority</th><th>Customer Name</th><th>Product Type</th>
             <th>Job Description</th><th>WO Date</th><th>Location</th><th>Expected Date</th><th>Activity</th><th>Machines</th><th>Color Front</th><th>Color Back</th>
             <th>Inches</th><th>Slit Number</th><th>Booklet</th><th>Paper Code</th><th>Description</th><th>Group Description</th><th>Mill Name</th>
             <th>GSM</th><th>Paper Size</th><th>Paper Qty</th><th>Order Qty</th><th>Waste %</th><th>Total Qty</th><th>Job Size</th><th>UPS</th>
             <th>Impression Front</th><th>Impression Back</th><th>Total Impression</th><th>Ink Details</th><th>Remarks</th><th>Dispatch Location</th>
-            <th>Quantity in Box</th><th>View PDF</th><th>Planning</th><th>User Locations</th><th>Archived At</th><th>Archived By</th><th>Action</th>
+            <th>Quantity in Box</th><th>View PDF</th><th>Planning</th><th>User Locations</th><th>Archived At</th><th>Archived By</th>
           </tr></thead>
           <tbody>
             {!rows.length ? <tr><td colSpan="43" className="text-center text-muted py-4">No Work Orders Found</td></tr> : rows.map((workOrder) => (
               <tr key={workOrder._id}>
+                <td><div className="d-inline-flex gap-1"><button className="btn btn-sm btn-primary" disabled={busyId === workOrder._id} onClick={() => onRestore("planning", workOrder._id)}>{busyId === workOrder._id ? "Working…" : "Restore"}</button><button className="btn btn-sm btn-danger" disabled={busyId === workOrder._id} onClick={() => onDelete("planning", workOrder._id)}>{busyId === workOrder._id ? "Working…" : "Delete"}</button></div></td>
                 <td>{displayValue(workOrder.slNo)}</td><td className="fw-bold">{displayValue(workOrder.efiWoNumber)}</td>
                 <td className="font-monospace fw-bold text-primary">{displayValue(workOrder.productCode)}</td><td>{displayValue(workOrder.purchaseOrderNo)}</td>
                 <td>{displayValue(workOrder.priority)}</td><td>{displayValue(workOrder.customer?.name || workOrder.customer)}</td><td>{displayValue(workOrder.productType)}</td>
-                <td>{displayValue(workOrder.productName)}</td><td>{formatDate(workOrder.createdAt)}</td>
+                <td><ExpandableText value={workOrder.productName} limit={42} /></td><td>{formatDate(workOrder.createdAt)}</td>
                 <td>{workOrder.locationSplits?.length > 1 ? workOrder.locationSplits.map((split) => split.locationName).filter(Boolean).join(", ") : displayValue(workOrder.location)}</td>
                 <td>{workOrder.locationSplits?.length > 1 ? workOrder.locationSplits.map((split) => `${split.locationName || "-"}: ${formatDate(split.deliveryDate)}`).join(" | ") : formatDate(workOrder.expectedDeliveryDate)}</td>
-                <td>{joinMachineValues(workOrder, "activityId")}</td><td>{joinMachineValues(workOrder, "machineId")}</td>
+                <td><ExpandableText value={joinMachineValues(workOrder, "activityId")} /></td><td><ExpandableText value={joinMachineValues(workOrder, "machineId")} /></td>
                 <td>{displayValue(workOrder.colorFront)}</td><td>{displayValue(workOrder.colorBack)}</td>
                 <td>{joinMachineValues(workOrder, "inches")}</td><td>{joinMachineValues(workOrder, "slitNumber")}</td>
                 <td>{joinMachineValues(workOrder, "isBooklet")}</td>
-                <td>{(workOrder.materials || []).map((material) => material.materialCode).filter(Boolean).join(", ") || "—"}</td>
-                <td>{(workOrder.materials || []).map((material) => material.materialDescription).filter(Boolean).join(", ") || "—"}</td>
-                <td>{(workOrder.materials || []).map((material) => material.materialGroupDescription).filter(Boolean).join(", ") || "—"}</td>
-                <td>{(workOrder.materials || []).map((material) => material.mill).filter(Boolean).join(", ") || "—"}</td>
+                <td><ExpandableText value={(workOrder.materials || []).map((material) => material.materialCode).filter(Boolean).join(", ")} /></td>
+                <td><ExpandableText value={(workOrder.materials || []).map((material) => material.materialDescription).filter(Boolean).join(", ")} limit={42} /></td>
+                <td><ExpandableText value={(workOrder.materials || []).map((material) => material.materialGroupDescription).filter(Boolean).join(", ")} limit={42} /></td>
+                <td><ExpandableText value={(workOrder.materials || []).map((material) => material.mill).filter(Boolean).join(", ")} /></td>
                 <td>{(workOrder.materials || []).map((material) => material.gsm).filter(Boolean).join(", ") || "—"}</td>
                 <td>{(workOrder.materials || []).map((material) => material.paperSize).filter(Boolean).join(", ") || "—"}</td>
                 <td>{(workOrder.materials || []).map((material) => material.paperQty).filter((value) => value != null).join(", ") || "—"}</td>
@@ -176,12 +219,11 @@ function ArchivedPlanningTable({ rows, busyId, onRestore }) {
                 <td>{`${displayValue(workOrder.impFront)} ${joinMachineValues(workOrder, "impFront")}`.trim()}</td>
                 <td>{`${displayValue(workOrder.impBack)} ${joinMachineValues(workOrder, "impBack")}`.trim()}</td>
                 <td>{`${displayValue(workOrder.totalImp)} ${joinMachineValues(workOrder, "totalImp")}`.trim()}</td>
-                <td>{displayValue(workOrder.inkDetails)}</td><td>{displayValue(workOrder.remarks)}</td><td>{displayValue(workOrder.dispatchLocation)}</td>
+                <td><ExpandableText value={workOrder.inkDetails} limit={42} /></td><td><ExpandableText value={workOrder.remarks} limit={42} /></td><td><ExpandableText value={workOrder.dispatchLocation} /></td>
                 <td>{displayValue(workOrder.boxQty)}</td>
                 <td>{workOrder.itemPdfPath ? <a href={`${BASE_URL}${workOrder.itemPdfPath}`} target="_blank" rel="noreferrer">View</a> : "—"}</td>
                 <td>{workOrder.planningUser ? `${workOrder.planningUser} - ${formatDate(workOrder.createdAt)}` : "—"}</td>
                 <td>{workOrder.userLocations?.join(", ") || "—"}</td><td>{formatDate(workOrder.archivedAt, true)}</td><td>{displayValue(workOrder.archivedBy)}</td>
-                <td><button className="btn btn-sm btn-primary" disabled={busyId === workOrder._id} onClick={() => onRestore("planning", workOrder._id)}>{busyId === workOrder._id ? "Restoring…" : "Restore"}</button></td>
               </tr>
             ))}
           </tbody>
@@ -246,6 +288,17 @@ export default function ArchivedRecords() {
   useEffect(() => { load(); }, [load]);
 
   const restore = async (type, id) => {
+    const confirmation = await Swal.fire({
+      title: "Restore archived record?",
+      text: "This will return the record to its original screen.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Restore",
+      confirmButtonColor: "#2563eb",
+      cancelButtonColor: "#64748b"
+    });
+    if (!confirmation.isConfirmed) return;
+
     setBusyId(id);
     try {
       await axios.patch(`${BASE_URL}/api/archives/${type}/${id}/restore`, {}, {
@@ -254,6 +307,30 @@ export default function ArchivedRecords() {
       await load();
     } catch (err) {
       setError(err.response?.data?.message || "Could not restore record.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const deleteArchived = async (type, id) => {
+    const confirmation = await Swal.fire({
+      title: "Delete archived record?",
+      text: "This permanently deletes the record and cannot be undone.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Delete permanently",
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#64748b"
+    });
+    if (!confirmation.isConfirmed) return;
+    setBusyId(id);
+    try {
+      await axios.delete(`${BASE_URL}/api/archives/${type}/${id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not delete archived record.");
     } finally {
       setBusyId("");
     }
@@ -326,14 +403,8 @@ export default function ArchivedRecords() {
   }), [records.workOrders, woNoSearch, woProductSearch, woMachineSearch, woCustomerSearch, woLocationSearch, plannerSearch, search, statusFilter, woFrom, woTo, archivedFrom, archivedTo]);
 
   return (
-    <div className="container-fluid py-4">
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <div>
-          <h3 className="mb-1">Archived Records</h3>
-          <div className="text-muted">Restore records to return them to their original screens.</div>
-        </div>
-        <button className="btn btn-outline-secondary" onClick={load} disabled={loading}>Refresh</button>
-      </div>
+    <div className="archive-page container-fluid py-4">
+      <style>{ARCHIVE_CSS}</style>
       <ul className="nav nav-tabs mb-3">
         {tabs.map((item) => (
           <li className="nav-item" key={item.id}>
@@ -344,7 +415,7 @@ export default function ArchivedRecords() {
         ))}
       </ul>
       {activeTab === "orders" ? (
-        <div className="row g-2 align-items-end mb-3">
+        <div className="row g-2 align-items-end archive-filter-panel">
           {[
             ["PO Number", poSearch, setPoSearch, "text"],
             ["Ticket No", ticketSearch, setTicketSearch, "text"],
@@ -386,7 +457,7 @@ export default function ArchivedRecords() {
           </div>
         </div>
       ) : activeTab === "indents" ? (
-        <div className="row g-2 align-items-end mb-3">
+        <div className="row g-2 align-items-end archive-filter-panel">
           {[
             ["Search All Fields", search, setSearch],
             ["Indent No", indentNoSearch, setIndentNoSearch],
@@ -405,7 +476,7 @@ export default function ArchivedRecords() {
           <div className="col-6 col-lg-2"><button className="btn btn-outline-secondary w-100" onClick={() => { setSearch(""); setIndentNoSearch(""); setIndentProductSearch(""); setIndentCustomerSearch(""); setIndenterSearch(""); setIndentLocationSearch(""); setIndentFrom(""); setIndentTo(""); setArchivedFrom(""); setArchivedTo(""); setStatusFilter(""); }}>Clear</button></div>
         </div>
       ) : activeTab === "workOrders" ? (
-        <div className="row g-2 align-items-end mb-3">
+        <div className="row g-2 align-items-end archive-filter-panel">
           {[
             ["Search All Fields", search, setSearch],
             ["WO Number", woNoSearch, setWoNoSearch],
@@ -425,7 +496,7 @@ export default function ArchivedRecords() {
           <div className="col-6 col-lg-2"><button className="btn btn-outline-secondary w-100" onClick={() => { setSearch(""); setWoNoSearch(""); setWoProductSearch(""); setWoMachineSearch(""); setWoCustomerSearch(""); setWoLocationSearch(""); setPlannerSearch(""); setWoFrom(""); setWoTo(""); setArchivedFrom(""); setArchivedTo(""); setStatusFilter(""); }}>Clear</button></div>
         </div>
       ) : (
-        <div className="row g-2 align-items-end mb-3">
+        <div className="row g-2 align-items-end archive-filter-panel">
           <div className="col-12 col-md-5">
             <label className="form-label mb-1">Search</label>
             <input className="form-control" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search archived records" />
@@ -454,15 +525,15 @@ export default function ArchivedRecords() {
       )}
       {error && <div className="alert alert-danger">{error}</div>}
       {loading ? <div className="p-4 text-center">Loading archive…</div> : activeTab === "orders" ? (
-        <ArchivedOrdersTable rows={filteredOrders} busyId={busyId} onRestore={restore} />
+        <ArchivedOrdersTable rows={filteredOrders} busyId={busyId} onRestore={restore} onDelete={deleteArchived} />
       ) : activeTab === "indents" ? (
-        <ArchivedIndentsTable rows={filteredIndents} busyId={busyId} onRestore={restore} />
+        <ArchivedIndentsTable rows={filteredIndents} busyId={busyId} onRestore={restore} onDelete={deleteArchived} />
       ) : activeTab === "workOrders" ? (
-        <ArchivedPlanningTable rows={filteredPlanning} busyId={busyId} onRestore={restore} />
+        <ArchivedPlanningTable rows={filteredPlanning} busyId={busyId} onRestore={restore} onDelete={deleteArchived} />
       ) : (
         <div className="table-responsive bg-white rounded shadow-sm">
           <table className="table table-hover align-middle mb-0">
-            <thead><tr><th>Record</th><th>Customer / Supplier</th><th>Quantity</th><th>Archived</th><th>Archived By</th><th>Full Record</th><th></th></tr></thead>
+            <thead><tr><th>Action</th><th>Record</th><th>Customer / Supplier</th><th>Quantity</th><th>Archived</th><th>Archived By</th><th>Full Record</th></tr></thead>
             <tbody>
               {filteredRows.map(({ row, values }) => {
                 const record = activeTab === "indents"
@@ -481,6 +552,16 @@ export default function ArchivedRecords() {
                 return (
                   <Fragment key={row._id}>
                     <tr key={row._id}>
+                      <td>
+                        <div className="d-inline-flex gap-1">
+                          <button className="btn btn-sm btn-primary" disabled={busyId === row._id} onClick={() => restore(tab.type, row._id)}>
+                            {busyId === row._id ? "Working…" : "Restore"}
+                          </button>
+                          <button className="btn btn-sm btn-danger" disabled={busyId === row._id} onClick={() => deleteArchived(tab.type, row._id)}>
+                            {busyId === row._id ? "Working…" : "Delete"}
+                          </button>
+                        </div>
+                      </td>
                       <td>{record}</td>
                       <td>{customer || "—"}</td>
                       <td>{quantity ?? "—"}</td>
@@ -489,11 +570,6 @@ export default function ArchivedRecords() {
                       <td>
                         <button className="btn btn-sm btn-outline-secondary" onClick={() => setExpandedId(isExpanded ? "" : row._id)}>
                           {isExpanded ? "Hide" : "View"}
-                        </button>
-                      </td>
-                      <td className="text-end">
-                        <button className="btn btn-sm btn-primary" disabled={busyId === row._id} onClick={() => restore(tab.type, row._id)}>
-                          {busyId === row._id ? "Restoring…" : "Restore"}
                         </button>
                       </td>
                     </tr>

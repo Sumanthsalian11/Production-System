@@ -47,4 +47,17 @@ router.patch("/:type/:id/restore", async (req, res) => {
   }
 });
 
+router.delete("/:type/:id", async (req, res) => {
+  try {
+    const models = { indent: IndentRequest, order: CustomerOrder, planning: WorkOrder };
+    const Model = models[req.params.type];
+    if (!Model) return res.status(400).json({ message: "Invalid archive type" });
+    const record = await Model.findOneAndDelete({ _id: req.params.id, isArchived: true });
+    if (!record) return res.status(404).json({ message: "Archived record not found" });
+    res.json({ message: "Archived record permanently deleted" });
+  } catch (err) {
+    res.status(500).json({ message: "Could not delete archived record" });
+  }
+});
+
 module.exports = router;
