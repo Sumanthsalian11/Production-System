@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const WorkOrder = require("../models/WorkOrder");
 const CustomerOrder = require("../models/CustomerOrder");
+const PrintingInstruction = require("../models/Print");
 const authMiddleware = require("../middleware/authMiddleware");
 
 const { autoScheduleWorkOrder } = require("../controllers/scheduleController");
@@ -107,6 +108,20 @@ router.get("/paged", authMiddleware, async (req, res) => {
         .lean(),
       cachedCount(filter)
     ]);
+
+    // Keep printingId as its existing ObjectId in the response. Resolve the
+    // ticket separately so older work orders also have their instruction ID
+    // available to the work order PDF.
+    const printingIds = items.map((wo) => wo.printingId).filter(Boolean);
+    if (printingIds.length) {
+      const instructions = await PrintingInstruction.find({ _id: { $in: printingIds } })
+        .select("ticketId")
+        .lean();
+      const ticketById = new Map(instructions.map((instruction) => [String(instruction._id), instruction.ticketId]));
+      items.forEach((wo) => {
+        wo.printingTicketId = ticketById.get(String(wo.printingId)) || "";
+      });
+    }
 
     res.json({ items, total, page, limit });
   } catch (err) {

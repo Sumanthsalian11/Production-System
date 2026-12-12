@@ -2178,7 +2178,9 @@ const getPdfRemarks = (wo) => {
             ],
             [
               "Product Code",
-              { content: wo.productCode ?? "-", styles: { fontStyle: "bold" }, colSpan: 3 }
+              { content: wo.productCode ?? "-", styles: { fontStyle: "bold" } },
+              "Ticket ID",
+              { content: wo.printingTicketId || "-", styles: { fontStyle: "bold" } }
             ]
           ],
           didParseCell: function (data) {
@@ -4264,22 +4266,32 @@ const getPdfRemarks = (wo) => {
                             {loc.locationName}
                           </option>
                         ))}
+                        <option value="__OTHER__">Other</option>
                       </select>
                     </PoField>
 
                     <PoField
                       className="col-12"
                       icon="bi-truck"
-                      label="Dispatch Location & Address"
+                      label={
+                        outerLabelLocationId === "__OTHER__"
+                          ? "Other Dispatch Location & Address"
+                          : "Dispatch Location & Address"
+                      }
                       area
                       filled={has(outerLabelForm.dispatchLocation)}
                     >
                       <textarea
                         name="dispatchLocation"
                         className="po-input"
-                        style={{ resize: "none", height: "80px" }}
+                        style={{ resize: "none", height: "80px", paddingTop: "24px" }}
                         rows={2}
                         value={outerLabelForm.dispatchLocation}
+                        placeholder={
+                          outerLabelLocationId === "__OTHER__"
+                            ? "Enter dispatch location and full address"
+                            : "Dispatch location and address"
+                        }
                         onChange={handleOuterLabelFormChange}
                       />
                     </PoField>
@@ -4518,6 +4530,7 @@ const getPdfRemarks = (wo) => {
                       <tr>
                         <th>Received Date</th>
                         <th>PO No</th>
+                        <th>Ticket ID</th>
                         <th>Customer</th>
                         <th>Job Description</th>
                         <th>Order Quantity</th>
@@ -4544,6 +4557,7 @@ const getPdfRemarks = (wo) => {
                           <tr key={order._id}>
                             <td>{order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-IN") : "-"}</td>
                             <td className="fw-bold">{order.purchaseOrderNo || "-"}</td>
+                            <td className="fw-bold">{order.ticketId || "-"}</td>
                             <td
   className={expandedCell === order._id + "pcust" ? "expanded" : "truncate"}
   onClick={() =>
@@ -5049,6 +5063,21 @@ const getPdfRemarks = (wo) => {
                           <h5 className="wo-title">Activity &amp; paper</h5>
                         </div>
                       </div>
+                      <span
+                        style={{
+                          marginLeft: "auto",
+                          marginRight: 12,
+                          padding: "6px 12px",
+                          borderRadius: 8,
+                          background: "#fff3bf",
+                          border: "1px solid #f0c94d",
+                          color: "#6b4e00",
+                          fontWeight: 800,
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        Total Qty: {workOrderForm.totalQty || 0}
+                      </span>
                       <button type="button" className="wo-close" onClick={handleCancelRowModal} aria-label="Close">
                         ✕
                       </button>
@@ -5329,10 +5358,6 @@ const getPdfRemarks = (wo) => {
                             />
                           </PoField>
 
-                          <div className="wo-info s2">
-                            <span>Total qty</span>
-                            <b className="wo-accent">{workOrderForm.totalQty || 0}</b>
-                          </div>
                         </div>
 
                         {(r.extraMaterials || []).map((em, mIdx) => (
