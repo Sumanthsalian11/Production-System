@@ -225,6 +225,20 @@ const BLANK_ITEM = {
   colorFront: "", colorBack: "", wasteQty: "5", jobSize: "", inkDetails: "CMYK"
 };
 
+const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const showCheckTrail = (ind) => {
+  const rows = [...(ind.checkTrail || [])]
+    .reverse()
+    .map((t) => `<tr><td>${escHtml(new Date(t.at).toLocaleString("en-IN"))}</td><td>${escHtml(t.by)}</td><td>${escHtml(t.from || "No pending")} &rarr; ${escHtml(t.to || "Cleared")}</td><td>${escHtml(t.remark || "-")}</td></tr>`)
+    .join("");
+  Swal.fire({
+    titleText: "Status history - " + ind.indentNo,
+    width: 800,
+    html: `<table class="table table-bordered table-sm" style="font-size:12px"><thead><tr><th>Date</th><th>By</th><th>Change</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>`
+  });
+};
+
 function NewIndent() {
   const [locations, setLocations] = useState([]);
   const [woTrees, setWoTrees] = useState({}); // stage tree + completion per work order
@@ -1658,6 +1672,8 @@ specification: "Specification",
     }
     const data = rows.map((ind) => ({
       "Indent No": ind.indentNo,
+      Status: ind.status,
+      "Pending From": ind.checkStatus || "",
       "Product Code": ind.items?.[0]?.productCode,
       Description: ind.items?.[0]?.description,
       Customer: ind.items?.[0]?.customerName,
@@ -1665,7 +1681,7 @@ specification: "Specification",
       Quantity: ind.items?.[0]?.quantity,
 
       Location: ind.location?.locationName,
-      Status: ind.status,
+
       Stage: PIPE[typeKey(ind)][getStageIdx(ind)][1],
       "On Hold": ind.holdReason || "",
       Remark: ind.items?.[0]?.remark,
@@ -2999,8 +3015,8 @@ specification: "Specification",
         @media(max-width:768px){.trk-cards{flex-direction:column}.trk-card{min-width:0}}
 
         /* collapse Lamination (col 10) to Customer Copy (col 26) */
-        .saved-indents-table.collapse-extra thead th:nth-child(n+10):nth-child(-n+26),
-        .saved-indents-table.collapse-extra tbody td:nth-child(n+10):nth-child(-n+26) {
+        .saved-indents-table.collapse-extra thead th:nth-child(n+11):nth-child(-n+27),
+        .saved-indents-table.collapse-extra tbody td:nth-child(n+11):nth-child(-n+27) {
           display: none;
         }
 
@@ -4553,6 +4569,7 @@ specification: "Specification",
               <thead className="table-dark sticky-top">
                 <tr>
                   <th>Indent No</th>
+                  <th>Status</th>
                   <th>Track</th>
                   <th>Product Code</th>
                   <th>Description</th>
@@ -4580,7 +4597,6 @@ specification: "Specification",
                   <th>Type of Billing</th>
                   <th>Customer Copy</th>
                   <th>Artwork</th>
-                  <th>Status</th>
                   <th>Remarks</th>
                   <th>Specification</th>
                   <th>Requested By</th>
@@ -4608,6 +4624,21 @@ specification: "Specification",
                   filteredIndents.slice(0, 50).map((ind) => (
                     <tr key={ind._id}>
                       <td className="fw-bold text-primary">{ind.indentNo}</td>
+                      <td>
+                        <span className={`custom-badge ${
+                          ind.status === "PENDING_PO" ? "badge-pending" :
+                          ind.status === "APPROVED" ? "badge-approved" :
+                          ind.status === "REJECTED" ? "badge-rejected" : "badge-secondary"
+                        }`}>
+                          {ind.status}
+                        </span>
+                        {ind.checkStatus && (
+                          <div className="mt-1"><span className="custom-badge badge-pending">{ind.checkStatus}</span></div>
+                        )}
+                        {ind.checkTrail?.length > 0 && (
+                          <button type="button" className="btn-action-edit mt-1" onClick={() => showCheckTrail(ind)}>History</button>
+                        )}
+                      </td>
                       <td>
                         <button type="button" className="btn-action-edit text-nowrap" onClick={() => openTrackFor(ind)}>
                           <i className="bi bi-truck"></i> Track
@@ -4748,15 +4779,7 @@ specification: "Specification",
                         ) : "-"}
                       </td>
                     
-                      <td>
-                        <span className={`custom-badge ${
-                          ind.status === "PENDING_PO" ? "badge-pending" :
-                          ind.status === "APPROVED" ? "badge-approved" :
-                          ind.status === "REJECTED" ? "badge-rejected" : "badge-secondary"
-                        }`}>
-                          {ind.status}
-                        </span>
-                      </td>
+
                       <td
                         style={{
                           maxWidth: "180px",

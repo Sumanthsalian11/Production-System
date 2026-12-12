@@ -596,6 +596,10 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       return res.status(400).json({ message: "Indent already processed" });
     }
 
+    if (indent.checkStatus) {
+      return res.status(400).json({ message: `Order cannot be saved. Status is "${indent.checkStatus}".` });
+    }
+
     if (indent.infoState === "WAITING_INDENTER") {
       return res.status(400).json({ message: "Waiting for the indenter's reply to the info request." });
     }
@@ -1014,6 +1018,46 @@ router.put("/:id/track", authMiddleware, async (req, res) => {
 // =============================================
 // NEED MORE INFO (PO reviewer -> indenter)
 // =============================================
+router.put("/:id/check-status", authMiddleware, async (req, res) => {
+  try {
+    const status = String(req.body.status || "");
+    const remark = String(req.body.remark || "").trim().slice(0, 500);
+    if (!["", "Pending from Costing", "Pending from Finance"].includes(status)) {
+      return res.status(400).json({ message: "Unknown status" });
+    }
+    const me = await User.findById(req.user.id);
+    if (!me) return res.status(404).json({ message: "User not found" });
+
+    const indent = await IndentRequest.findById(req.params.id);
+    if (!indent) return res.status(404).json({ message: "Indent not found" });
+    if (!["PENDING_PO", "SAMPLE_REQUESTED", "APPROVED"].includes(indent.status)) {
+      return res.status(400).json({ message: "Status cannot be changed for this indent" });
+    }
+    if (status === (indent.checkStatus || "") && !remark) {
+      return res.status(400).json({ message: "Change the status or type a remark" });
+    }
+
+    const docs = [indent];
+    if (indent.groupId) {
+      docs.push(...(await IndentRequest.find({
+        isArchived: { $ne: true },
+        groupId: indent.groupId,
+        _id: { $ne: indent._id },
+        status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED", "APPROVED"] }
+      })));
+    }
+    for (const d of docs) {
+      d.checkTrail.push({ from: d.checkStatus || "", to: status, remark, by: me.name, at: new Date() });
+      d.checkStatus = status;
+      await d.save();
+    }
+    res.status(200).json({ message: "Status updated" });
+  } catch (err) {
+    console.error("CHECK STATUS ERROR:", err);
+    res.status(500).json({ message: "Error updating status" });
+  }
+});
+
 router.put("/:id/need-info", authMiddleware, async (req, res) => {
   try {
     const text = String(req.body.text || "").trim();

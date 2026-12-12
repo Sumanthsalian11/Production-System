@@ -404,7 +404,13 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
     const attachment = req.file ? req.file.filename : undefined;
     // order type changed on edit -> issue a fresh ticket number (IH_ / OS_)
     let newTicketNo;
-    const existing = await CustomerOrder.findById(req.params.id).select("orderType").lean();
+    const existing = await CustomerOrder.findById(req.params.id).select("orderType indentNo").lean();
+    if (existing?.indentNo) {
+      const pending = await IndentRequest.findOne({ indentNo: existing.indentNo, isArchived: { $ne: true } }).select("checkStatus").lean();
+      if (pending?.checkStatus) {
+        return res.status(400).json({ message: `Order cannot be saved. Status is "${pending.checkStatus}".` });
+      }
+    }
     if (existing && orderType && existing.orderType !== orderType) {
       const prefix = { Inhouse: "IH", "Out Source": "OS" }[orderType];
       if (prefix) {

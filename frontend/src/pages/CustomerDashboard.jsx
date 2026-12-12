@@ -214,6 +214,68 @@ const TRACK_STAGE_KEY = {
   "Dispatch": "dispatch"
 };
 
+const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const showCheckTrail = (ind) => {
+  const rows = [...(ind.checkTrail || [])]
+    .reverse()
+    .map((t) => `<tr><td>${escHtml(new Date(t.at).toLocaleString("en-IN"))}</td><td>${escHtml(t.by)}</td><td>${escHtml(t.from || "No pending")} &rarr; ${escHtml(t.to || "Cleared")}</td><td>${escHtml(t.remark || "-")}</td></tr>`)
+    .join("");
+  Swal.fire({
+    titleText: "Status history - " + ind.indentNo,
+    width: 800,
+    html: `<table class="table table-bordered table-sm" style="font-size:12px"><thead><tr><th>Date</th><th>By</th><th>Change</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>`
+  });
+};
+
+function StatusCheck({ indent, token, onSaved }) {
+  const [status, setStatus] = useState(indent.checkStatus || "");
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await axios.put(
+        `${BASE_URL}/api/newindent/${indent._id}/check-status`,
+        { status, remark },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setRemark("");
+      await onSaved();
+      Swal.fire({ icon: "success", title: "Status updated", width: "350px" });
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "Error", text: err.response?.data?.message || "Could not update status" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="po-section">Status Check</div>
+      <div className="row g-2 mb-2">
+        <div className="col-md-4">
+          <select id="checkStatusSelect" className="form-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">No pending</option>
+            <option value="Pending from Costing">Pending from Costing</option>
+            <option value="Pending from Finance">Pending from Finance</option>
+          </select>
+        </div>
+        <div className="col-md-4">
+          <input className="form-control" placeholder="Remark" value={remark} onChange={(e) => setRemark(e.target.value)} />
+        </div>
+        <div className="col-6 col-md-2">
+          <button type="button" className="btn btn-primary w-100" disabled={busy} onClick={save}>Update</button>
+        </div>
+        <div className="col-6 col-md-2">
+          <button type="button" className="btn btn-secondary w-100" disabled={!indent.checkTrail?.length} onClick={() => showCheckTrail(indent)}>History</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function CustomerDashboard() {
   const navigate = useNavigate();
 
@@ -810,6 +872,25 @@ const PAGE_SIZE = 30;
   const isIndentOrder = (order) =>
     Boolean(order.indentNo) || order.source === "newIndent";
 
+  const [editIndent, setEditIndent] = useState(null);
+
+  const loadEditIndent = async (indentNo) => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/newindent`, {
+        params: { page: 1, indentNos: indentNo },
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setEditIndent(res.data?.data?.[0] || null);
+    } catch {
+      setEditIndent(null);
+    }
+  };
+
+  useEffect(() => {
+    setEditIndent(null);
+    if (editingId && selectedIndent?.indentNo) loadEditIndent(selectedIndent.indentNo);
+  }, [editingId, selectedIndent?.indentNo]);
+
   const handleEditIndentOrder = (order) => {
     setViewMode("orderRequests");
     setShowEntryForm(false);
@@ -1122,6 +1203,15 @@ const PAGE_SIZE = 30;
   const handleProcessIndent = async (e) => {
     e.preventDefault();
     if (!selectedIndent) return;
+    const pendingStatus = document.getElementById("checkStatusSelect")?.value || (editingId ? editIndent?.checkStatus : selectedIndent.checkStatus);
+    if (pendingStatus) {
+      Swal.fire({
+        icon: "warning",
+        title: "Order not saved",
+        text: `Status is "${pendingStatus}". Select "No pending" and click Update, then save the order.`
+      });
+      return;
+    }
     if (submitLockRef.current) return;
     if (!validateIndentForm()) return;
 
@@ -3385,6 +3475,12 @@ const PAGE_SIZE = 30;
                             {indent.indentType === "sample" && (
                               <span className="badge bg-info ms-1">Sample</span>
                             )}
+                            {indent.checkStatus && (
+                              <div><span className="badge bg-warning text-dark">{indent.checkStatus}</span></div>
+                            )}
+                            {indent.checkTrail?.length > 0 && (
+                              <button type="button" className="btn btn-sm btn-secondary mt-1" onClick={() => showCheckTrail(indent)}>History</button>
+                            )}
                           </td>
                           <td className="fw-semibold">
                             {indent.items[0]?.productCode}
@@ -3801,6 +3897,25 @@ const PAGE_SIZE = 30;
                         </small>
                       )}
                     </>
+                  );
+                })()}
+
+                {(() => {
+                  const ci = editingId
+                    ? (editIndent?.indentNo === selectedIndent.indentNo ? editIndent : null)
+                    : selectedIndent;
+                  return ci && (
+                    <StatusCheck
+                      key={ci._id}
+                      indent={ci}
+                      token={token}
+                      onSaved={async () => {
+                        if (editingId) return loadEditIndent(selectedIndent.indentNo);
+                        const fresh = await fetchIndentRequests();
+                        const g = groupIndents(fresh).find((x) => x.groupKey === selectedIndent.groupKey);
+                        if (g) setSelectedIndent(g);
+                      }}
+                    />
                   );
                 })()}
 

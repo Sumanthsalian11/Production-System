@@ -110,6 +110,17 @@ groupId: { type: String, default: "" },
       },
     ],
     holdReason: { type: String, default: "" },
+    checkStatus: { type: String, enum: ["", "Pending from Costing", "Pending from Finance"], default: "" },
+    checkTrail: [
+      {
+        _id: false,
+        from: { type: String, default: "" },
+        to: { type: String, default: "" },
+        remark: { type: String, default: "" },
+        by: { type: String, default: "" },
+        at: { type: Date, default: Date.now },
+      },
+    ],
     approvedAt: { type: Date },
 
     // ===== NEED MORE INFO (reviewer <-> indenter chat) =====
