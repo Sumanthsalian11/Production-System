@@ -71,6 +71,7 @@ app.use("/api/allowance-justification", require("./routes/allowanceJustification
 // Customer Order routes
 const customerOrderRoutes = require("./routes/customerOrders");
 app.use("/api/customer-orders", customerOrderRoutes);
+app.use("/api/archives", require("./routes/archiveRoutes"));
 
 app.use("/api/production", require("./routes/productionRoutes"));
 // ================== TEST ROUTE ==================

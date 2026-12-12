@@ -414,7 +414,7 @@ router.get("/", authMiddleware, async (req, res) => {
   try {
     // no page param = old behaviour (other pages may still call this)
     if (req.query.page === undefined) {
-      const indents = await IndentRequest.find()
+      const indents = await IndentRequest.find({ isArchived: { $ne: true } })
         .populate("location", "locationName")
         .sort({ createdAt: -1 })
         .lean();
@@ -424,7 +424,7 @@ router.get("/", authMiddleware, async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const rx = (s) => new RegExp(escapeRx(String(s)), "i");
-    const f = {};
+    const f = { isArchived: { $ne: true } };
     if (req.query.indentNo) f.indentNo = rx(req.query.indentNo);
     if (req.query.indentNos) {
       f.indentNo = { $in: String(req.query.indentNos).split(",").map((s) => s.trim()).filter(Boolean) };
@@ -465,8 +465,8 @@ router.get("/", authMiddleware, async (req, res) => {
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
-      filtered ? IndentRequest.countDocuments(f) : IndentRequest.estimatedDocumentCount(),
-      IndentRequest.estimatedDocumentCount()
+      filtered ? IndentRequest.countDocuments(f) : IndentRequest.countDocuments({ isArchived: { $ne: true } }),
+      IndentRequest.countDocuments({ isArchived: { $ne: true } })
     ]);
     res.status(200).json({ data, total, grandTotal });
   } catch (err) {
@@ -478,7 +478,7 @@ router.get("/", authMiddleware, async (req, res) => {
 // distinct indenters for the filter dropdown
 router.get("/indenters", authMiddleware, async (req, res) => {
   try {
-    const users = await IndentRequest.distinct("user");
+    const users = await IndentRequest.distinct("user", { isArchived: { $ne: true } });
     res.status(200).json(users.filter(Boolean).sort());
   } catch (err) {
     res.status(500).json({ message: "Error fetching indenters" });
@@ -488,7 +488,7 @@ router.get("/indenters", authMiddleware, async (req, res) => {
 // one indent by id (used when Track is opened from another page)
 router.get("/by-id/:id", authMiddleware, async (req, res) => {
   try {
-    const ind = await IndentRequest.findById(req.params.id)
+    const ind = await IndentRequest.findOne({ _id: req.params.id, isArchived: { $ne: true } })
       .populate("location", "locationName")
       .lean();
     if (!ind) return res.status(404).json({ message: "Indent not found" });
@@ -504,6 +504,7 @@ router.get("/my-artwork-updates", authMiddleware, async (req, res) => {
     const me = await User.findById(req.user.id).select("name");
     if (!me) return res.status(200).json([]);
     const list = await IndentRequest.find({
+      isArchived: { $ne: true },
       user: me.name,
       status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED", "REJECTED"] },
       $or: [
@@ -529,6 +530,7 @@ router.get("/requests", authMiddleware, async (req, res) => {
   try {
     const locFilter = await allowedLocationFilter(req.user.id);
     const indents = await IndentRequest.find({
+      isArchived: { $ne: true },
       status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] },
       ...locFilter
     })
@@ -547,6 +549,7 @@ router.get("/requests", authMiddleware, async (req, res) => {
 router.get("/artwork-pending", authMiddleware, async (req, res) => {
   try {
     const indents = await IndentRequest.find({
+      isArchived: { $ne: true },
       status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] },
       "items.artworkVersions.status": "Pending",
       ...(await allowedLocationFilter(req.user.id))
@@ -574,7 +577,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
     const userData = await User.findById(userId);
 
     // 1. Find the indent request
-    const indent = await IndentRequest.findById(id).populate("location");
+    const indent = await IndentRequest.findOne({ _id: id, isArchived: { $ne: true } }).populate("location");
     
     if (!indent) {
       return res.status(404).json({ message: "Indent not found" });
@@ -633,6 +636,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
     let groupDocs = [indent];
     if (indent.groupId) {
       const sibs = await IndentRequest.find({
+        isArchived: { $ne: true },
         groupId: indent.groupId,
         _id: { $ne: indent._id },
         status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] }
@@ -1027,6 +1031,7 @@ router.put("/:id/need-info", authMiddleware, async (req, res) => {
     const docs = [indent];
     if (indent.groupId) {
       const sibs = await IndentRequest.find({
+        isArchived: { $ne: true },
         groupId: indent.groupId,
         _id: { $ne: indent._id },
         status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] }
@@ -1070,6 +1075,7 @@ router.put("/:id/info-reply", authMiddleware, async (req, res) => {
     const docs = [indent];
     if (indent.groupId) {
       const sibs = await IndentRequest.find({
+        isArchived: { $ne: true },
         groupId: indent.groupId,
         _id: { $ne: indent._id },
         status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] }
@@ -1309,9 +1315,9 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
     // Keep the processed order and any work order in step with an admin edit
     // made from Stationary Indent.
     if (indent.status === "APPROVED" && isAdmin) {
-      const first = await IndentRequest.findOne({ indentNo: indent.indentNo }).select("groupId").lean();
+      const first = await IndentRequest.findOne({ indentNo: indent.indentNo, isArchived: { $ne: true } }).select("groupId").lean();
       const related = first?.groupId
-        ? await IndentRequest.find({ groupId: first.groupId })
+        ? await IndentRequest.find({ groupId: first.groupId, isArchived: { $ne: true } })
         : [indent];
       const orders = await CustomerOrder.find({ indentNo: indent.indentNo });
       for (const order of orders) {
@@ -1391,16 +1397,19 @@ router.delete("/:id", authMiddleware, async (req, res) => {
       });
     }
 
-    await IndentRequest.findByIdAndDelete(req.params.id);
+    indent.isArchived = true;
+    indent.archivedAt = new Date();
+    indent.archivedBy = req.user.name || "";
+    await indent.save();
 
     res.status(200).json({
-      message: "Indent deleted successfully"
+      message: "Indent archived successfully"
     });
 
   } catch (err) {
     console.error(err);
     res.status(500).json({
-      message: "Error deleting indent"
+      message: "Error archiving indent"
     });
   }
 });

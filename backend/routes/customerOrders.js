@@ -252,7 +252,7 @@ router.get("/", authMiddleware, async (req, res) => {
     const page = Math.max(parseInt(req.query.page) || 1, 1);
     const limit = Math.min(parseInt(req.query.limit) || 30, 200);
 
-    let filter = {};
+    let filter = { isArchived: { $ne: true } };
     if (status) filter.status = status;
     if (orderType) filter.orderType = orderType;
     if (source) filter.source = source;
@@ -307,13 +307,10 @@ router.get("/", authMiddleware, async (req, res) => {
       return res.status(200).json(rows);
     }
 
-    const noFilter = Object.keys(filter).length === 0;
     const [data, total] = await Promise.all([
       q.skip((page - 1) * limit).limit(limit),
       req.query.noCount === "1"
         ? Promise.resolve(null)
-        : noFilter
-        ? CustomerOrder.estimatedDocumentCount()
         : CustomerOrder.countDocuments(filter)
     ]);
 
@@ -356,18 +353,22 @@ router.patch("/:id", authMiddleware, async (req, res) => {
 });
 
 // =============================================
-// DELETE CUSTOMER ORDER
+// ARCHIVE CUSTOMER ORDER
 // =============================================
 router.delete("/:id", authMiddleware, async (req, res) => {
   try {
-    const order = await CustomerOrder.findByIdAndDelete(req.params.id);
+    const order = await CustomerOrder.findByIdAndUpdate(req.params.id, {
+      isArchived: true,
+      archivedAt: new Date(),
+      archivedBy: req.user.name || ""
+    }, { new: true });
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
     }
-    res.status(200).json({ message: "Order deleted successfully" });
+    res.status(200).json({ message: "Order archived successfully" });
   } catch (err) {
-    console.error("DELETE ORDER ERROR:", err);
-    res.status(500).json({ message: "Error deleting order" });
+    console.error("ARCHIVE ORDER ERROR:", err);
+    res.status(500).json({ message: "Error archiving order" });
   }
 });
 

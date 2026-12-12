@@ -1445,21 +1445,21 @@ specification: "Specification",
     productCodeRef.current?.focus({ preventScroll: true });
   };
 
-  // ===== DELETE ACTION =====
+  // ===== ARCHIVE ACTION =====
   const handleDelete = async (id) => {
     const target = indents.find((x) => x._id === id);
     if (target && target.user !== loggedInUser) {
-      Swal.fire({ icon: "warning", title: "Not allowed", text: "Only the user who raised this indent can delete it.", confirmButtonColor: "#3085d6" });
+      Swal.fire({ icon: "warning", title: "Not allowed", text: "Only the user who raised this indent can archive it.", confirmButtonColor: "#3085d6" });
       return;
     }
     Swal.fire({
-      title: "Are you sure?",
-      text: "You won't be able to revert this!",
+      title: "Archive this indent?",
+      text: "An admin can restore it from Archived Records.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#3085d6",
       cancelButtonColor: "#d33",
-      confirmButtonText: "Yes, delete it!"
+      confirmButtonText: "Archive"
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
@@ -1468,8 +1468,8 @@ specification: "Specification",
           });
           Swal.fire({
             icon: "success",
-            title: "Deleted!",
-            text: "Indent has been successfully deleted.",
+            title: "Archived",
+            text: "Indent moved to Archived Records.",
             confirmButtonColor: "#3085d6"
           });
           fetchIndents();
@@ -1478,7 +1478,7 @@ specification: "Specification",
           Swal.fire({
             icon: "error",
             title: "Error",
-            text: err.response?.data?.message || "Server error while deleting indent",
+            text: err.response?.data?.message || "Server error while archiving indent",
             confirmButtonColor: "#d33"
           });
         }
@@ -4820,10 +4820,10 @@ specification: "Specification",
                             type="button"
                             className="btn-action-delete"
                             disabled={ind.user !== loggedInUser}
-                            title={ind.user !== loggedInUser ? "Only the user who raised this indent can delete it" : ""}
+                            title={ind.user !== loggedInUser ? "Only the user who raised this indent can archive it" : "Archive this indent"}
                             onClick={() => handleDelete(ind._id)}
                           >
-                            Delete
+                            Archive
                           </button>
                         </div>
                       </td>

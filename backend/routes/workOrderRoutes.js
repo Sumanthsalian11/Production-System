@@ -22,7 +22,7 @@ const prefixRanges = (field, raw) => {
 };
 
 const buildFilter = (q) => {
-  const and = [];
+  const and = [{ isArchived: { $ne: true } }];
   and.push({ status: q.status || "PLANNED" });
 
   if (q.customer) and.push({ customer: q.customer });
@@ -75,7 +75,7 @@ const populateOpts = [
 // =============================================
 router.get("/", authMiddleware, async (req, res) => {
   try {
-    const workOrders = await WorkOrder.find({ status: req.query.status || "PLANNED" })
+    const workOrders = await WorkOrder.find({ isArchived: { $ne: true }, status: req.query.status || "PLANNED" })
       .sort({ createdAt: -1 })
       .limit(Math.min(parseInt(req.query.limit, 10) || 200, 1000))
       .populate("customer")
@@ -122,10 +122,10 @@ let metaCache = { t: 0, v: null };
 const warmMeta = async () => {
   try {
     const [planned, customers, locations, planners] = await Promise.all([
-      WorkOrder.countDocuments({ status: "PLANNED" }),
-      WorkOrder.distinct("customer", { status: "PLANNED" }),
-      WorkOrder.distinct("userLocations", { status: "PLANNED" }),
-      WorkOrder.distinct("planningUser", { status: "PLANNED" })
+      WorkOrder.countDocuments({ isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("customer", { isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("userLocations", { isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("planningUser", { isArchived: { $ne: true }, status: "PLANNED" })
     ]);
     metaCache = {
       t: Date.now(),
@@ -146,10 +146,10 @@ router.get("/meta", authMiddleware, async (req, res) => {
   try {
     if (metaCache.v && Date.now() - metaCache.t < 300000) return res.json(metaCache.v);
     const [planned, customers, locations, planners] = await Promise.all([
-      WorkOrder.countDocuments({ status: "PLANNED" }),
-      WorkOrder.distinct("customer", { status: "PLANNED" }),
-      WorkOrder.distinct("userLocations", { status: "PLANNED" }),
-      WorkOrder.distinct("planningUser", { status: "PLANNED" })
+      WorkOrder.countDocuments({ isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("customer", { isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("userLocations", { isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("planningUser", { isArchived: { $ne: true }, status: "PLANNED" })
     ]);
     metaCache = {
       t: Date.now(),
@@ -169,9 +169,9 @@ router.get("/meta", authMiddleware, async (req, res) => {
 router.get("/meta", authMiddleware, async (req, res) => {
   try {
     const [planned, customers, locations] = await Promise.all([
-      WorkOrder.countDocuments({ status: "PLANNED" }),
-      WorkOrder.distinct("customer", { status: "PLANNED" }),
-      WorkOrder.distinct("userLocations", { status: "PLANNED" })
+      WorkOrder.countDocuments({ isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("customer", { isArchived: { $ne: true }, status: "PLANNED" }),
+      WorkOrder.distinct("userLocations", { isArchived: { $ne: true }, status: "PLANNED" })
     ]);
     res.json({
       planned,
@@ -486,17 +486,22 @@ router.patch("/:id/planning-user", authMiddleware, async (req, res) => {
 // =============================================
 router.delete("/:id", authMiddleware, async (req, res) => {
   try {
-    const workOrder = await WorkOrder.findById(req.params.id);
+    const workOrder = await WorkOrder.findOne({ _id: req.params.id, isArchived: { $ne: true } });
     if (!workOrder) return res.status(404).json({ message: "Work Order not found" });
 
     if (workOrder.planningUser !== req.user.name) {
       return res.status(403).json({ message: "Not authorized to delete this work order" });
     }
 
-    await WorkOrder.findByIdAndDelete(req.params.id);
-    res.json({ message: "Work Order deleted successfully" });
+    workOrder.isArchived = true;
+    workOrder.archivedAt = new Date();
+    workOrder.archivedBy = req.user.name || "";
+    await workOrder.save();
+    countCache.clear();
+    metaCache = { t: 0, v: null };
+    res.json({ message: "Work Order archived successfully" });
   } catch (err) {
-    console.error("DELETE ERROR:", err);
+    console.error("ARCHIVE ERROR:", err);
     res.status(500).json({ message: err.message });
   }
 });

@@ -95,6 +95,9 @@ const IndentRequestSchema = new mongoose.Schema(
     indentType: { type: String, enum: ["production", "sample"], default: "production" },
 groupId: { type: String, default: "" },
     orderType:  { type: String, default: "" },
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: String, default: "" },
 
     // ===== TRACKING =====
     trackLog: [

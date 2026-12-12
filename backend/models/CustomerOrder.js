@@ -133,6 +133,9 @@ const customerOrderSchema = new mongoose.Schema(
       enum: ["newIndent", "purchaseOrder"],
       default: "purchaseOrder"
     },
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: String, default: "" },
     status: {
       type: String,
       enum: [

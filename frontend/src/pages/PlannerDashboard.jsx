@@ -818,7 +818,7 @@ const getPdfRemarks = (wo) => {
   };
 
   const handleDeleteWorkOrder = async (id) => {
-    const confirm = window.confirm("Are you sure you want to delete this Work Order?");
+    const confirm = window.confirm("Archive this Work Order? An admin can restore it from Archived Records.");
     if (!confirm) return;
 
     try {
@@ -826,12 +826,12 @@ const getPdfRemarks = (wo) => {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
       });
 
-      showAlert("Deleted Successfully ✅", "", "success");
+      showAlert("Archived Successfully", "", "success");
 
       await Promise.all([fetchWorkOrders(), fetchMeta()]);
     } catch (err) {
       console.error(err);
-      showAlert("Error deleting Work Order", "", "error");
+      showAlert("Error archiving Work Order", "", "error");
     }
   };
 
@@ -5963,7 +5963,7 @@ const getPdfRemarks = (wo) => {
                                 style={{ padding: "3px 10px", fontSize: "11px" }}
                                 onClick={() => handleDeleteWorkOrder(wo._id)}
                               >
-                                Delete
+                                Archive
                               </button>
                             ) : (
                               "-"

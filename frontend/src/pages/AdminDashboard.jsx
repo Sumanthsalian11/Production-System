@@ -6,10 +6,12 @@ import BASE_URL from "../config/api";
 import { getAllModules } from "../config/menuItems";
 import * as XLSX from "xlsx";
 import { CardTrackerAdminMaster } from "./CardTracker";
+import ArchivedRecords from "./ArchivedRecords";
 
 import { motion } from "framer-motion";
 import {
   Package,
+  Archive,
   MapPin,
   Layers,
   Activity,
@@ -2687,6 +2689,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { id: "spTemplates", label: "Stock: Report Templates", icon: Layers },
     { id: "spAudit", label: "Stock: Audit Trail", icon: Activity },
     { id: "cardTrackerMaster", label: "Card Tracker Master", icon: Layers },
+    { id: "archivedRecords", label: "Archived Records", icon: Archive },
   ];
   const filteredMasterSections = masterSections.filter(({ label, id }) =>
     `${label} ${id}`.toLowerCase().includes(masterSearch.trim().toLowerCase())
@@ -3575,7 +3578,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
         const MetaIcon = meta ? meta.icon : Layers;
         return (
       <div className="ad-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSection(); }}>
-        <div className={`ad-modal ${["spLogic", "cardTrackerMaster"].includes(activeSection) ? "ad-modal-wide" : ""}`}>
+        <div className={`ad-modal ${["spLogic", "cardTrackerMaster", "archivedRecords"].includes(activeSection) ? "ad-modal-wide" : ""}`}>
 
           {/* LEFT: brand panel */}
           <div className="ad-left">
@@ -3585,7 +3588,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             <div className="ad-left-center">
               <div className="ad-left-emblem"><MetaIcon size={34} /></div>
               <h2>{meta ? meta.label : ""}</h2>
-              <p>Add, edit and manage these master records</p>
+              <p>{activeSection === "archivedRecords" ? "Restore archived indents, orders and work orders" : "Add, edit and manage these master records"}</p>
             </div>
             <div className="ad-left-bottom">
               <b>{metaIdx + 1} / {masterSections.length}</b>
@@ -3598,6 +3601,8 @@ const [supplierFilter, setSupplierFilter] = useState("");
           {/* RIGHT: the section form + stored records */}
           <div className="ad-right">
             <button type="button" className="ad-close" onClick={closeSection} aria-label="Close">✕</button>
+
+      {activeSection === "archivedRecords" && <ArchivedRecords />}
 
       {activeSection === "cardTrackerMaster" && <CardTrackerAdminMaster />}
       {activeSection === "paperGroupMaster" && renderPaperGroup()}

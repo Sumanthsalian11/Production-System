@@ -906,14 +906,14 @@ const PAGE_SIZE = 30;
 
   const handleDelete = async (id) => {
     const result = await Swal.fire({
-      title: "Are you sure?",
-      text: "This order will be deleted permanently!",
+      title: "Archive this order?",
+      text: "An admin can restore it from Archived Records.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#d33",
       width: "350px",
       cancelButtonColor: "#3085d6",
-      confirmButtonText: "Yes, delete it"
+      confirmButtonText: "Archive"
     });
 
     if (!result.isConfirmed) return;
@@ -924,8 +924,8 @@ const PAGE_SIZE = 30;
       });
       Swal.fire({
         icon: "success",
-        title: "Deleted!",
-        text: "Order deleted successfully",
+        title: "Archived",
+        text: "Order moved to Archived Records.",
         width: "350px",
         confirmButtonColor: "#3085d6"
       });
@@ -5304,10 +5304,10 @@ const PAGE_SIZE = 30;
                                 Edit
                               </button>
                               <button
-                                className="btn btn-sm btn-danger"
+                                className="btn btn-sm btn-secondary"
                                 onClick={() => handleDelete(order._id)}
                               >
-                                Delete
+                                Archive
                               </button>
                             </div>
                           ) : (
