@@ -131,6 +131,12 @@ const hoursBetween = (dStr, fromTime, toTime) => {
   return (end - start) / (1000 * 60 * 60);
 };
 
+// 5.5 hours -> "5:30"
+const fmtHM = (h) => {
+  const m = Math.round((Number(h) || 0) * 60);
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+};
+
 const lastWeekRange = () => {
   const end = new Date();
   const start = new Date();
@@ -1403,7 +1409,7 @@ function DataTable({ columns, rows, pageSize = 12, onRowClick, onRowDoubleClick,
     return [...rows].sort((a, b) => {
       const av = a[key], bv = b[key];
       if (typeof av === "number" && typeof bv === "number") return dir === "asc" ? av - bv : bv - av;
-      return dir === "asc" ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
+      return dir === "asc" ? String(av).localeCompare(String(bv), undefined, { numeric: true }) : String(bv).localeCompare(String(av), undefined, { numeric: true });
     });
   }, [rows, sort]);
 
@@ -2967,7 +2973,7 @@ function buildDrill(spec, data, realRows, reelRows) {
     userLocations: uniqJoin(e.userLocations),
     user: e.user || "",
     time: e.from || e.to ? `${e.from || "—"} – ${e.to || "—"}` : "-",
-    hours: Number(e.hours.toFixed(2)),
+    hours: fmtHM(e.hours),
     orderQty: Math.round(e.orderQty),
     prodQty: Math.round(e.prodQty),
     wasteQty: Math.round(e.wasteQty),
@@ -2980,7 +2986,7 @@ function buildDrill(spec, data, realRows, reelRows) {
     return metric === "hours"
       ? [
           ["Entries", rs.length.toLocaleString("en-IN")],
-          ["Total Hours", `${sum("cHours").toFixed(1)} h`],
+          ["Total Hours", `${fmtHM(sum("cHours"))} h`],
           ["Production Qty", fmtFull(sum("prodQty"))],
           ["Wastage Qty", fmtFull(sum("wasteQty"))],
         ]
@@ -3745,6 +3751,7 @@ function UtilizationTab({ data, realRows = [], dateFrom = "", dateTo = "" }) {
         capacity24: r.capacity,
         impression: r.impression,
         ratio: r.impression > 0 ? r.capacity / r.impression : 0,
+        efficiency: r.capacity > 0 ? (r.impression / r.capacity) * 100 : 0,
       };
     });
   }, [capacityRows, machineList, capById]);
@@ -3759,13 +3766,18 @@ function UtilizationTab({ data, realRows = [], dateFrom = "", dateTo = "" }) {
       label: `Capacity × ${capDays * 24} h ÷ Production Impression`,
       render: (r) => (r.impression > 0 ? r.ratio.toFixed(2) : "—"),
     },
+    {
+      key: "efficiency",
+      label: "Machine Efficiency",
+      render: (r) => (r.capacity24 > 0 ? `${r.efficiency.toFixed(2)}%` : "—"),
+    },
   ];
   const columns = [
     { key: "machine", label: "Machine" },
     { key: "utilizationPct", label: "Utilization %", render: (r) => <span style={{ fontWeight: 800, color: COLORS.indigoDeep }}>{r.utilizationPct}%</span> },
-    { key: "production", label: "Production (h)" },
-    ...data.statusColumns.map((s) => ({ key: s.key, label: `${s.label} (h)` })),
-    { key: "totalHours", label: "Total (h)" },
+    { key: "production", label: "Production (h)", render: (r) => fmtHM(r.production) },
+    ...data.statusColumns.map((s) => ({ key: s.key, label: `${s.label} (h)`, render: (r) => fmtHM(r[s.key]) })),
+    { key: "totalHours", label: "Total (h)", render: (r) => fmtHM(r.totalHours) },
     {
       key: "tag", label: "Status", sortable: false,
       render: (r) => r.utilizationPct >= 55
@@ -3791,7 +3803,7 @@ function UtilizationTab({ data, realRows = [], dateFrom = "", dateTo = "" }) {
           height={320}
           unit="h"
           rotateLabels={-25}
-          valueFormatter={(v) => v.toFixed(1)}
+          valueFormatter={fmtHM}
         />
         <PieLegend
           items={[
@@ -4064,7 +4076,7 @@ function PersoTab({ data }) {
             height={220}
             unit="h"
             rotateLabels={0}
-            valueFormatter={(v) => v.toFixed(1)}
+            valueFormatter={fmtHM}
           />
           <PieLegend
             items={[
@@ -4649,6 +4661,50 @@ function withOffDayUtilization(data, offRows) {
   rows.sort((a, b) => b.totalHours - a.totalHours);
   return { ...data, machineUtilization: rows, statusColumns: cols };
 }
+// machine hours with a limit of 24 h per machine per day (extra time is scaled down across statuses)
+function withDailyCap(data, realRows) {
+  const days = new Map();
+  realRows.forEach((item) => {
+    if (!String(item.workOrder ?? "").trim()) return;
+    const sk = statusKeyFor(item.machineStatus);
+    if (!sk) return;
+    const d = dateOnly(item.productionDate);
+    const h = hoursBetween(d, item.productionFromTime, item.productionToTime);
+    const pairs = item.machiness?.length ? item.machiness : [{}];
+    pairs.forEach((p) => {
+      const machine = p.machineId?.machineName || "Unassigned";
+      const key = `${machine}__${d}`;
+      if (!days.has(key)) days.set(key, { machine, hours: {} });
+      const day = days.get(key);
+      day.hours[sk] = (day.hours[sk] || 0) + h / pairs.length;
+    });
+  });
+
+  const byMachine = new Map();
+  days.forEach(({ machine, hours }) => {
+    const total = Object.values(hours).reduce((a, b) => a + b, 0);
+    const factor = total > 24 ? 24 / total : 1;
+    const sum = byMachine.get(machine) || {};
+    Object.entries(hours).forEach(([k, v]) => { sum[k] = (sum[k] || 0) + v * factor; });
+    byMachine.set(machine, sum);
+  });
+
+  const rows = data.machineUtilization.map((r) => {
+    const sum = byMachine.get(r.machine) || {};
+    const row = { ...r, production: sum.production || 0 };
+    data.statusColumns.forEach((c) => { row[c.key] = sum[c.key] || 0; });
+    row.totalHours = row.production + data.statusColumns.reduce((a, c) => a + row[c.key], 0);
+    row.utilizationPct = row.totalHours > 0 ? Number(((row.production / row.totalHours) * 100).toFixed(1)) : 0;
+    return row;
+  }).sort((a, b) => b.totalHours - a.totalHours);
+
+  const utilization = rows.slice(0, 10).map((m) => ({
+    machine: m.machine, production: m.production, idle: m.st_IDLE || 0, breakdown: m.st_BREAKDOWN || 0,
+  }));
+
+  return { ...data, machineUtilization: rows, perso: { ...data.perso, utilization } };
+}
+
 export default function LiveProductionPortal() {
   const outlet = useOutletContext();
   const selectedYear = outlet?.selectedYear || "all";
@@ -4924,7 +4980,7 @@ export default function LiveProductionPortal() {
   const isUpdatingSummary = filteredRealRows !== deferredRealRows || filteredReelRows !== deferredReelRows;
   const data = useMemo(() => {
     const base = buildDashboardData(deferredRealRows.filter((r) => !isOffDayRow(r)), deferredReelRows, masterStatuses, itemStages);
-    return withOffDayUtilization(base, deferredRealRows.filter(isOffDayRow));
+    return withDailyCap(withOffDayUtilization(base, deferredRealRows.filter(isOffDayRow)), deferredRealRows);
   }, [deferredRealRows, deferredReelRows, masterStatuses, itemStages]);
 
   const openWO = (wo) => setDrawerWO(wo);
