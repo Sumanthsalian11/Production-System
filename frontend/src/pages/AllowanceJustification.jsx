@@ -42,9 +42,11 @@ function AllowanceJustification() {
     setLoading(true);
     try {
       const params = {};
-      Object.entries(activeFilters).forEach(([k, v]) => {
+      const { userLocation, ...otherFilters } = activeFilters;
+      Object.entries(otherFilters).forEach(([k, v]) => {
         if (v) params[k] = v;
       });
+      if (userLocation) params.location = userLocation;
       const res = await axios.get(`${BASE_URL}/api/allowance-justification`, { ...auth, params });
       setRows(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
@@ -63,8 +65,8 @@ function AllowanceJustification() {
   useEffect(() => {
     if (!isAdmin) return;
     axios
-      .get(`${BASE_URL}/api/master/locations`, auth)
-      .then((res) => setLocations(Array.isArray(res.data) ? res.data : []))
+      .get(`${BASE_URL}/api/production-real/filter-options`, auth)
+      .then((res) => setLocations(Array.isArray(res.data?.locations) ? res.data.locations : []))
       .catch((err) => console.error("Could not load locations:", err));
   }, [isAdmin]);
 
@@ -544,8 +546,8 @@ function AllowanceJustification() {
                 <select name="userLocation" value={filters.userLocation} onChange={handleFilter} className="form-select">
                   <option value="">All locations</option>
                   {locations.map((location) => (
-                    <option key={location._id || location.locationName} value={location.locationName}>
-                      {location.locationName}
+                    <option key={location} value={location}>
+                      {location}
                     </option>
                   ))}
                 </select>

@@ -21,6 +21,8 @@ const allowanceLocationFilter = (user) => {
 router.get("/", authMiddleware, async (req, res) => {
   try {
     const q = req.query;
+    const selectedLocation = String(q.location || q.userLocation || "").trim();
+    const isAdmin = String(req.user?.role || "").trim().toLowerCase() === "admin";
     const query = {};
     if (q.status) query.status = q.status;
     if (q.checkType) query.checkType = q.checkType;
@@ -30,12 +32,60 @@ router.get("/", authMiddleware, async (req, res) => {
       if (q.dateFrom) query.productionDate.$gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
       if (q.dateTo) query.productionDate.$lte = new Date(`${q.dateTo}T23:59:59.999Z`);
     }
-    if (String(req.user?.role || "").toLowerCase() === "admin") {
-      if (q.userLocation) query.userLocations = q.userLocation;
-    } else {
+    if (!isAdmin) {
       Object.assign(query, allowanceLocationFilter(req.user));
     }
-    let rows = await AllowanceJustification.find(query).sort({ updatedAt: -1 }).limit(2000).lean();
+
+    let rows;
+    if (selectedLocation) {
+      rows = await AllowanceJustification.aggregate([
+        { $match: query },
+        {
+          $lookup: {
+            from: ProductionReal.collection.name,
+            let: { productionEntryId: "$lastEntryId" },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $and: [
+                      { $eq: ["$_id", "$$productionEntryId"] },
+                      {
+                        $in: [
+                          selectedLocation,
+                          { $ifNull: ["$userLocations", []] },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              },
+              { $limit: 1 },
+            ],
+            as: "_matchingProduction",
+          },
+        },
+        {
+          $match: {
+            $or: [
+              { "_matchingProduction.0": { $exists: true } },
+              {
+                lastEntryId: null,
+                userLocations: selectedLocation,
+              },
+            ],
+          },
+        },
+        { $project: { _matchingProduction: 0 } },
+        { $sort: { updatedAt: -1 } },
+        { $limit: 2000 },
+      ]);
+    } else {
+      rows = await AllowanceJustification.find(query)
+        .sort({ updatedAt: -1 })
+        .limit(2000)
+        .lean();
+    }
 
     // self-heal: drop rows whose production entries no longer exist
     if (rows.length) {

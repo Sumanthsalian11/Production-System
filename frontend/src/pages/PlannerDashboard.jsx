@@ -5757,8 +5757,8 @@ const getPdfRemarks = (wo) => {
                                 type="button"
                                 className="p-0 border-0 bg-transparent"
                                 style={{ font: "inherit", color: "inherit", cursor: "pointer" }}
-                                title={`Edit planned work order ${wo.efiWoNumber}`}
-                                onClick={() => handleEditWorkOrder(wo)}
+                                title={`Double-click to edit work order ${wo.efiWoNumber}`}
+                                onDoubleClick={() => handleEditWorkOrder(wo)}
                               >
                                 {wo.efiWoNumber}
                               </button>
