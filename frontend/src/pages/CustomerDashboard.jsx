@@ -41,6 +41,60 @@ function PoField({
   );
 }
 
+const splitSuppliers = (v) => String(v || "").split("|").map((x) => x.trim()).filter(Boolean);
+
+function SupplierChecklist({ suppliers, value, onChange, error, disabled, single }) {
+  const selected = splitSuppliers(value);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => {
+    const close = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  const names = [...new Set([...suppliers.map((x) => String(x.name || "").trim()).filter(Boolean), ...selected])];
+  const toggle = (name) => {
+    if (selected.includes(name)) return onChange(selected.filter((n) => n !== name).join(" | "));
+    onChange(single ? name : [...selected, name].join(" | "));
+  };
+  return (
+    <div className="col-12" ref={boxRef}>
+      <div className="po-field is-floated">
+        <i className="bi bi-truck po-field-icon"></i>
+        <button
+          type="button"
+          className="po-input text-start"
+          style={{ paddingRight: 28 }}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {selected.length ? selected.join(", ") : "Select Supplier"}
+        </button>
+        <label className="po-field-label">Supplier Name<span className="po-req"> *</span></label>
+        <i className={`bi bi-chevron-${open ? "up" : "down"} po-caret`}></i>
+      </div>
+      {open && (
+        <div style={{ border: "1px solid #cfd6de", borderRadius: 6, marginTop: 4, padding: "6px 10px", maxHeight: 200, overflowY: "auto", background: "#fff" }}>
+          {names.map((name) => (
+            <label key={name} className="d-flex align-items-center gap-2 py-1" style={{ cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={selected.includes(name)}
+                disabled={disabled}
+                onChange={() => toggle(name)}
+                style={{ width: 16, height: 16, flexShrink: 0, appearance: "auto", WebkitAppearance: "checkbox", accentColor: "#e4572e" }}
+              />
+              <span>{name}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {error ? <div className="po-err">{error}</div> : null}
+    </div>
+  );
+}
+
 const flatDoc = (v, p, out) => {
   if (v === null || v === undefined) { out[p] = ""; return out; }
   if (Array.isArray(v)) {
@@ -609,6 +663,7 @@ const PAGE_SIZE = 30;
     if (!form.quantity) newErrors.quantity = "Required";
     if (!form.location) newErrors.location = "Required";
     if (!form.orderType) newErrors.orderType = "Required";
+    if (!editingId && form.orderType === "Out Source" && !form.remarks) newErrors.remarks = "Select at least one supplier";
     if (!editingId && REQUIRE_ARTWORK_UPLOAD && form.productCode && !masterArt.length) {
       newErrors.artwork = "Upload an artwork version for this product code.";
     }
@@ -682,16 +737,13 @@ const PAGE_SIZE = 30;
           }
         );
       } else {
-        res = await axios.post(
-          `${BASE_URL}/api/customer-orders`,
-          formData,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "multipart/form-data"
-            }
+        formData.set("remarks", form.orderType === "Out Source" ? form.remarks : "");
+        res = await axios.post(`${BASE_URL}/api/customer-orders`, formData, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "multipart/form-data"
           }
-        );
+        });
       }
 
       if (res.status === 200 || res.status === 201) {
@@ -806,7 +858,8 @@ const PAGE_SIZE = 30;
       qtyWithWaste: order.quantity ?? "",
       wastePct: order.orderWastePct ?? "",
       estimatedCost: order.estimatedCost ?? "",
-      orderNature: order.orderNature || ""
+      orderNature: order.orderNature || "",
+      supplierSplits: order.supplierSplits || []
     });
     setErrors({});
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -901,7 +954,8 @@ const PAGE_SIZE = 30;
       poDate: "",
       planningLocation: "",
       expectedDeliveryDate: indent.items[0]?.deliveryDate?.slice(0, 10) || "",
-      wastePct: "",
+      qtyWithWaste: Number(indent.items[0]?.quantity) || 0,
+      wastePct: 0,
       estimatedCost: "",
       orderNature: ""
     });
@@ -909,10 +963,59 @@ const PAGE_SIZE = 30;
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const withSupplierRows = (prev, rows) => {
+    const base = baseIndentQty();
+    const total = rows.reduce((s, r) => s + (Number(r.quantity) || 0), 0);
+    return {
+      ...prev,
+      supplierSplits: rows,
+      qtyWithWaste: rows.length ? total : base,
+      wastePct: rows.length && base > 0 && total > base ? Math.round(((total - base) / base) * 1e8) / 1e6 : 0
+    };
+  };
+
+  // suppliers ticked / unticked: split the indent quantity equally
+  const pickSuppliers = (value) => {
+    // sample requests: only supplier names, one common order qty
+    if (/^SMP/i.test(String(selectedIndent?.indentNo || ""))) {
+      setIndentForm((prev) => ({ ...prev, remarks: value, supplierSplits: [] }));
+      setErrors((prev) => ({ ...prev, remarks: "", supplierSplits: "" }));
+      return;
+    }
+    const names = splitSuppliers(value);
+    const base = baseIndentQty();
+    const each = Math.floor(base / (names.length || 1));
+    const rows = names.map((name, i) => {
+      const q = i === names.length - 1 ? base - each * (names.length - 1) : each;
+      return { name, baseQty: q, quantity: q };
+    });
+    setIndentForm((prev) => withSupplierRows({ ...prev, remarks: value }, rows));
+    setErrors((prev) => ({ ...prev, remarks: "", supplierSplits: "", qtyWithWaste: "", wastePct: "" }));
+  };
+
+  const changeSupplierRow = (index, key, value) => {
+    const rows = (indentForm.supplierSplits || []).map((r, i) => {
+      if (i !== index) return r;
+      const next = { ...r, [key]: value };
+      if (key === "baseQty" && String(r.quantity) === String(r.baseQty)) next.quantity = value;
+      return next;
+    });
+    setIndentForm((prev) => withSupplierRows(prev, rows));
+    setErrors((prev) => ({ ...prev, supplierSplits: "", qtyWithWaste: "" }));
+  };
+
   const handleIndentFormChange = (e) => {
     const { name, value } = e.target;
     setIndentForm((prev) => {
       const next = { ...prev, [name]: value };
+      if (name === "orderType" && value !== "Out Source") {
+        next.remarks = "";
+        if ((prev.supplierSplits || []).length) {
+          next.supplierSplits = [];
+          next.qtyWithWaste = baseIndentQty();
+          next.wastePct = 0;
+        }
+      }
       if (name === "orderType" && editingId && value !== prev.orderType) {
         next.remarks = "";          // supplier (Out Source)
         next.planningLocation = ""; // planning location (Inhouse)
@@ -931,6 +1034,18 @@ const PAGE_SIZE = 30;
     let newErrors = {};
     if (!indentForm.orderType) newErrors.orderType = "Required";
     if (!indentForm.orderNature) newErrors.orderNature = "Required";
+    if (indentForm.orderType === "Out Source" && !indentForm.remarks) newErrors.remarks = "Select at least one supplier";
+    const supRows = indentForm.orderType === "Out Source" ? indentForm.supplierSplits || [] : [];
+    if (supRows.length) {
+      const bad = supRows.some(
+        (r) =>
+          !Number.isInteger(Number(r.baseQty)) || Number(r.baseQty) <= 0 ||
+          !Number.isInteger(Number(r.quantity)) || Number(r.quantity) < Number(r.baseQty)
+      );
+      if (bad) newErrors.supplierSplits = "Qty must be above 0, and Qty with waste cannot be less than Qty";
+      else if (supRows.reduce((s, r) => s + Number(r.baseQty), 0) < baseIndentQty())
+        newErrors.supplierSplits = `Supplier Qty cannot be less than ${baseIndentQty()}`;
+    }
     const baseQty = baseIndentQty();
     const typedQty = Number(indentForm.qtyWithWaste);
     if (indentForm.qtyWithWaste === "" || indentForm.qtyWithWaste == null) {
@@ -1043,6 +1158,7 @@ const PAGE_SIZE = 30;
           indentForm.orderType === "Inhouse" ? indentForm.planningLocation || "" : ""
         );
         fd.append("orderWastePct", indentForm.wastePct);
+        fd.append("supplierSplits", JSON.stringify(indentForm.orderType === "Out Source" ? indentForm.supplierSplits || [] : []));
         if (indentForm.estimatedCost !== "")
           fd.append("estimatedCost", indentForm.estimatedCost);
         if (indentForm.expectedDeliveryDate)
@@ -1160,14 +1276,19 @@ const PAGE_SIZE = 30;
       "Paper": [order.paperGroup, order.paperSize, order.millName].filter(Boolean).join(" / "),
       "GSM": order.gsm || "",
       "Quantity": order.quantity,
-      "Waste %": order.orderWastePct || 0,
+      "Supplier Qty": (order.supplierSplits || []).map((s) => s.quantity).join(", "),
+      "Waste %": order.supplierSplits?.length
+        ? order.supplierSplits.map((s) => Number(s.wastePct || 0).toFixed(2)).join(", ")
+        : order.orderWastePct || 0,
+      "Total Waste %": Number(Number(order.orderWastePct || 0).toFixed(2)),
       "Estimated Cost": order.estimatedCost || 0,
       "Location": order.locationSplits?.length > 1
         ? order.locationSplits.map((l) => `${l.locationName}: ${l.quantity}`).join(" | ")
         : order.location?.locationName || "",
       "Order Type": order.orderType || "",
       "Order Nature": order.orderNature || "",
-      "Supplier Name": order.remarks || "",
+      "Supplier Name": splitSuppliers(order.remarks).join(", "),
+      "Remarks": order.remarks2 || "",
       "User": order.user || "System"
     }));
 
@@ -1299,13 +1420,7 @@ const PAGE_SIZE = 30;
   const shownWaste = () => indentForm.wastePct ?? "";
 
   // indent quantity + waste %, rounded up (same maths the server uses)
-  const orderQtyWithWaste = () => {
-    if (editingId) return indentForm.qtyWithWaste ?? "";
-    const b = Number(selectedIndent?.items?.[0]?.quantity) || 0;
-    const p = Number(indentForm.wastePct) || 0;
-    if (p <= 0) return b;
-    return Math.ceil(b + (b * p) / 100);
-  };
+  const orderQtyWithWaste = () => indentForm.qtyWithWaste ?? "";
 
   const seriesOf = (t) => (t === "Inhouse" ? "28" : t === "Out Source" ? "30" : "");
   const normTxt = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -3875,7 +3990,7 @@ const PAGE_SIZE = 30;
                               ? ""
                               : Number(indentForm.wastePct).toFixed(2)
                           }
-                          readOnly={!editingId}
+                          readOnly={!editingId || (indentForm.supplierSplits || []).length > 0}
                           onChange={handleIndentFormChange}
                           onWheel={(e) => e.currentTarget.blur()}
                           aria-required="true"
@@ -3899,6 +4014,7 @@ const PAGE_SIZE = 30;
                           className="po-input"
                           value={orderQtyWithWaste()}
                           onChange={handleQtyWithWasteChange}
+                          readOnly={indentForm.orderType === "Out Source" && (indentForm.supplierSplits || []).length > 0}
                           onWheel={(e) => e.currentTarget.blur()}
                         />
                       </PoField>
@@ -3925,29 +4041,56 @@ const PAGE_SIZE = 30;
                       </PoField>
                     )}
 
-                    {indentForm.orderType && indentForm.orderType !== "Inhouse" && (
-                        <PoField
-                          className="col-12"
-                          icon="bi-truck"
-                          label="Supplier Name"
-                          required
-                          alwaysFloat
-                          caret
-                        >
-                          <select
-                            name="remarks"
-                            className="po-input"
-                            value={indentForm.remarks}
-                            onChange={handleIndentFormChange}
-                            required
-                          >
-                            <option value="">Select Supplier</option>
-                            {suppliers.map((s) => (
-                              <option key={s._id} value={s.name}>{s.name}</option>
+                    {indentForm.orderType === "Out Source" && (
+                      <SupplierChecklist
+                        suppliers={suppliers}
+                        value={indentForm.remarks}
+                        error={errors.remarks}
+
+                        onChange={pickSuppliers}
+                      />
+                    )}
+
+                    {indentForm.orderType === "Out Source" && (indentForm.supplierSplits || []).length > 0 && (
+                      <div className="col-12">
+                        <table className="table table-bordered table-sm align-middle mb-1">
+                          <thead>
+                            <tr><th>Supplier</th><th>Qty</th><th>Qty with waste</th><th>Waste %</th></tr>
+                          </thead>
+                          <tbody>
+                            {indentForm.supplierSplits.map((r, i) => (
+                              <tr key={r.name}>
+                                <td>{r.name}</td>
+                                {["baseQty", "quantity"].map((key) => (
+                                  <td key={key}>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      className="form-control form-control-sm"
+                                      value={r[key]}
+                                      onChange={(e) => changeSupplierRow(i, key, e.target.value)}
+                                      onWheel={(e) => e.currentTarget.blur()}
+                                    />
+                                  </td>
+                                ))}
+                                <td>
+                                  {Number(r.baseQty) > 0 && Number(r.quantity) > Number(r.baseQty)
+                                    ? (((r.quantity - r.baseQty) / r.baseQty) * 100).toFixed(2)
+                                    : "0.00"}%
+                                </td>
+                              </tr>
                             ))}
-                          </select>
-                        </PoField>
-                      )}
+                            <tr className="fw-bold">
+                              <td>Total</td>
+                              <td>{indentForm.supplierSplits.reduce((s, r) => s + (Number(r.baseQty) || 0), 0)} / {baseIndentQty()}</td>
+                              <td>{indentForm.qtyWithWaste}</td>
+                              <td>{Number(indentForm.wastePct || 0).toFixed(2)}%</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                        {errors.supplierSplits && <div className="po-err">{errors.supplierSplits}</div>}
+                      </div>
+                    )}
 
                     <PoField
                       className="col-12"
@@ -4451,31 +4594,16 @@ const PAGE_SIZE = 30;
                     </PoField>
 
                     {form.orderType === "Out Source" && (
-                      <PoField
-                        className="col-md-8"
-                        icon="bi-truck"
-                        label="Supplier Name"
-                        required
-                        alwaysFloat
-                        caret
-                      >
-                        <select
-                          name="remarks"
-                          className="po-input"
-                          value={form.remarks}
-                          onChange={handleChange}
-                          required
-                          disabled={editingId !== null}
-                        >
-                          <option value="">Select Supplier</option>
-                          {suppliers.map((s) => (
-                            <option key={s._id} value={s.name}>{s.name}</option>
-                          ))}
-                          {form.remarks && !suppliers.some((s) => s.name === form.remarks) && (
-                            <option value={form.remarks}>{form.remarks}</option>
-                          )}
-                        </select>
-                      </PoField>
+                      <SupplierChecklist
+                        suppliers={suppliers}
+                        value={form.remarks}
+                        error={errors.remarks}
+                        disabled={editingId !== null}
+                        onChange={(v) => {
+                          setForm((prev) => ({ ...prev, remarks: v }));
+                          setErrors((prev) => ({ ...prev, remarks: "" }));
+                        }}
+                      />
                     )}
 
                     <PoField
@@ -5012,10 +5140,22 @@ const PAGE_SIZE = 30;
                             .join(" / ") || "-"}
                         </td>
                         <td>{order.gsm || "-"}</td>
-                        <td className="fw-bold">{order.quantity}</td>
-                        <td>{order.orderWastePct !== null && order.orderWastePct !== undefined && order.orderWastePct !== ""
-                          ? `${order.orderWastePct}%`
-                          : "-"}</td>
+                        <td className="fw-bold">
+                          {order.quantity}
+                          {order.supplierSplits?.length > 1 && (
+                            <div className="fw-normal">{order.supplierSplits.map((s) => s.quantity).join(", ")}</div>
+                          )}
+                        </td>
+                        <td>
+                          {order.supplierSplits?.length > 1 ? (
+                            <>
+                              <div>{order.supplierSplits.map((s) => `${Number(s.wastePct || 0).toFixed(2)}%`).join(", ")}</div>
+                              <div className="fw-bold">Total: {Number(order.orderWastePct || 0).toFixed(2)}%</div>
+                            </>
+                          ) : (
+                            `${Number(order.orderWastePct || 0).toFixed(2)}%`
+                          )}
+                        </td>
                         <td>
                           {order.estimatedCost
                             ? Number(order.estimatedCost).toLocaleString("en-IN")
@@ -5065,8 +5205,8 @@ const PAGE_SIZE = 30;
                           }
                         >
                           {expandedCell === `remarks-${order._id}`
-                            ? order.remarks
-                            : truncateText(order.remarks)}
+                            ? splitSuppliers(order.remarks).join(", ")
+                            : truncateText(splitSuppliers(order.remarks).join(", "))}
                         </td>
                         <td
                           className="cell-expandable"

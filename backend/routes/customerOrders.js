@@ -449,6 +449,14 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
             : undefined,
 
         user,
+        ...(req.body.supplierSplits !== undefined
+          ? {
+              supplierSplits: JSON.parse(req.body.supplierSplits || "[]").map((s) => ({
+                ...s,
+                wastePct: Number(s.baseQty) > 0 ? ((s.quantity - s.baseQty) / s.baseQty) * 100 : 0
+              }))
+            }
+          : {}),
         ...(newTicketNo ? { ticketNo: newTicketNo } : {}),
         ...(req.body.planningLocation !== undefined
           ? {

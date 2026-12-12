@@ -67,6 +67,7 @@ const customerOrderSchema = new mongoose.Schema(
         deliveryDate: { type: Date, default: null }
       }
     ],
+    supplierSplits: [{ _id: false, name: String, baseQty: Number, quantity: Number, wastePct: Number }],
     orderType: {
       type: String,
       enum: ["Inhouse", "Out Source"]

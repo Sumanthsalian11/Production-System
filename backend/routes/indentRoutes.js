@@ -650,6 +650,26 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       deliveryDate: d.items?.[0]?.deliveryDate || null
     }));
 
+    const supplierSplits = (orderType === "Out Source" && Array.isArray(req.body.supplierSplits) ? req.body.supplierSplits : [])
+      .map((s) => {
+        const baseQty = Number(s.baseQty) || 0;
+        const quantity = Number(s.quantity) || 0;
+        return {
+          name: String(s.name || "").trim(),
+          baseQty,
+          quantity,
+          wastePct: baseQty > 0 ? ((quantity - baseQty) / baseQty) * 100 : 0
+        };
+      });
+    if (
+      supplierSplits.length &&
+      (supplierSplits.some((s) => !s.name || s.baseQty <= 0 || s.quantity < s.baseQty) ||
+        supplierSplits.reduce((a, s) => a + s.baseQty, 0) < totalQty)
+    ) {
+      return res.status(400).json({ message: "Supplier quantities do not match the indent quantity" });
+    }
+    const supplierTotal = supplierSplits.reduce((a, s) => a + s.quantity, 0);
+
     // 3. Process each item in the indent
     const createdOrders = [];
     const mailOrders = [];
@@ -665,9 +685,12 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
         wasteQty: item.wasteQty,
         jobSize: item.jobSize,
         inkDetails: item.inkDetails,
-        quantity: wastePct > 0
+        quantity: supplierSplits.length
+          ? supplierTotal
+          : wastePct > 0
           ? Math.ceil(totalQty + (totalQty * wastePct) / 100)
           : totalQty,
+        supplierSplits,
         locationSplits,
         orderWastePct: wastePct,
         estimatedCost: Math.max(0, Number(req.body.estimatedCost) || 0),
@@ -748,6 +771,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
           : null;
       mailOrders.push({
         ...savedOrder.toObject(),
+        remarks: String(savedOrder.remarks || "").split(" | ").join(", "),
         location: indent.location,
         indentType: indent.indentType,
         orderNature: savedOrder.orderNature || "",
@@ -1289,8 +1313,8 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
       const related = first?.groupId
         ? await IndentRequest.find({ groupId: first.groupId })
         : [indent];
-      const order = await CustomerOrder.findOne({ indentNo: indent.indentNo });
-      if (order) {
+      const orders = await CustomerOrder.find({ indentNo: indent.indentNo });
+      for (const order of orders) {
         const sourceItem = indent.items[0];
         [
           "productCode", "materialType", "description", "customerName", "colorFront",
