@@ -1396,7 +1396,26 @@ function SingleSelectDropdown({ options, value, onChange, width = 280, placehold
   );
 }
 
-function DataTable({ columns, rows, pageSize = 12, onRowClick, onRowDoubleClick, initialSort }) {
+// text shown inside a table cell (used by Export Excel)
+const nodeText = (n) => {
+  if (n === null || n === undefined || typeof n === "boolean") return "";
+  if (Array.isArray(n)) return n.map(nodeText).join("");
+  if (typeof n === "object") return nodeText(n.props?.children);
+  return String(n);
+};
+
+function exportTableXlsx(title, columns, rows) {
+  const cols = columns.filter((c) => c.key !== "track"); // skip the button column
+  const data = rows.map((r) => Object.fromEntries(cols.map((c) => {
+    const text = String((c.render && nodeText(c.render(r))) || (r[c.key] ?? ""));
+    const isNumber = text.length <= 15 && /^-?(0|[1-9][\d,]*)(\.\d+)?$/.test(text);
+    return [c.key, isNumber ? Number(text.replace(/,/g, "")) : text];
+  })));
+  const name = String(title || "Table").replace(/[^\w\- ]+/g, " ").replace(/\s+/g, " ").trim() || "Table";
+  downloadXlsx({ fileName: `${name} ${new Date().toISOString().slice(0, 10)}.xlsx`, sheetName: name, columns: cols, rows: data });
+}
+
+function DataTable({ columns, rows, pageSize = 12, onRowClick, onRowDoubleClick, initialSort, noExport = false }) {
   const [sort, setSort] = useState(initialSort || null);
   const [page, setPage] = useState(0);
   const inFullView = useFullScale() > 1; // true only while a chart is open in Full view
@@ -1454,7 +1473,15 @@ function DataTable({ columns, rows, pageSize = 12, onRowClick, onRowDoubleClick,
         </table>
       </div>
       <div className="pagination-row no-print">
-        <span>{sorted.length.toLocaleString("en-IN")} records</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span>{sorted.length.toLocaleString("en-IN")} records</span>
+          {!noExport && (
+            <button type="button" className="btn-3d btn-3d-primary btn-3d-sm" disabled={!sorted.length}
+              onClick={(e) => exportTableXlsx(e.currentTarget.closest(".panel-3d")?.querySelector("h3")?.textContent, columns, sorted)}>
+              <Download size={13} /> Export Excel
+            </button>
+          )}
+        </div>
         <div className="pagination-btns">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="pagination-btn">Prev</button>
           <span>Page {page + 1} / {totalPages}</span>
@@ -2357,6 +2384,10 @@ function StageDrawer({ wo, data, onClose, onTrack }) {
               <h3 style={{ fontSize: 14, fontWeight: 800, marginBottom: 12, display: "flex", alignItems: "center", gap: 8, color: COLORS.ink }}>
                 <Scroll size={15} color={COLORS.indigo} /> Work Order Summary
               </h3>
+              <button type="button" className="btn-3d btn-3d-primary btn-3d-sm" style={{ marginBottom: 10 }}
+                onClick={() => exportTableXlsx("Work Order Summary", [{ key: "WO", label: "Work Order" }, { key: "customer", label: "Customer" }, { key: "netWeight", label: "Actual Net Weight" }, { key: "waste", label: "Total Waste" }, { key: "wastePct", label: "Waste %" }], woSummaryRows.map((w) => ({ ...w, wastePct: `${woPct(w.waste, w.netWeight)}%` })))}>
+                <Download size={13} /> Export Excel
+              </button>
               <div className="table-scroll-3d">
                 <table className="table-3d" style={{ minWidth: 0, fontSize: 11.5, textAlign: "center" }}>
                   <thead><tr>
@@ -2390,6 +2421,10 @@ function StageDrawer({ wo, data, onClose, onTrack }) {
               <h3 style={{ fontSize: 14, fontWeight: 800, marginBottom: 12, display: "flex", alignItems: "center", gap: 8, color: COLORS.ink }}>
                 <Scroll size={15} color={COLORS.indigo} /> Reels Consumed
               </h3>
+              <button type="button" className="btn-3d btn-3d-primary btn-3d-sm" style={{ marginBottom: 10 }}
+                onClick={() => exportTableXlsx("Reels Consumed", [{ key: "reelNo", label: "Reel No" }, { key: "mill", label: "Mill" }, { key: "gsm", label: "GSM" }, { key: "actualNet", label: "Net (kg)" }, { key: "totalWaste", label: "Waste (kg)" }, { key: "wastePct", label: "Waste %" }], reelRows.map((r) => ({ ...r, wastePct: `${r.wastePct}%` })))}>
+                <Download size={13} /> Export Excel
+              </button>
               <div className="table-scroll-3d">
                 <table className="table-3d" style={{ minWidth: 0, fontSize: 11.5 }}>
                   <thead><tr>
@@ -3177,7 +3212,7 @@ function DrillModal({ spec, data, realRows, reelRows, onClose }) {
             </div>
           </div>
 
-          <DataTable columns={built.columns} rows={filteredRows} pageSize={10} initialSort={built.sort} />
+          <DataTable columns={built.columns} rows={filteredRows} pageSize={10} initialSort={built.sort} noExport />
           {built.note && <p style={{ fontSize: 11.5, color: COLORS.slate, marginTop: 10 }}>{built.note}</p>}
         </div>
       </div>
@@ -3668,7 +3703,7 @@ function LedgerTab({ data, search, openWO, trackWO, customerOrders = [], realRow
           )}
         </div>
 
-        <DataTable columns={columns} rows={filtered} pageSize={14} onRowClick={(r) => openWO(r.wo)} initialSort={{ key: "orderQty", dir: "desc" }} />
+        <DataTable columns={columns} rows={filtered} pageSize={14} onRowClick={(r) => openWO(r.wo)} initialSort={{ key: "orderQty", dir: "desc" }} noExport />
       </Panel>
       <p style={{ fontSize: 12, color: COLORS.slate }}>Click a row for the routing drawer, or Track sequence to open it in the Stage Tracker.</p>
     </div>
