@@ -2363,8 +2363,6 @@ export default function ProductionMachineStatusModule() {
         {recordsView === "analysis" && (
           <div className="pms-card">
             <style>{`
-              .pms-root .pms-summary-table thead th.an-pink,
-              .pms-root .pms-summary-table tbody td.an-pink { background: #f2dcdb !important; }
             `}</style>
             <div className="pms-record-head">
               <div>

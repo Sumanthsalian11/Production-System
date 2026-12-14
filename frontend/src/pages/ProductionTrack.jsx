@@ -4318,8 +4318,6 @@ const statusColumns = useMemo(() => {
       {recordsView === "analysis" && (
         <div className="card mt-4 shadow-lg">
           <style>{`
-            .production-dashboard-page .production-summary-table thead th.pd-pink,
-            .production-dashboard-page .production-summary-table tbody td.pd-pink { background-color: #f2dcdb !important; background-image: none; }
           `}</style>
           <div className="card-header bg-primary text-white text-center">
             <strong><FiTrendingUp className="pd-ico" /> Analysis Report</strong>
