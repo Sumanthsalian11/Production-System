@@ -614,7 +614,7 @@ function App() {
               <Route
                 path="/sap-team"
                 element={
-                  <ProtectedRoute allowedRoles={["ADMIN","SAP TEAM"]}>
+                  <ProtectedRoute allowedRoles={["ADMIN","KAS","PLANNER", "ORDER MANAGEMENT","PRODUCTION","DISPATCH","SUPERVISOR"]}>
                     <SapTeam />
                   </ProtectedRoute>
                 }
