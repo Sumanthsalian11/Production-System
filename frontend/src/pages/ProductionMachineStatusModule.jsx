@@ -1537,7 +1537,6 @@ export default function ProductionMachineStatusModule() {
 
           // capacity is set per machine, so it is compared with all printers of that machine
           const capacity = (capById[String(machine?._id)] || 0) * 24 * days;
-          const machineTotal = machineRows.reduce((sum, r) => sum + r.grandTotal, 0);
 
           const makeReadyMins = Object.entries(row.statusMins || {})
             .filter(([k]) => k.replace(/[^a-z]/g, "").startsWith("makeready"))
@@ -1550,7 +1549,7 @@ export default function ProductionMachineStatusModule() {
             capacity,
             waste,
             span: machineRows[0] === row ? machineRows.length : 0, // 0 = merged with the row above
-            capPct: capacity > 0 ? `${Math.round((machineTotal / capacity) * 100)}%` : "-",
+            capPct: capacity > 0 ? `${Math.round((row.grandTotal / capacity) * 100)}%` : "-",
             timePct: row.totalMins > 0 ? `${Math.round(((row.prodMins + makeReadyMins) / row.totalMins) * 100)}%` : "-",
             wastePct: row.grandTotal > 0 ? `${((waste / row.grandTotal) * 100).toFixed(2)}%` : "-",
           };
@@ -1598,8 +1597,8 @@ export default function ProductionMachineStatusModule() {
           row.dayQty,
           row.nightQty,
           row.grandTotal,
-          row.span ? row.capacity : "",
-          row.span ? row.capPct : "",
+          row.capacity,
+          row.capPct,
           formatHMS(row.prodMins),
           ...statusColumns.map((s) => formatHMS((row.statusMins || {})[s.key] || 0)),
           formatHMS(row.totalMins),
@@ -1608,7 +1607,7 @@ export default function ProductionMachineStatusModule() {
           row.wastePct,
         ]);
         if (row.span > 1) {
-          [1, 3, 7, 8].forEach((c) => merges.push({ s: { r, c }, e: { r: r + row.span - 1, c } }));
+          [1, 3].forEach((c) => merges.push({ s: { r, c }, e: { r: r + row.span - 1, c } }));
         }
       });
       if (group.rows.length > 1) {
@@ -2421,12 +2420,8 @@ export default function ProductionMachineStatusModule() {
                           <td className="pms-sum-num">{row.dayQty.toLocaleString("en-IN")}</td>
                           <td className="pms-sum-num">{row.nightQty.toLocaleString("en-IN")}</td>
                           <td className="pms-sum-num">{row.grandTotal.toLocaleString("en-IN")}</td>
-                          {row.span > 0 && (
-                            <>
-                              <td rowSpan={row.span} className="pms-sum-num an-pink">{row.capacity.toLocaleString("en-IN")}</td>
-                              <td rowSpan={row.span} className="pms-sum-center an-pink">{row.capPct}</td>
-                            </>
-                          )}
+                          <td className="pms-sum-num an-pink">{row.capacity.toLocaleString("en-IN")}</td>
+                          <td className="pms-sum-center an-pink">{row.capPct}</td>
                           <td className="pms-sum-time">{formatHMS(row.prodMins)}</td>
                           {statusColumns.map((s) => (
                             <td key={s.key} className="pms-sum-time">{formatHMS((row.statusMins || {})[s.key] || 0)}</td>
