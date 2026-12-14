@@ -729,6 +729,24 @@ export default function ProductionMachineStatusModule() {
   const [pageSize, setPageSize] = useState(25);
   const [recordsView, setRecordsView] = useState("details");
   const [expandedCell, setExpandedCell] = useState(null);
+  const [capById, setCapById] = useState({});
+  const [locationList, setLocationList] = useState([]);
+
+  /* ── Analysis Report: rated capacity per hour + machines of each location ── */
+  useEffect(() => {
+    if (recordsView !== "analysis") return;
+    Promise.all([
+      axios.get(`${BASE_URL}/api/capacity`, authHeaders),
+      axios.get(`${BASE_URL}/api/master/locations`, authHeaders),
+    ])
+      .then(([capRes, locRes]) => {
+        const map = {};
+        (capRes.data || []).forEach((c) => { map[String(c.machineId)] = Number(c.capacityPerHour) || 0; });
+        setCapById(map);
+        setLocationList(locRes.data || []);
+      })
+      .catch((err) => console.error("Error loading analysis data:", err));
+  }, [recordsView, token]);
 
   /* back to page 1 whenever the filters or page size change */
   useEffect(() => {
@@ -851,7 +869,7 @@ export default function ProductionMachineStatusModule() {
   const fetchRecords = async () => {
     const id = ++listReq.current;
     const params = buildParams();
-    if (recordsView === "summary") {
+    if (recordsView !== "details") {
       const res = await axios.get(`${BASE_URL}/api/production-machine-status/summary`, { ...authHeaders, params });
       if (id !== listReq.current) return;
       setSummaryData(res.data || { rows: [], statuses: [], total: 0 });
@@ -1335,6 +1353,7 @@ export default function ProductionMachineStatusModule() {
       const qty = isProd ? Number(item.totalPages) || 0 : 0;
 
       const durMins = item.mins || 0;
+      if (isProd) row.wasteQty = (row.wasteQty || 0) + (Number(item.waste) || 0);
       if (isProd) row.prodMins += durMins;
       else {
         const k = normStatus(item.machineStatus);
@@ -1475,6 +1494,134 @@ export default function ProductionMachineStatusModule() {
         if (!isHeader && isNumberCol && typeof ws[addr].v === "number") ws[addr].z = "#,##0";
       }
     }
+    return ws;
+  };
+
+  /* ── ANALYSIS REPORT ── */
+  // report period: date filter, else month filter, else first to last date of the data
+  const getAnalysisRange = () => {
+    let from = filters.dateFrom;
+    let to = filters.dateTo;
+    if (!from && !to && filters.month) {
+      const [y, m] = filters.month.split("-").map(Number);
+      from = `${filters.month}-01`;
+      to = `${filters.month}-${new Date(y, m, 0).getDate()}`;
+    }
+    from = from || String(summaryData.minDate || "").slice(0, 10);
+    to = to || String(summaryData.maxDate || "").slice(0, 10);
+    // same as Live Production: capacity per hour x 24 h x number of days
+    const days = from && to ? Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1) : 1;
+    const show = (d) => new Date(d).toLocaleDateString("en-IN");
+    return { days, label: from && to ? `${show(from)} to ${show(to)}` : "" };
+  };
+
+  const buildAnalysis = () => {
+    const { days } = getAnalysisRange();
+
+    return buildSummary()
+      .map((group) => {
+        // Machine / Printer filters: show only the selected rows
+        const picked = group.rows.filter(
+          (r) =>
+            (!filters.machine || r.machineName === filters.machine) &&
+            (!filters.printer || r.printerName === filters.printer)
+        );
+
+        const rows = picked.map((row) => {
+          const machineRows = picked.filter((r) => r.machineName === row.machineName);
+          const machine = machines.find((m) => String(m.machineName || "").trim() === row.machineName);
+          const location = locationList
+            .filter((l) => (l.machines || []).some((m) => String(m._id || m) === String(machine?._id)))
+            .map((l) => l.locationName)
+            .join(", ") || "-";
+
+          // capacity is set per machine, so it is compared with all printers of that machine
+          const capacity = (capById[String(machine?._id)] || 0) * 24 * days;
+          const machineTotal = machineRows.reduce((sum, r) => sum + r.grandTotal, 0);
+
+          const makeReadyMins = Object.entries(row.statusMins || {})
+            .filter(([k]) => k.replace(/[^a-z]/g, "").startsWith("makeready"))
+            .reduce((sum, [, v]) => sum + v, 0);
+          const waste = row.wasteQty || 0;
+
+          return {
+            ...row,
+            location,
+            capacity,
+            waste,
+            span: machineRows[0] === row ? machineRows.length : 0, // 0 = merged with the row above
+            capPct: capacity > 0 ? `${Math.round((machineTotal / capacity) * 100)}%` : "-",
+            timePct: row.totalMins > 0 ? `${Math.round(((row.prodMins + makeReadyMins) / row.totalMins) * 100)}%` : "-",
+            wastePct: row.grandTotal > 0 ? `${((waste / row.grandTotal) * 100).toFixed(2)}%` : "-",
+          };
+        });
+
+        return { activityName: group.activityName, rows };
+      })
+      .filter((g) => g.rows.length > 0);
+  };
+
+  const analysisReport = recordsView === "analysis" ? buildAnalysis() : [];
+
+  const buildAnalysisSheet = () => {
+    const report = buildAnalysis();
+    if (!report.length) return null;
+
+    const hoursCols = statusColumns.length + 2; // Production + statuses + Total
+    const hStart = 9;
+    const endStart = hStart + hoursCols;
+
+    const aoa = [
+      ["DEI Machine", "Machine", "Printer", "", `Date ${getAnalysisRange().label}`, "", "", "", "",
+        "Machine Hours", ...Array(hoursCols - 1).fill(""), "", "", ""],
+      ["", "", "", "Location", "Day Shift Production", "Night Shift Production", "Grand Total Production",
+        "Rated Capacity", "Capacity Utilization %", "Production Time", ...statusColumns.map((s) => s.label),
+        "Total Timings", "Time Utilization %", "Wastage", "Wastage %"],
+    ];
+    const merges = [
+      { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+      { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+      { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } },
+      { s: { r: 0, c: 4 }, e: { r: 0, c: 8 } },
+      { s: { r: 0, c: hStart }, e: { r: 0, c: endStart - 1 } },
+    ];
+
+    report.forEach((group) => {
+      const startRow = aoa.length;
+      group.rows.forEach((row, i) => {
+        const r = aoa.length;
+        aoa.push([
+          i === 0 ? group.activityName : "",
+          row.span ? row.machineName : "",
+          row.printerName,
+          row.span ? row.location : "",
+          row.dayQty,
+          row.nightQty,
+          row.grandTotal,
+          row.span ? row.capacity : "",
+          row.span ? row.capPct : "",
+          formatHMS(row.prodMins),
+          ...statusColumns.map((s) => formatHMS((row.statusMins || {})[s.key] || 0)),
+          formatHMS(row.totalMins),
+          row.timePct,
+          row.waste,
+          row.wastePct,
+        ]);
+        if (row.span > 1) {
+          [1, 3, 7, 8].forEach((c) => merges.push({ s: { r, c }, e: { r: r + row.span - 1, c } }));
+        }
+      });
+      if (group.rows.length > 1) {
+        merges.push({ s: { r: startRow, c: 0 }, e: { r: startRow + group.rows.length - 1, c: 0 } });
+      }
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!merges"] = merges;
+    ws["!cols"] = aoa[1].map((_, c) => ({ wch: c === 1 || c === 2 ? 26 : 16 }));
+    Object.keys(ws).forEach((addr) => {
+      if (addr[0] !== "!" && typeof ws[addr].v === "number") ws[addr].z = "#,##0";
+    });
     return ws;
   };
 
@@ -1737,6 +1884,15 @@ export default function ProductionMachineStatusModule() {
 
   /* ── Excel export ── */
   const exportToExcel = async () => {
+    if (recordsView === "analysis") {
+      const sheet = buildAnalysisSheet();
+      if (!sheet) { showAlert("No analysis data to export", "warning"); return; }
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Analysis Report");
+      XLSX.writeFile(book, `Perso_Analysis_Report_${new Date().toISOString().split("T")[0]}.xlsx`);
+      return;
+    }
+
     if (recordsView === "summary") {
       const sheet = buildSummarySheet();
       if (!sheet) { showAlert("No summary data to export", "warning"); return; }
@@ -2112,6 +2268,11 @@ export default function ProductionMachineStatusModule() {
               onClick={() => setRecordsView("details")}>
               <FiList className="pms-ico" /> Detailed Records
             </button>
+            <button type="button"
+              className={`pms-btn ${recordsView === "analysis" ? "pms-btn-update" : "pms-btn-cancel"}`}
+              onClick={() => setRecordsView("analysis")}>
+              <FiActivity className="pms-ico" /> Analysis Report
+            </button>
           </div>
         </div>
 
@@ -2191,6 +2352,94 @@ export default function ProductionMachineStatusModule() {
                         );
                       });
                     })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── Analysis Report ── */}
+        {recordsView === "analysis" && (
+          <div className="pms-card">
+            <style>{`
+              .pms-root .pms-summary-table thead th.an-pink,
+              .pms-root .pms-summary-table tbody td.an-pink { background: #f2dcdb !important; }
+            `}</style>
+            <div className="pms-record-head">
+              <div>
+                <div className="pms-card-title"><FiActivity className="pms-ico" /> Perso Analysis Report</div>
+                <div className="pms-card-note">{getAnalysisRange().label}{locationFilter ? ` · ${locationFilter}` : ""}</div>
+              </div>
+              <span className="pms-count">Total: {serverTotal}</span>
+            </div>
+
+            <div className="pms-table-wrap">
+              {analysisReport.length === 0 ? (
+                <div className="pms-empty">No production found for selected filters</div>
+              ) : (
+                <table className="pms-table pms-summary-table">
+                  <thead>
+                    <tr>
+                      <th rowSpan="2">DEI Machine</th>
+                      <th rowSpan="2">Machine</th>
+                      <th rowSpan="2">Printer</th>
+                      <th></th>
+                      <th colSpan="5">Date {getAnalysisRange().label}</th>
+                      <th colSpan={statusColumns.length + 2}>Machine Hours</th>
+                      <th></th>
+                      <th></th>
+                      <th></th>
+                    </tr>
+                    <tr>
+                      <th className="an-pink">Location</th>
+                      <th>Day Shift Production</th>
+                      <th>Night Shift Production</th>
+                      <th>Grand Total Production</th>
+                      <th className="an-pink">Rated Capacity</th>
+                      <th className="an-pink">Capacity Utilization %</th>
+                      <th>Production Time</th>
+                      {statusColumns.map((s) => <th key={s.key}>{s.label}</th>)}
+                      <th>Total Timings</th>
+                      <th className="an-pink">Time Utilization %</th>
+                      <th className="an-pink">Wastage</th>
+                      <th className="an-pink">Wastage %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analysisReport.map((group) =>
+                      group.rows.map((row, i) => (
+                        <tr key={`${group.activityName}-${row.machineName}-${row.printerName}`}>
+                          {i === 0 && (
+                            <td rowSpan={group.rows.length} className="pms-sum-center">{group.activityName}</td>
+                          )}
+                          {row.span > 0 && (
+                            <td rowSpan={row.span} className="pms-sum-center">{row.machineName}</td>
+                          )}
+                          <td className="pms-sum-center">{row.printerName}</td>
+                          {row.span > 0 && (
+                            <td rowSpan={row.span} className="pms-sum-center an-pink">{row.location}</td>
+                          )}
+                          <td className="pms-sum-num">{row.dayQty.toLocaleString("en-IN")}</td>
+                          <td className="pms-sum-num">{row.nightQty.toLocaleString("en-IN")}</td>
+                          <td className="pms-sum-num">{row.grandTotal.toLocaleString("en-IN")}</td>
+                          {row.span > 0 && (
+                            <>
+                              <td rowSpan={row.span} className="pms-sum-num an-pink">{row.capacity.toLocaleString("en-IN")}</td>
+                              <td rowSpan={row.span} className="pms-sum-center an-pink">{row.capPct}</td>
+                            </>
+                          )}
+                          <td className="pms-sum-time">{formatHMS(row.prodMins)}</td>
+                          {statusColumns.map((s) => (
+                            <td key={s.key} className="pms-sum-time">{formatHMS((row.statusMins || {})[s.key] || 0)}</td>
+                          ))}
+                          <td className="pms-sum-time">{formatHMS(row.totalMins)}</td>
+                          <td className="pms-sum-center an-pink">{row.timePct}</td>
+                          <td className="pms-sum-num an-pink">{row.waste.toLocaleString("en-IN")}</td>
+                          <td className="pms-sum-center an-pink">{row.wastePct}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               )}

@@ -243,6 +243,8 @@ const buildSummaryData = async (q) => {
           st: { $trim: { input: { $toString: { $ifNull: ["$machineStatus", ""] } } } },
           ps: { $trim: { input: { $toString: { $ifNull: ["$paperSize", ""] } } } },
           pages: { $ifNull: ["$totalPages", 0] },
+          waste: { $ifNull: ["$wastageSheets", 0] },
+          d: "$productionDate",
           rm: { $trim: { input: { $toString: { $ifNull: ["$remarks", ""] } } } },
           mins: { $ifNull: ["$durMins", mins] },
         },
@@ -252,6 +254,9 @@ const buildSummaryData = async (q) => {
           _id: { a: "$a", m: "$m", p: "$p", s: "$s", st: { $toLower: "$st" }, ps: "$ps" },
           label: { $first: "$st" },
           pages: { $sum: "$pages" },
+          waste: { $sum: "$waste" },
+          minDate: { $min: "$d" },
+          maxDate: { $max: "$d" },
           mins: { $sum: "$mins" },
           n: { $sum: 1 },
           rm: { $addToSet: "$rm" },
@@ -266,9 +271,12 @@ const buildSummaryData = async (q) => {
   const macMap = new Map(macDocs.map((m) => [String(m._id), m.machineName]));
   const statuses = new Map();
   let total = 0;
+  let minDate = null, maxDate = null;
 
   const out = rows.map((r) => {
     total += r.n;
+    if (r.minDate && (!minDate || r.minDate < minDate)) minDate = r.minDate;
+    if (r.maxDate && (!maxDate || r.maxDate > maxDate)) maxDate = r.maxDate;
     if (r._id.st && !statuses.has(r._id.st)) statuses.set(r._id.st, r.label || r._id.st);
     return {
       activityName: actMap.get(String(r._id.a)) || "-",
@@ -278,12 +286,15 @@ const buildSummaryData = async (q) => {
       machineStatus: r.label,
       paperSize: r._id.ps,
       totalPages: r.pages,
+      waste: r.waste,
       mins: r.mins,
       remarks: (r.rm || []).filter(Boolean),
     };
   });
 
   return {
+    minDate,
+    maxDate,
     rows: out,
     statuses: [...statuses].map(([key, label]) => ({ key, label })),
     total,
