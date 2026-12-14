@@ -398,6 +398,7 @@ function Chart({
     if (cfg.max == null) max = Math.ceil(max / step) * step;
     const ticks = [];
     for (let v = min; v <= max + 1e-9; v += step) ticks.push(+v.toFixed(6));
+    if (cfg.max != null && !ticks.some((tick) => Math.abs(tick - max) < 1e-9)) ticks.push(max);
     return {
       min,
       max,
@@ -788,6 +789,7 @@ export default function MachineUtilization() {
   const [error, setError] = useState("");
   const reqId = useRef(0);
   const defaultApplied = useRef(false);
+  const locationDefaultApplied = useRef(false);
 
   useEffect(() => {
     if (!token) return;
@@ -799,7 +801,7 @@ export default function MachineUtilization() {
         setMasterMachines(list);
         if (!defaultApplied.current && list.length) {
           defaultApplied.current = true;
-          const hit = list.find((m) => normName(m.machineName) === DEFAULT_MACHINE);
+          const hit = list.find((m) => normName(m.machineName) === DEFAULT_MACHINE) || list[0];
           if (hit) setSelMc(new Set([hit.machineName]));
         }
       })
@@ -904,6 +906,13 @@ export default function MachineUtilization() {
       mc: uniq([...masterMachines.map((m) => m.machineName), ...rows.map((r) => r.mc)]),
     };
   }, [scoped, rows, masterMachines]);
+
+  useEffect(() => {
+    if (locationDefaultApplied.current || !opts.loc.length) return;
+    locationDefaultApplied.current = true;
+    const manipal = opts.loc.find((location) => normName(location) === "manipalspdp");
+    if (manipal) setSelLoc(new Set([manipal]));
+  }, [opts.loc]);
 
   const view = useMemo(() => {
     const q = woQ.trim();
@@ -1146,11 +1155,12 @@ export default function MachineUtilization() {
     setSelCu(new Set());
     setSelJb(new Set());
     setSelSh(new Set());
-    setSelLoc(new Set());
     setTimeHidden(new Set());
     setImpHidden(new Set());
-    const hit = masterMachines.find((m) => normName(m.machineName) === DEFAULT_MACHINE);
+    const hit = masterMachines.find((m) => normName(m.machineName) === DEFAULT_MACHINE) || masterMachines[0];
     setSelMc(hit ? new Set([hit.machineName]) : new Set());
+    const manipal = opts.loc.find((location) => normName(location) === "manipalspdp");
+    setSelLoc(manipal ? new Set([manipal]) : new Set());
   };
 
   const hasActiveFilters =
