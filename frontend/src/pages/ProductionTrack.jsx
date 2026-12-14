@@ -248,6 +248,26 @@ function ProductionRealDashboard() {
   const [serverTotal, setServerTotal] = useState(0);
   const [summaryRows, setSummaryRows] = useState([]);
   const [summaryStatuses, setSummaryStatuses] = useState([]);
+  const [summarySpan, setSummarySpan] = useState({ min: null, max: null }); // first / last date of the report data
+  const [capById, setCapById] = useState({});
+  const [locationList, setLocationList] = useState([]);
+
+  // Analysis Report: rated capacity per hour + machines of each location
+  useEffect(() => {
+    if (recordsView !== "analysis") return;
+    const headers = { Authorization: `Bearer ${token}` };
+    Promise.all([
+      axios.get(`${BASE_URL}/api/capacity`, { headers }),
+      axios.get(`${BASE_URL}/api/master/locations`, { headers }),
+    ])
+      .then(([capRes, locRes]) => {
+        const map = {};
+        (capRes.data || []).forEach((c) => { map[String(c.machineId)] = Number(c.capacityPerHour) || 0; });
+        setCapById(map);
+        setLocationList(locRes.data || []);
+      })
+      .catch((err) => console.error("Error loading analysis data:", err));
+  }, [recordsView, token]);
   const tableWrapRef = useRef(null);
   const [allowedProductionUps, setAllowedProductionUps] = useState([]);
   const [impWastePct, setImpWastePct] = useState(0);
@@ -1279,6 +1299,7 @@ const statusColumns = useMemo(() => {
         });
       }
       const r = group.rows.get(rowKey);
+      r.wasteQty = (r.wasteQty || 0) + (s.waste || 0);
 
       if (isProductionStatus(s.status)) {
         r.prodMins += s.mins;
@@ -1402,7 +1423,7 @@ const statusColumns = useMemo(() => {
 
   // still only computed while the Summary view is on screen
   const productionSummaryReport = useMemo(
-    () => (recordsView === "summary" ? buildProductionSummary() : []),
+    () => (recordsView !== "details" ? buildProductionSummary() : []),
     [recordsView, summaryRows, activities, machines, statusColumns, locationMachineNames, hiddenSummaryKeys]
   );
 
@@ -1497,7 +1518,7 @@ const statusColumns = useMemo(() => {
       params.limit = pageSize;
       params.page = page;
       params.withCount = 1;
-    } else if (!hasFilter) {
+    } else if (recordsView === "summary" && !hasFilter) {
       // Summary Report with no filter: latest 50 only
       params.limit = 50;
     }
@@ -1557,6 +1578,7 @@ const statusColumns = useMemo(() => {
       if (myId !== listReqId.current) return; // a newer request replaced this one
       setSummaryRows(res.data.rows || []);
       setSummaryStatuses(res.data.statuses || []);
+      setSummarySpan({ min: res.data.minDate || null, max: res.data.maxDate || null });
     } catch (err) {
       console.error("Error fetching summary:", err);
     } finally {
@@ -1565,7 +1587,7 @@ const statusColumns = useMemo(() => {
   };
 
   const fetchProductionReal = async () => {
-    if (recordsView === "summary") return fetchSummary();
+    if (recordsView !== "details") return fetchSummary();
     const myId = ++listReqId.current;
     setPageLoading(true);
     try {
@@ -1679,7 +1701,148 @@ const statusColumns = useMemo(() => {
     return () => clearTimeout(t);
   }, [filters, locationFilter, recordsView, page, pageSize]);
 
+  // ================= ANALYSIS REPORT =================
+  // report period: date filter, else month filter, else first to last date of the data
+  const getAnalysisRange = () => {
+    let from = filters.dateFrom;
+    let to = filters.dateTo;
+    if (!from && !to && filters.month) {
+      const [y, m] = filters.month.split("-").map(Number);
+      from = `${filters.month}-01`;
+      to = `${filters.month}-${new Date(y, m, 0).getDate()}`;
+    }
+    from = from || String(summarySpan.min || "").slice(0, 10);
+    to = to || String(summarySpan.max || "").slice(0, 10);
+    // same as Live Production: capacity per hour x 24 h x number of days
+    const days = from && to ? Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1) : 1;
+    const show = (d) => new Date(d).toLocaleDateString("en-IN");
+    return { days, label: from && to ? `${show(from)} to ${show(to)}` : "" };
+  };
+
+  const buildAnalysis = () => {
+    const { days } = getAnalysisRange();
+
+    // Machines filter: show only the selected machine
+    const groups = buildProductionSummary()
+      .map((g) => ({ ...g, rows: filters.machine ? g.rows.filter((r) => r.machineName === filters.machine) : g.rows }))
+      .filter((g) => g.rows.length > 0);
+
+    return groups.map((group) => ({
+      activityName: group.activityName,
+      rows: group.rows.map((row) => {
+        const machine = machines.find((m) => m.machineName === row.machineName);
+        const location = locationList
+          .filter((l) => (l.machines || []).some((m) => String(m._id || m) === String(machine?._id)))
+          .map((l) => l.locationName)
+          .join(", ") || "-";
+        const capacity = (capById[String(machine?._id)] || 0) * 24 * days;
+        const total = row.dayQty + row.nightQty;
+        const makeReadyMins = Object.entries(row.statusMins || {})
+          .filter(([k]) => k.replace(/[^a-z]/g, "").startsWith("makeready"))
+          .reduce((sum, [, v]) => sum + v, 0);
+        const waste = row.wasteQty || 0;
+        return {
+          ...row,
+          location,
+          total,
+          capacity,
+          waste,
+          capPct: capacity > 0 ? `${Math.round((total / capacity) * 100)}%` : "-",
+          timePct: row.totalMins > 0 ? `${Math.round(((row.prodMins + makeReadyMins) / row.totalMins) * 100)}%` : "-",
+          wastePct: total > 0 ? `${((waste / total) * 100).toFixed(2)}%` : "-",
+        };
+      }),
+    }));
+  };
+
+  const analysisReport = recordsView === "analysis" ? buildAnalysis() : [];
+
+  const buildAnalysisSheet = () => {
+    const report = buildAnalysis();
+    if (!report.length) return null;
+
+    const hoursCols = statusColumns.length + 2; // Production + statuses + Total
+    const hStart = 8;
+    const endStart = hStart + hoursCols;
+
+    const aoa = [
+      ["DEI Machine", "Machine", "", `Date ${getAnalysisRange().label}`, "", "", "", "",
+        "Machine Hours", ...Array(hoursCols - 1).fill(""), "", "", ""],
+      ["", "", "Location", "Day Shift Production", "Night Shift Production", "Grand Total Production",
+        "Rated Capacity", "Capacity Utilization %", "Production Time", ...statusColumns.map((s) => s.label),
+        "Total Timings", "Time Utilization %", "Wastage", "Wastage %"]
+    ];
+    const merges = [
+      { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+      { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+      { s: { r: 0, c: 3 }, e: { r: 0, c: 7 } },
+      { s: { r: 0, c: hStart }, e: { r: 0, c: endStart - 1 } }
+    ];
+
+    report.forEach((group) => {
+      const startRow = aoa.length;
+      group.rows.forEach((row, i) => {
+        aoa.push([
+          i === 0 ? group.activityName : "",
+          row.machineName,
+          row.location,
+          row.dayQty,
+          row.nightQty,
+          row.total,
+          row.capacity,
+          row.capPct,
+          formatHMS(row.prodMins),
+          ...statusColumns.map((s) => formatHMS(row.statusMins[s.key] || 0)),
+          formatHMS(row.totalMins),
+          row.timePct,
+          row.waste,
+          row.wastePct
+        ]);
+      });
+      if (group.rows.length > 1) {
+        merges.push({ s: { r: startRow, c: 0 }, e: { r: startRow + group.rows.length - 1, c: 0 } });
+      }
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!merges"] = merges;
+    ws["!cols"] = aoa[1].map((_, c) => ({ wch: c === 1 ? 32 : 16 }));
+
+    const side = { style: "thin", color: { rgb: "000000" } };
+    const border = { top: side, bottom: side, left: side, right: side };
+    const pinkCols = [2, 6, 7, endStart, endStart + 1, endStart + 2];
+    const range = XLSX.utils.decode_range(ws["!ref"]);
+
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!ws[addr]) ws[addr] = { t: "s", v: "" };
+        ws[addr].s = {
+          border,
+          alignment: { vertical: "center", horizontal: "center", wrapText: true },
+          font: { bold: r < 2 || c === 0 },
+          ...(r > 0 && pinkCols.includes(c) ? { fill: { fgColor: { rgb: "F2DCDB" } } } : {})
+        };
+        if (r > 1 && typeof ws[addr].v === "number") ws[addr].z = "#,##0";
+      }
+    }
+    return ws;
+  };
+
   const exportToExcel = async () => {
+
+    if (recordsView === "analysis") {
+      const sheet = buildAnalysisSheet();
+      if (!sheet) {
+        showAlert("No analysis data to export", "warning");
+        return;
+      }
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Analysis Report");
+      const buffer = XLSX.write(book, { bookType: "xlsx", type: "array" });
+      saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Analysis_Report.xlsx");
+      return;
+    }
 
     // Summary view -> download ONLY the Summary Report
     if (recordsView === "summary") {
@@ -4039,6 +4202,13 @@ const statusColumns = useMemo(() => {
           >
             <FiList className="pd-ico" /> Detailed Records
           </button>
+          <button
+            type="button"
+            className={`btn ${recordsView === "analysis" ? "btn-primary" : "btn-secondary"} ms-2`}
+            onClick={() => setRecordsView("analysis")}
+          >
+            <FiTrendingUp className="pd-ico" /> Analysis Report
+          </button>
         </div>
       </div>
 
@@ -4135,6 +4305,83 @@ const statusColumns = useMemo(() => {
                           </td>
                         ))}
                         <td className="report-number-cell" style={{ textAlign: "center", fontWeight: 700 }}>{formatHMS(row.totalMins)}</td>
+                      </tr>
+                    ))
+                  )
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {recordsView === "analysis" && (
+        <div className="card mt-4 shadow-lg">
+          <style>{`
+            .production-dashboard-page .production-summary-table thead th.pd-pink,
+            .production-dashboard-page .production-summary-table tbody td.pd-pink { background-color: #f2dcdb !important; background-image: none; }
+          `}</style>
+          <div className="card-header bg-primary text-white text-center">
+            <strong><FiTrendingUp className="pd-ico" /> Analysis Report</strong>
+          </div>
+
+          <div className="table-responsive" style={{ maxHeight: "500px", overflow: "auto" }}>
+            <table className="table table-bordered mb-0 text-center production-summary-table">
+              <thead>
+                <tr>
+                  <th rowSpan="2">DEI Machine</th>
+                  <th rowSpan="2">Machine</th>
+                  <th></th>
+                  <th colSpan="5">Date {getAnalysisRange().label}</th>
+                  <th colSpan={statusColumns.length + 2}>Machine Hours</th>
+                  <th></th>
+                  <th></th>
+                  <th></th>
+                </tr>
+                <tr>
+                  <th className="pd-pink">Location</th>
+                  <th>Day Shift Production</th>
+                  <th>Night Shift Production</th>
+                  <th>Grand Total Production</th>
+                  <th className="pd-pink">Rated Capacity</th>
+                  <th className="pd-pink">Capacity Utilization %</th>
+                  <th>Production Time</th>
+                  {statusColumns.map((s) => (
+                    <th key={s.key}>{s.label}</th>
+                  ))}
+                  <th>Total Timings</th>
+                  <th className="pd-pink">Time Utilization %</th>
+                  <th className="pd-pink">Wastage</th>
+                  <th className="pd-pink">Wastage %</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analysisReport.length === 0 ? (
+                  <tr className="report-empty-row">
+                    <td colSpan={13 + statusColumns.length + 2}>No production found for selected filters</td>
+                  </tr>
+                ) : (
+                  analysisReport.map((group) =>
+                    group.rows.map((row, i) => (
+                      <tr key={`${group.activityName}-${row.machineName}`}>
+                        {i === 0 && (
+                          <td rowSpan={group.rows.length} className="report-group-cell">{group.activityName}</td>
+                        )}
+                        <td className="report-machine-cell">{row.machineName}</td>
+                        <td className="pd-pink">{row.location}</td>
+                        <td>{row.dayQty.toLocaleString("en-IN")}</td>
+                        <td>{row.nightQty.toLocaleString("en-IN")}</td>
+                        <td>{row.total.toLocaleString("en-IN")}</td>
+                        <td className="pd-pink">{row.capacity.toLocaleString("en-IN")}</td>
+                        <td className="pd-pink">{row.capPct}</td>
+                        <td>{formatHMS(row.prodMins)}</td>
+                        {statusColumns.map((s) => (
+                          <td key={s.key}>{formatHMS(row.statusMins[s.key] || 0)}</td>
+                        ))}
+                        <td>{formatHMS(row.totalMins)}</td>
+                        <td className="pd-pink">{row.timePct}</td>
+                        <td className="pd-pink">{row.waste.toLocaleString("en-IN")}</td>
+                        <td className="pd-pink">{row.wastePct}</td>
                       </tr>
                     ))
                   )

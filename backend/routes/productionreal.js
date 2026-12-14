@@ -402,6 +402,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
           statusRaw: { $trim: { input: { $ifNull: ["$machineStatus", ""] } } },
           status: { $toLower: { $trim: { input: { $ifNull: ["$machineStatus", ""] } } } },
           imp: { $ifNull: ["$productionImpression", 0] },
+          waste: { $ifNull: ["$wasteImpression", 0] },
           remarks: { $trim: { input: { $ifNull: ["$remarks", ""] } } },
           mins: {
             $let: {
@@ -439,6 +440,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
           _id: { a: "$machiness.activityId", m: "$machiness.machineId", shift: "$shift", status: "$status" },
           label: { $first: "$statusRaw" },
           imp: { $sum: "$imp" },
+          waste: { $sum: "$waste" },
           mins: { $sum: "$mins" },
           remarks: { $addToSet: "$remarks" },
         },
@@ -462,12 +464,20 @@ router.get("/summary", authMiddleware, async (req, res) => {
         shift: r._id.shift,
         status: r._id.status,
         imp: r.imp,
+        waste: r.waste,
         mins: r.mins,
         remarks: (r.remarks || []).filter(Boolean),
       };
     });
 
+    const [span] = await ProductionReal.aggregate([
+      { $match: query },
+      { $group: { _id: null, minDate: { $min: "$productionDate" }, maxDate: { $max: "$productionDate" } } },
+    ]);
+
     res.json({
+      minDate: span?.minDate || null,
+      maxDate: span?.maxDate || null,
       rows: out,
       statuses: [...statuses].map(([key, label]) => ({ key, label })),
     });
