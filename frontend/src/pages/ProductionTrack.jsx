@@ -468,9 +468,11 @@ function ProductionRealDashboard() {
   }, [skipSheetFedDivide]);
 
   const handleEdit = (item) => {
+    const editingOffDay = Number(item.workOrder) === 0;
     setShowEntryModal(true);
     setEditingId(item._id);
     setFetchedWoNo(String(item.workOrder));
+    setIsOffDay(editingOffDay);
     skipQuantityRecalc.current = true;
 
     const editMachineId = item.machiness?.[0]?.machineId?._id || item.machiness?.[0]?.machineId;
