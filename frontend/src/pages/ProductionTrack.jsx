@@ -3945,7 +3945,8 @@ const statusColumns = useMemo(() => {
                           <div className="col-6 col-md-4 col-xl-3">
                             <label className="form-label" title="Production Impression"><FieldIcon name="Production Impression" />Production Impression</label>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="numeric"
                               name="productionImpression"
                               value={form.productionImpression}
                               onChange={handleChange}
@@ -3957,7 +3958,8 @@ const statusColumns = useMemo(() => {
                           <div className="col-6 col-md-4 col-xl-2">
                             <label className="form-label" title="Waste Impression"><FieldIcon name="Waste Impression" />Waste Impression</label>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="numeric"
                               name="wasteImpression"
                               value={form.wasteImpression}
                               onChange={handleChange}
@@ -3969,7 +3971,8 @@ const statusColumns = useMemo(() => {
                           <div className="col-6 col-md-4 col-xl-2">
                             <label className="form-label"><FieldIcon name="Production UPS" />Production UPS</label>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="numeric"
                               name="productionUps"
                               list="production-ups-options"
                               value={form.productionUps}
