@@ -1009,7 +1009,7 @@ function InwardRegister() {
                 {/* Print Received Qty */}
                 <div className="ir-fgroup">
                   <label className="ir-label">Print Received Quantity <span className="ir-req">*</span></label>
-                  <input type="number" name="printReceivedQty" value={form.printReceivedQty}
+                  <input type="text" inputMode="decimal" name="printReceivedQty" value={form.printReceivedQty}
                     onChange={handleChange} min="0" className="ir-input" placeholder="0"
                     onKeyDown={(e) => ["e","+","-"].includes(e.key) && e.preventDefault()} required />
                 </div>
@@ -1018,14 +1018,14 @@ function InwardRegister() {
                 <div className="ir-fgroup">
                   <label className="ir-label">Pending Quantity <span className="ir-badge">Auto</span></label>
                   <div className="ir-readonly-wrap">
-                    <input type="number" value={form.pendingQty} readOnly className="ir-input ir-input-ro" />
+                    <input type="text" inputMode="decimal" value={form.pendingQty} readOnly className="ir-input ir-input-ro" />
                   </div>
                 </div>
 
                 {/* Defect Count */}
                 <div className="ir-fgroup">
                   <label className="ir-label">Defect Count</label>
-                  <input type="number" name="defectCount" value={form.defectCount}
+                  <input type="text" inputMode="decimal" name="defectCount" value={form.defectCount}
                     onChange={handleChange} min="0" className="ir-input" placeholder="0"
                     onKeyDown={(e) => ["e","+","-"].includes(e.key) && e.preventDefault()} />
                 </div>

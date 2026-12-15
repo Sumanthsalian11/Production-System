@@ -114,7 +114,7 @@ const Pagination = ({ page, totalPages, pageSize, total, onPage, onPageSize }) =
         <span className="pms-pager-jump">
           <input
             className="pms-input"
-            type="number"
+            type="text" inputMode="decimal"
             min="1"
             max={totalPages}
             value={jump}
@@ -2059,17 +2059,17 @@ export default function ProductionMachineStatusModule() {
                   <div className="pms-grid pms-grid-4">
                     <div className="pms-field">
                       <label className="pms-label"><PIcon name="Total Pages" />Total Pages <span className="pms-req">*</span></label>
-                      <input className="pms-input" type="number" name="totalPages"
+                      <input className="pms-input" type="text" inputMode="decimal" name="totalPages"
                         value={form.totalPages} onChange={handleChange} placeholder="0" />
                     </div>
                     <div className="pms-field">
                       <label className="pms-label"><PIcon name="Wastage Sheets" />Wastage Sheets <span className="pms-req">*</span></label>
-                      <input className="pms-input" type="number" name="wastageSheets"
+                      <input className="pms-input" type="text" inputMode="decimal" name="wastageSheets"
                         value={form.wastageSheets} onChange={handleChange} placeholder="0" />
                     </div>
                     <div className="pms-field">
                       <label className="pms-label"><PIcon name="Waste %" />Waste %</label>
-                      <input className="pms-input pms-readonly" type="number" name="wastePercentage"
+                      <input className="pms-input pms-readonly" type="text" inputMode="decimal" name="wastePercentage"
                         value={form.wastePercentage} readOnly placeholder="Auto" />
                     </div>
                     <div className="pms-field">

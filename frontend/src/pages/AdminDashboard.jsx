@@ -893,7 +893,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
         <div style={{ ...sapGrid, marginTop: 12 }}>
           <SapField label="Stock types counted in opening / closing (one per line or ; separated)"><input className="pro-input" value={s.options.closeSt ?? ""} onChange={(e) => setO("closeSt", e.target.value)} /></SapField>
           <SapField label="Opening baseline date (ignore movements before)"><input className="pro-input" type="date" value={s.options.baseDate ?? ""} onChange={(e) => setO("baseDate", e.target.value)} /></SapField>
-          <SapField label="Wastage SLA alert threshold (%)"><input className="pro-input" type="number" step="0.1" min="0" value={s.meta.maxWastePct ?? ""} onChange={(e) => setM("maxWastePct", e.target.value)} /></SapField>
+          <SapField label="Wastage SLA alert threshold (%)"><input className="pro-input" type="text" inputMode="decimal" step="0.1" min="0" value={s.meta.maxWastePct ?? ""} onChange={(e) => setM("maxWastePct", e.target.value)} /></SapField>
         </div>
         <div style={{ marginTop: 12 }}>
           <SapField label="Opening baseline balances, one per line: variant or SAP variant, quantity (as on baseline date)">
@@ -2506,7 +2506,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
               {selected && (
                 <input
                   className="pro-input"
-                  type="number"
+                  type="text" inputMode="decimal"
                   placeholder="Rate %"
                   value={taxes[name]}
                   onChange={(e) => onRate(name, e.target.value)}
@@ -4475,7 +4475,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             <label>Allowed waste % over Planner Impression</label>
             <input
               className="pro-input"
-              type="number"
+              type="text" inputMode="decimal"
               min="0"
               step="any"
               placeholder="e.g. 5"
@@ -4554,7 +4554,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
               <label>Total Qty Waste % (allowed over Planner Total Qty)</label>
               <input
                 className="pro-input"
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 placeholder="e.g. 3"
@@ -5344,14 +5344,14 @@ const [supplierFilter, setSupplierFilter] = useState("");
             />
             <input
               className="pro-input"
-              type="number"
+              type="text" inputMode="decimal"
               placeholder="Wastage"
               value={newPaperWastage}
               onChange={(e) => setNewPaperWastage(e.target.value)}
             />
             <input
               className="pro-input"
-              type="number"
+              type="text" inputMode="decimal"
               placeholder="Rate"
               value={newPaperRate}
               onChange={(e) => setNewPaperRate(e.target.value)}
@@ -5404,14 +5404,14 @@ const [supplierFilter, setSupplierFilter] = useState("");
                           />
                           <input
                             className="pro-input"
-                            type="number"
+                            type="text" inputMode="decimal"
                             placeholder="Wastage"
                             value={editingData.wastage ?? ""}
                             onChange={(e) => setEditingData({ ...editingData, wastage: e.target.value })}
                           />
                           <input
                             className="pro-input"
-                            type="number"
+                            type="text" inputMode="decimal"
                             placeholder="Rate"
                             value={editingData.rate ?? ""}
                             onChange={(e) => setEditingData({ ...editingData, rate: e.target.value })}
@@ -6679,7 +6679,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                         </td>
                         <td style={tdStyle}>
                           <input
-                            type="number"
+                            type="text" inputMode="decimal"
                             placeholder="Enter capacity"
                             value={machineCapacity[m._id] || ""}
                             onChange={(e) =>

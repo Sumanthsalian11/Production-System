@@ -1179,7 +1179,7 @@ function MaterialDrawer({ data, appSettings, cart, onClose, onSplit, onAddToCart
                       <td className="rmi-strong">Plant {p}</td>
                       <td className="c">
                         <CommitInput
-                          type="number"
+                          type="text" inputMode="decimal"
                           min="0"
                           max="100"
                           value={currentSplit}
@@ -1408,7 +1408,7 @@ function JobPlanner({ groups, version, onChanged }) {
             </div>
             <div>
               <label>Monthly Req. (KG)</label>
-              <input type="number" className="rmi-input w100" placeholder="e.g. 5000" value={kg} onChange={(e) => setKg(e.target.value)} />
+              <input type="text" inputMode="decimal" className="rmi-input w100" placeholder="e.g. 5000" value={kg} onChange={(e) => setKg(e.target.value)} />
             </div>
             <div className="rmi-addjob-btn">
               <button className="rmi-btn rmi-btn-primary w100" onClick={handleAdd}>
@@ -1470,7 +1470,7 @@ function JobRow({ job, groups, onUpdate, onDelete, onShift }) {
         </select>
       </td>
       <td className="r">
-        <CommitInput type="number" delay={0} value={job.kg} onCommit={(v) => onUpdate(job.id, { kg: parseFloat(v) || 0 })} className="rmi-input rmi-num-md r" /> KG
+        <CommitInput type="text" inputMode="decimal" delay={0} value={job.kg} onCommit={(v) => onUpdate(job.id, { kg: parseFloat(v) || 0 })} className="rmi-input rmi-num-md r" /> KG
       </td>
       <td className="c">
         <div className="rmi-shift">
@@ -1482,7 +1482,7 @@ function JobRow({ job, groups, onUpdate, onDelete, onShift }) {
             ))}
           </select>
           <input
-            type="number"
+            type="text" inputMode="decimal"
             min="1"
             max="100"
             value={shiftPct}
@@ -1601,7 +1601,7 @@ function IndentCart({ cart, groups, vendors, onGoBoard, onClear, onRaise, onUpda
                   <td className="rmi-strong">Plant {c.plant}</td>
                   <td className="r">
                     <input
-                      type="number"
+                      type="text" inputMode="decimal"
                       min="0"
                       value={c.qty}
                       aria-label="Indent quantity"
@@ -1804,27 +1804,27 @@ function SettingsPage({ settings, onSave, plants, families, importLog, busyOf, o
         <div className="rmi-form3">
           <div>
             <label>Working days per month</label>
-            <CommitInput type="number" className="rmi-input w100" value={settings.workingDays} onCommit={num("workingDays")} />
+            <CommitInput type="text" inputMode="decimal" className="rmi-input w100" value={settings.workingDays} onCommit={num("workingDays")} />
           </div>
           <div>
             <label>Target buffer cover (days)</label>
-            <CommitInput type="number" className="rmi-input w100" value={settings.targetCoverDays} onCommit={num("targetCoverDays")} />
+            <CommitInput type="text" inputMode="decimal" className="rmi-input w100" value={settings.targetCoverDays} onCommit={num("targetCoverDays")} />
           </div>
           <div>
             <label>Lot rounding size (KG)</label>
-            <CommitInput type="number" className="rmi-input w100" value={settings.lotSize} onCommit={num("lotSize")} />
+            <CommitInput type="text" inputMode="decimal" className="rmi-input w100" value={settings.lotSize} onCommit={num("lotSize")} />
           </div>
           <div>
             <label>Critical below (days of cover)</label>
-            <CommitInput type="number" className="rmi-input w100" value={settings.criticalDays} onCommit={num("criticalDays")} />
+            <CommitInput type="text" inputMode="decimal" className="rmi-input w100" value={settings.criticalDays} onCommit={num("criticalDays")} />
           </div>
           <div>
             <label>Low below (days of cover)</label>
-            <CommitInput type="number" className="rmi-input w100" value={settings.lowDays} onCommit={num("lowDays")} />
+            <CommitInput type="text" inputMode="decimal" className="rmi-input w100" value={settings.lowDays} onCommit={num("lowDays")} />
           </div>
           <div>
             <label>Overstock above (days of cover)</label>
-            <CommitInput type="number" className="rmi-input w100" value={settings.overstockDays} onCommit={num("overstockDays")} />
+            <CommitInput type="text" inputMode="decimal" className="rmi-input w100" value={settings.overstockDays} onCommit={num("overstockDays")} />
           </div>
           <div>
             <label>Main plant (gets 100% by default)</label>
@@ -1875,7 +1875,7 @@ function SettingsPage({ settings, onSave, plants, families, importLog, busyOf, o
                 return (
                   <div key={f}>
                     <label>{f}</label>
-                    <CommitInput type="number" delay={0} className="rmi-input w100" value={l ? l.lot : ""} onCommit={(v) => parseFloat(v) > 0 && setLot(f, v)} />
+                    <CommitInput type="text" inputMode="decimal" delay={0} className="rmi-input w100" value={l ? l.lot : ""} onCommit={(v) => parseFloat(v) > 0 && setLot(f, v)} />
                   </div>
                 );
               })}

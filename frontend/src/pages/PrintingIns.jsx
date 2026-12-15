@@ -2180,7 +2180,7 @@ const expandTd = (order, key, value) => {
 
             <Field col="col-md-2" icon="upc-scan" label="Product Code" error={renderFieldError(`productCode_${index}`)}>
               <input
-                type="number" min={0}
+                type="text" inputMode="decimal" min={0}
                 name="productCode"
                 className="pi-input"
                 value={row.productCode}
@@ -2314,7 +2314,7 @@ const expandTd = (order, key, value) => {
         )}
 
         <Field col="col-md-2" icon="123" label="Quantity" error={errors.quantity && <small className="text-danger">{errors.quantity}</small>}>
-          <input type="number" min={0} name="quantity" className="pi-input"
+          <input type="text" inputMode="decimal" min={0} name="quantity" className="pi-input"
             disabled={orderMode === "PERSOW" && !selectedWO}
             value={form.quantity} onChange={handleChange} />
         </Field>
@@ -2323,7 +2323,7 @@ const expandTd = (order, key, value) => {
           <div className="col-md-2">
             <div className="po-field is-floated">
               <i className="bi bi-calculator po-field-icon"></i>
-              <input type="number" className="pi-input" value={liveRemaining} readOnly />
+              <input type="text" inputMode="decimal" className="pi-input" value={liveRemaining} readOnly />
               <label className="po-field-label">Remaining Qty</label>
             </div>
             {isAdmin && (
@@ -2442,7 +2442,7 @@ const expandTd = (order, key, value) => {
       </Field>
 
       <Field col="col-md-2" icon="layers" label="Leaves per Inner Pack">
-        <input type="number" className="pi-input" value={form.leavesPerInner} readOnly />
+        <input type="text" inputMode="decimal" className="pi-input" value={form.leavesPerInner} readOnly />
       </Field>
 
       <Field col="col-md-2" icon="box" label="No. of Inner Pack">
@@ -2450,11 +2450,11 @@ const expandTd = (order, key, value) => {
       </Field>
 
       <Field col="col-md-2" icon="archive" label="No. of Outer Pack">
-        <input type="number" className="pi-input" value={form.outerPack} readOnly />
+        <input type="text" inputMode="decimal" className="pi-input" value={form.outerPack} readOnly />
       </Field>
 
       <Field col="col-md-3" icon="diagram-3" label="Inner Pack per Outer Pack">
-        <input type="number" className="pi-input" value={form.innerPerOuter} readOnly />
+        <input type="text" inputMode="decimal" className="pi-input" value={form.innerPerOuter} readOnly />
       </Field>
 
       <Field col="col-md-4" icon="chat-left-text" label="Remarks" error={renderFieldError("packingRemarks")}>
@@ -2671,11 +2671,11 @@ const expandTd = (order, key, value) => {
       </Field>
 
       <Field col="col-md-2" icon="currency-rupee" label="Rate / Unit" error={renderFieldError("ratePerUnit")}>
-        <input type="number" min={0} step="any" name="ratePerUnit" className="pi-input" value={form.ratePerUnit} onChange={handleChange} />
+        <input type="text" inputMode="decimal" min={0} step="any" name="ratePerUnit" className="pi-input" value={form.ratePerUnit} onChange={handleChange} />
       </Field>
 
       <Field col="col-md-2" icon="calculator" label="Total Billable Amount" error={renderFieldError("totalBillableAmount")}>
-        <input type="number" min={0} name="totalBillableAmount" className="pi-input" value={form.totalBillableAmount} onChange={handleChange} />
+        <input type="text" inputMode="decimal" min={0} name="totalBillableAmount" className="pi-input" value={form.totalBillableAmount} onChange={handleChange} />
       </Field>
 
       <Field col="col-md-2" icon="wallet2" label="Billing Type" error={renderFieldError("billingType")}>

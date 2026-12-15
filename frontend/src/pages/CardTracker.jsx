@@ -590,7 +590,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             </div>
           </div>
           <label>Qty bucket cut-off on File Qty (&lt;= goes to Bucket 1)
-            <input type="number" min="1" value={cfg.rules.threshold || ""} onChange={(e) => upd((c) => { c.rules.threshold = Number(e.target.value) || 0; })} />
+            <input type="text" inputMode="decimal" min="1" value={cfg.rules.threshold || ""} onChange={(e) => upd((c) => { c.rules.threshold = Number(e.target.value) || 0; })} />
           </label>
           <label>Delivery Status treated as "DC pending" (comma separated)
             <input value={cfg.rules.dcStatuses} onChange={(e) => upd((c) => { c.rules.dcStatuses = e.target.value; })} />
@@ -748,7 +748,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
                   <td><input value={t[0]} onChange={(e) => upd((c) => { c.tat[i][0] = e.target.value; })} /></td>
                   <td><input value={t[1]} onChange={(e) => upd((c) => { c.tat[i][1] = e.target.value; })} /></td>
                   <td><input value={t[2]} onChange={(e) => upd((c) => { c.tat[i][2] = e.target.value; })} /></td>
-                  <td><input type="number" min="0" style={{ width: 76 }} value={t[3]} onChange={(e) => upd((c) => { c.tat[i][3] = Number(e.target.value) || 0; })} /></td>
+                  <td><input type="text" inputMode="decimal" min="0" style={{ width: 76 }} value={t[3]} onChange={(e) => upd((c) => { c.tat[i][3] = Number(e.target.value) || 0; })} /></td>
                   <td><input type="time" value={t[4]} onChange={(e) => upd((c) => { c.tat[i][4] = e.target.value; })} /></td>
                   <td style={{ textAlign: "right" }}>
                     <button className="sm dg ct-icon-btn" title="Delete TAT row" aria-label="Delete TAT row" onClick={() => upd((c) => { c.tat.splice(i, 1); })}>

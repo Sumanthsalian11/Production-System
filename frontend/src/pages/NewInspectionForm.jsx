@@ -854,7 +854,7 @@ function NewInspectionForm() {
               <td>
                 <div className="d-flex align-items-center gap-2">
                   <input
-                    type="number"
+                    type="text" inputMode="decimal"
                     className="form-control form-control-3d fw-bold"
                     style={{ width: 90 }}
                     value={samplingNumber}

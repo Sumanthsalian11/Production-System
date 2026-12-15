@@ -1228,7 +1228,7 @@ function CalibrationDashboard() {
                     Quantity<span className="required-mark">*</span>
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal"
                     name="quantity"
                     className={fieldClass("quantity")}
                     placeholder="e.g. 1"
@@ -1666,7 +1666,7 @@ function CalibrationDashboard() {
                         <td>
                           {isEditing ? (
                             <input
-                              type="number"
+                              type="text" inputMode="decimal"
                               className={editFieldClass("quantity")}
                               style={{ width: "55px" }}
                               value={editingData.quantity || ""}

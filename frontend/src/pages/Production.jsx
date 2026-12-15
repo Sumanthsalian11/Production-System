@@ -1257,7 +1257,7 @@ function Productiondashboard() {
                     <label className="label-3d">WO Number (Reel)</label>
                     <IconField icon={Icons.Factory}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         name="reelWoNumber"
                         value={form.reelWoNumber}
                         onChange={handleChange}
@@ -1309,7 +1309,7 @@ function Productiondashboard() {
                     </div>
                     <IconField icon={Icons.Scale}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         step="0.01"
                         name="grossWeight"
                         value={form.grossWeight}
@@ -1340,7 +1340,7 @@ function Productiondashboard() {
                     </div>
                     <IconField icon={Icons.Scale}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         step="0.01"
                         name="millNetWeight"
                         value={form.millNetWeight}
@@ -1371,7 +1371,7 @@ function Productiondashboard() {
                     </div>
                     <IconField icon={Icons.Scale}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         name="actualNetWeight"
                         value={form.actualNetWeight}
                         onChange={handleChange}
@@ -1394,7 +1394,7 @@ function Productiondashboard() {
                     <label className="label-3d">Actual GSM</label>
                     <IconField icon={Icons.Gauge}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         name="actualGsm"
                         value={form.actualGsm}
                         onChange={handleChange}
@@ -1420,7 +1420,7 @@ function Productiondashboard() {
                     <label className="label-3d">Production Output</label>
                     <IconField icon={Icons.Factory}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="0"
                         name="productionOutput"
                         value={form.productionOutput}
@@ -1441,7 +1441,7 @@ function Productiondashboard() {
                     <label className="label-3d">Reel Balance (KG)</label>
                     <IconField icon={Icons.Scale}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         name="balance"
                         value={form.balance}
                         onChange={(e) => {
@@ -1516,7 +1516,7 @@ function Productiondashboard() {
                     <label className="label-3d">Reel Matt Waste</label>
                     <IconField icon={Icons.Flame}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="0"
                         name="mattWaste"
                         value={form.mattWaste}
@@ -1543,7 +1543,7 @@ function Productiondashboard() {
                     <label className="label-3d">Reel Print Waste</label>
                     <IconField icon={Icons.Flame}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="0"
                         name="printWaste"
                         value={form.printWaste}
@@ -1570,7 +1570,7 @@ function Productiondashboard() {
                     <label className="label-3d">Reel End Waste</label>
                     <IconField icon={Icons.Flame}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="0"
                         name="realEndWaste"
                         value={form.realEndWaste}
@@ -1591,7 +1591,7 @@ function Productiondashboard() {
                     <label className="label-3d">Reel Core Waste</label>
                     <IconField icon={Icons.Flame}>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="0"
                         name="coreWeight"
                         value={form.coreWeight}

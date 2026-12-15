@@ -1331,7 +1331,7 @@ export default function ClickReport() {
                             <td>
                               <input
                                 className="cell-input"
-                                type="number" min="0" placeholder="0"
+                                type="text" inputMode="decimal" min="0" placeholder="0"
                                 value={r.start}
                                 onChange={(ev) => updateRow(e.id, r.id, { start: ev.target.value })}
                               />
@@ -1339,7 +1339,7 @@ export default function ClickReport() {
                             <td>
                               <input
                                 className="cell-input"
-                                type="number" min="0" placeholder="0"
+                                type="text" inputMode="decimal" min="0" placeholder="0"
                                 value={r.end}
                                 onChange={(ev) => updateRow(e.id, r.id, { end: ev.target.value })}
                               />
@@ -1350,7 +1350,7 @@ export default function ClickReport() {
                             <td>
                               <input
                                 className="cell-input"
-                                type="number" min="0" max="100" step="0.1" placeholder="0.0"
+                                type="text" inputMode="decimal" min="0" max="100" step="0.1" placeholder="0.0"
                                 value={r.wastage}
                                 disabled={riso}
                                 onChange={(ev) => updateRow(e.id, r.id, { wastage: ev.target.value })}
@@ -1399,7 +1399,7 @@ export default function ClickReport() {
                       <div className="kpi-tile-3d kpi-input" style={{ borderLeft: "4px solid #8a94a3" }}>
                         <PoField icon="bi-currency-rupee" label="Rate (₹)" filled={has(e.a3Rate)}>
                           <input
-                            type="number" min="0" step="0.001"
+                            type="text" inputMode="decimal" min="0" step="0.001"
                             className="po-input"
                             value={e.a3Rate} onChange={(ev) => updateEntry(e.id, { a3Rate: ev.target.value })}
                           />
@@ -1425,7 +1425,7 @@ export default function ClickReport() {
                       <div className="kpi-tile-3d kpi-input" style={{ borderLeft: "4px solid #8a94a3" }}>
                         <PoField icon="bi-currency-rupee" label="Rate (₹)" filled={has(e.a4Rate)}>
                           <input
-                            type="number" min="0" step="0.001"
+                            type="text" inputMode="decimal" min="0" step="0.001"
                             className="po-input"
                             value={e.a4Rate} onChange={(ev) => updateEntry(e.id, { a4Rate: ev.target.value })}
                           />
@@ -1454,7 +1454,7 @@ export default function ClickReport() {
                         <div className="kpi-tile-3d kpi-input" style={{ borderLeft: "4px solid #8a94a3" }}>
                           <PoField icon="bi-currency-rupee" label="Rate (₹)" filled={has((e.otherRates || {})[o.name])}>
                             <input
-                              type="number" min="0" step="0.001"
+                              type="text" inputMode="decimal" min="0" step="0.001"
                               className="po-input"
                               value={(e.otherRates || {})[o.name] ?? ""}
                               onChange={(ev) => updateEntry(e.id, { otherRates: { ...(e.otherRates || {}), [o.name]: ev.target.value } })}
@@ -1487,7 +1487,7 @@ export default function ClickReport() {
                       <div className="kpi-tile-3d kpi-input" style={{ borderLeft: "4px solid #8a94a3" }}>
                         <PoField icon="bi-percent" label="Discount %" filled={has(e.discount)}>
                           <input
-                            type="number" min="0" max="100" step="0.1"
+                            type="text" inputMode="decimal" min="0" max="100" step="0.1"
                             className="po-input"
                             value={e.discount} onChange={(ev) => updateEntry(e.id, { discount: ev.target.value })}
                           />
@@ -1506,7 +1506,7 @@ export default function ClickReport() {
                             <div key={k} className="kpi-tile-3d kpi-input" style={{ borderLeft: "4px solid #8a94a3" }}>
                               <PoField icon="bi-percent" label={`${k} %`} filled={has(e.taxes[k])}>
                                 <input
-                                  type="number" min="0" max="100" step="0.01"
+                                  type="text" inputMode="decimal" min="0" max="100" step="0.01"
                                   className="po-input"
                                   value={e.taxes[k]}
                                   onChange={(ev) => changeTaxRate(e.id, k, ev.target.value)}
@@ -1525,7 +1525,7 @@ export default function ClickReport() {
                         <div className="kpi-tile-3d kpi-input" style={{ borderLeft: "4px solid #8a94a3" }}>
                           <PoField icon="bi-percent" label={e.machine ? "GST Rate %" : "GST Rate % (select machine)"} filled={has(e.gst)}>
                             <input
-                              type="number" min="0" max="100" step="0.01"
+                              type="text" inputMode="decimal" min="0" max="100" step="0.01"
                               className="po-input"
                               value={e.gst}
                               disabled={!e.machine}

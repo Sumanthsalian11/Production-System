@@ -1910,17 +1910,17 @@ function OCRScanEntry() {
                       <tr key={name}>
                         <td className="fw-semibold">{label}</td>
                         <td>
-                          <input type="number" name={name} value={prodForm[name] || ""} onChange={handleProdChange} className="form-control form-control-sm" />
+                          <input type="text" inputMode="decimal" name={name} value={prodForm[name] || ""} onChange={handleProdChange} className="form-control form-control-sm" />
                         </td>
                       </tr>
                     ))}
                     <tr>
                       <td className="fw-semibold">Production Qty</td>
-                      <td><input type="number" value={prodForm.productionQty || ""} readOnly className="form-control form-control-sm" /></td>
+                      <td><input type="text" inputMode="decimal" value={prodForm.productionQty || ""} readOnly className="form-control form-control-sm" /></td>
                     </tr>
                     <tr>
                       <td className="fw-semibold">Wastage Qty</td>
-                      <td><input type="number" value={prodForm.wastageQty || ""} readOnly className="form-control form-control-sm" /></td>
+                      <td><input type="text" inputMode="decimal" value={prodForm.wastageQty || ""} readOnly className="form-control form-control-sm" /></td>
                     </tr>
                     <tr>
                       <td className="fw-semibold">Waste %</td>

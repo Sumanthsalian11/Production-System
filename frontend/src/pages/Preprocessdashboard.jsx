@@ -2195,7 +2195,7 @@ function PreprocessDashboard() {
 
             <PoField icon="bi-layers" label="Fresh plate" required alwaysFloat>
               <input
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 className="po-input"
                 value={productionForm.producedQty}
@@ -2216,7 +2216,7 @@ function PreprocessDashboard() {
 
             <PoField icon="bi-trash3" label="Wastage plate" alwaysFloat>
               <input
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 className="po-input"
                 value={productionForm.wastageQty}

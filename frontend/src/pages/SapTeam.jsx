@@ -332,7 +332,7 @@ export default function SapTeam() {
             <span>
               Page{" "}
               <input
-                type="number"
+                type="text" inputMode="decimal"
                 min="1"
                 max={pages}
                 className="form-control form-control-sm d-inline-block"

@@ -95,7 +95,7 @@ const Pagination = ({ page, totalPages, pageSize, total, onPage, onPageSize }) =
       <div className="pd-pager-extra">
         <span className="pd-pager-jump">
           <input
-            type="number"
+            type="text" inputMode="decimal"
             min="1"
             max={totalPages}
             value={jump}
@@ -3989,7 +3989,7 @@ const statusColumns = useMemo(() => {
 
                           <div className="col-6 col-md-4 col-xl-3">
                             <label className="form-label"><FieldIcon name="Production Qty" />Production Qty</label>
-                            <input type="number" value={form.productionQty} readOnly className="form-control" placeholder=" " />
+                            <input type="text" inputMode="decimal" value={form.productionQty} readOnly className="form-control" placeholder=" " />
                             {isSheetFedSelected() && (
                               <div className="form-check mt-1">
                                 <input
@@ -4009,13 +4009,13 @@ const statusColumns = useMemo(() => {
                           {Number(form.pages) > 0 && (
                             <div className="col-6 col-md-4 col-xl-3">
                               <label className="form-label"><FieldIcon name="Booklet Quantity" />Booklet Quantity</label>
-                              <input type="number" value={form.quantity2} readOnly className="form-control" placeholder=" " />
+                              <input type="text" inputMode="decimal" value={form.quantity2} readOnly className="form-control" placeholder=" " />
                             </div>
                           )}
 
                           <div className="col-6 col-md-4 col-xl-3">
                             <label className="form-label"><FieldIcon name="Wastage Qty" />Wastage Qty</label>
-                            <input type="number" value={form.wastageQty} readOnly className="form-control" placeholder=" " />
+                            <input type="text" inputMode="decimal" value={form.wastageQty} readOnly className="form-control" placeholder=" " />
                           </div>
 
                           <div className="col-6 col-md-4 col-xl-3">

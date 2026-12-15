@@ -1372,8 +1372,8 @@ export default function CertificateNumbering() {
   const customFields = (
     <>
       <Field span={4} label="Prefix"><input type="text" value={f.cpre} onChange={set("cpre")} placeholder="CRIOK" /></Field>
-      <Field span={4} label="Start at"><input type="number" min="0" value={f.cst} onChange={set("cst")} /></Field>
-      <Field span={4} label="Digits"><input type="number" min="1" max="20" value={f.cdg} onChange={set("cdg")} /></Field>
+      <Field span={4} label="Start at"><input type="text" inputMode="decimal" min="0" value={f.cst} onChange={set("cst")} /></Field>
+      <Field span={4} label="Digits"><input type="text" inputMode="decimal" min="1" max="20" value={f.cdg} onChange={set("cdg")} /></Field>
       <div className="cn-info" style={{ gridColumn: "1/-1" }}>
         Example: {p.cpre}{pad(p.cst, p.cdg)}, {p.cpre}{pad(p.cst + 1, p.cdg)}, {p.cpre}{pad(p.cst + 2, p.cdg)} …
       </div>
@@ -1383,8 +1383,8 @@ export default function CertificateNumbering() {
   const customFieldsQ = (
     <>
       <Field span={4} label="Prefix"><input type="text" value={f.qpre} onChange={set("qpre")} placeholder="QRK" /></Field>
-      <Field span={4} label="Start at"><input type="number" min="0" value={f.qst} onChange={set("qst")} /></Field>
-      <Field span={4} label="Digits"><input type="number" min="1" max="20" value={f.qdg} onChange={set("qdg")} /></Field>
+      <Field span={4} label="Start at"><input type="text" inputMode="decimal" min="0" value={f.qst} onChange={set("qst")} /></Field>
+      <Field span={4} label="Digits"><input type="text" inputMode="decimal" min="1" max="20" value={f.qdg} onChange={set("qdg")} /></Field>
       <div className="cn-info" style={{ gridColumn: "1/-1" }}>
         Example: {p.qpre}{pad(p.qst, p.qdg)}, {p.qpre}{pad(p.qst + 1, p.qdg)}, {p.qpre}{pad(p.qst + 2, p.qdg)} …
       </div>
@@ -1400,45 +1400,45 @@ export default function CertificateNumbering() {
           {fonts.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </Field>
-      <Field span={6} label="Size (pt)"><input type="number" min="1" step="0.5" value={t.pt} onChange={setTxt(t.id, "pt")} /></Field>
+      <Field span={6} label="Size (pt)"><input type="text" inputMode="decimal" min="1" step="0.5" value={t.pt} onChange={setTxt(t.id, "pt")} /></Field>
       <Field span={6} label="Colour"><input type="color" value={t.color} onChange={setTxt(t.id, "color")} /></Field>
       <Switch span={6} checked={t.bold} onChange={setTxt(t.id, "bold")}>Bold</Switch>
       <Switch span={6} checked={t.italic} onChange={setTxt(t.id, "italic")}>Italic</Switch>
       <Switch span={12} checked={t.underline} onChange={setTxt(t.id, "underline")}>Underline</Switch>
-      <Field span={6} label="X (Left)"><Mm><input type="number" step="0.5" value={t.x} onChange={setTxt(t.id, "x")} /></Mm></Field>
-      <Field span={6} label="Y (Top)"><Mm><input type="number" step="0.5" value={t.y} onChange={setTxt(t.id, "y")} /></Mm></Field>
+      <Field span={6} label="X (Left)"><Mm><input type="text" inputMode="decimal" step="0.5" value={t.x} onChange={setTxt(t.id, "x")} /></Mm></Field>
+      <Field span={6} label="Y (Top)"><Mm><input type="text" inputMode="decimal" step="0.5" value={t.y} onChange={setTxt(t.id, "y")} /></Mm></Field>
     </div>
   );
 
   const props = (() => {
     if (sel === "num") return (
       <div className="cn-row">
-        <Field span={6} label="X (Left)"><Mm><input type="number" step="0.5" value={f.nx} onChange={set("nx")} /></Mm></Field>
-        <Field span={6} label="Y (Top)"><Mm><input type="number" step="0.5" value={f.ny} onChange={set("ny")} /></Mm></Field>
+        <Field span={6} label="X (Left)"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.nx} onChange={set("nx")} /></Mm></Field>
+        <Field span={6} label="Y (Top)"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.ny} onChange={set("ny")} /></Mm></Field>
       </div>
     );
     if (sel === "bar") return f.bar ? (
       <div className="cn-row">
-        <Field span={6} label="X (Left)"><Mm><input type="number" step="0.5" value={f.bx} onChange={set("bx")} /></Mm></Field>
-        <Field span={6} label="Y (Top)"><Mm><input type="number" step="0.5" value={f.by} onChange={set("by")} /></Mm></Field>
-        <Field span={6} label="Width"><Mm><input type="number" min="5" step="1" value={f.bw} onChange={set("bw")} /></Mm></Field>
-        <Field span={6} label="Height"><Mm><input type="number" min="2" step="0.5" value={f.bh} onChange={set("bh")} /></Mm></Field>
+        <Field span={6} label="X (Left)"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.bx} onChange={set("bx")} /></Mm></Field>
+        <Field span={6} label="Y (Top)"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.by} onChange={set("by")} /></Mm></Field>
+        <Field span={6} label="Width"><Mm><input type="text" inputMode="decimal" min="5" step="1" value={f.bw} onChange={set("bw")} /></Mm></Field>
+        <Field span={6} label="Height"><Mm><input type="text" inputMode="decimal" min="2" step="0.5" value={f.bh} onChange={set("bh")} /></Mm></Field>
         <Switch span={12} checked={f.qz} onChange={set("qz")}>Quiet zone</Switch>
       </div>
     ) : <div className="cn-info">Barcode is currently OFF. Turn it on in the Barcode section.</div>;
     if (sel === "qr") return f.qr ? (
       <div className="cn-row">
-        <Field span={6} label="X (Left)"><Mm><input type="number" step="0.5" value={f.qx} onChange={set("qx")} /></Mm></Field>
-        <Field span={6} label="Y (Top)"><Mm><input type="number" step="0.5" value={f.qy} onChange={set("qy")} /></Mm></Field>
-        <Field span={12} label="Tile Size"><Mm><input type="number" min="8" step="1" value={f.qs} onChange={set("qs")} /></Mm></Field>
+        <Field span={6} label="X (Left)"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.qx} onChange={set("qx")} /></Mm></Field>
+        <Field span={6} label="Y (Top)"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.qy} onChange={set("qy")} /></Mm></Field>
+        <Field span={12} label="Tile Size"><Mm><input type="text" inputMode="decimal" min="8" step="1" value={f.qs} onChange={set("qs")} /></Mm></Field>
       </div>
     ) : <div className="cn-info">QR code is currently OFF. Turn it on in the QR Code section.</div>;
     if (selText) return textFields(selText);
     if (selCol) return (
       <div className="cn-row">
-        <Field span={6} label="X (Left)"><Mm><input type="number" step="0.5" value={selCol.x} onChange={setCol(selCol.id, "x")} /></Mm></Field>
-        <Field span={6} label="Y (Top)"><Mm><input type="number" step="0.5" value={selCol.y} onChange={setCol(selCol.id, "y")} /></Mm></Field>
-        <Field span={6} label="Size (pt)"><input type="number" min="1" step="0.5" value={selCol.pt} onChange={setCol(selCol.id, "pt")} /></Field>
+        <Field span={6} label="X (Left)"><Mm><input type="text" inputMode="decimal" step="0.5" value={selCol.x} onChange={setCol(selCol.id, "x")} /></Mm></Field>
+        <Field span={6} label="Y (Top)"><Mm><input type="text" inputMode="decimal" step="0.5" value={selCol.y} onChange={setCol(selCol.id, "y")} /></Mm></Field>
+        <Field span={6} label="Size (pt)"><input type="text" inputMode="decimal" min="1" step="0.5" value={selCol.pt} onChange={setCol(selCol.id, "pt")} /></Field>
         <Field span={6} label="Value colour"><input type="color" value={selCol.color} onChange={setCol(selCol.id, "color")} /></Field>
         <Switch span={12} checked={selCol.label} onChange={setCol(selCol.id, "label")}>Show column header prefix</Switch>
       </div>
@@ -1487,7 +1487,7 @@ export default function CertificateNumbering() {
             </div>
           ))}
           <div className="cn-row">
-            <Field span={6} label="Artwork DPI"><input type="number" min="36" max="1200" value={f.dpi} onChange={set("dpi")} /></Field>
+            <Field span={6} label="Artwork DPI"><input type="text" inputMode="decimal" min="36" max="1200" value={f.dpi} onChange={set("dpi")} /></Field>
             <Field span={6} label="Series"><input type="text" value={f.series} onChange={set("series")} /></Field>
             <Switch checked={f.noArt} onChange={set("noArt")}>Hide background (preview &amp; export)</Switch>
           </div>
@@ -1501,9 +1501,9 @@ export default function CertificateNumbering() {
           <div className="cn-range"><strong>{rangeTxt}</strong></div>
           <div className="cn-row">
             <Field span={12} label="Static word"><input type="text" value={f.word} onChange={set("word")} /></Field>
-            <Field span={4} label="From *"><input type="number" min="0" value={f.from} onChange={set("from")} /></Field>
-            <Field span={4} label="To *"><input type="number" min="0" value={f.to} onChange={set("to")} /></Field>
-            <Field span={4} label="Digits"><input type="number" min="1" max="20" value={f.digits} onChange={set("digits")} /></Field>
+            <Field span={4} label="From *"><input type="text" inputMode="decimal" min="0" value={f.from} onChange={set("from")} /></Field>
+            <Field span={4} label="To *"><input type="text" inputMode="decimal" min="0" value={f.to} onChange={set("to")} /></Field>
+            <Field span={4} label="Digits"><input type="text" inputMode="decimal" min="1" max="20" value={f.digits} onChange={set("digits")} /></Field>
           </div>
         </>
       ),
@@ -1517,12 +1517,12 @@ export default function CertificateNumbering() {
               {fonts.map((n) => <option key={n}>{n}</option>)}
             </select>
           </Field>
-          <Field span={6} label="Size (pt) *"><input type="number" min="1" step="0.5" value={f.pt} onChange={set("pt")} /></Field>
+          <Field span={6} label="Size (pt) *"><input type="text" inputMode="decimal" min="1" step="0.5" value={f.pt} onChange={set("pt")} /></Field>
           <Switch span={6} checked={f.bold} onChange={set("bold")}>Bold</Switch>
           <Field span={6} label="Word colour"><input type="color" value={f.wc} onChange={set("wc")} /></Field>
           <Field span={6} label="Number colour"><input type="color" value={f.nc} onChange={set("nc")} /></Field>
-          <Field span={6} label="Number X"><Mm><input type="number" step="0.5" value={f.nx} onChange={set("nx")} /></Mm></Field>
-          <Field span={6} label="Number Y"><Mm><input type="number" step="0.5" value={f.ny} onChange={set("ny")} /></Mm></Field>
+          <Field span={6} label="Number X"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.nx} onChange={set("nx")} /></Mm></Field>
+          <Field span={6} label="Number Y"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.ny} onChange={set("ny")} /></Mm></Field>
           <div className="cn-actions">
             <label className="cn-btn ghost">
               <input type="file" accept=".ttf,.otf,.woff,.woff2" hidden onChange={onFont} />
@@ -1539,11 +1539,11 @@ export default function CertificateNumbering() {
           <Switch checked={f.bar} onChange={set("bar")}>Barcode {f.bar ? "ON" : "OFF"}</Switch>
           {f.bar && (
             <div className="cn-row">
-              <Field span={6} label="Width"><Mm><input type="number" min="5" step="1" value={f.bw} onChange={set("bw")} /></Mm></Field>
-              <Field span={6} label="Height"><Mm><input type="number" min="2" step="0.5" value={f.bh} onChange={set("bh")} /></Mm></Field>
+              <Field span={6} label="Width"><Mm><input type="text" inputMode="decimal" min="5" step="1" value={f.bw} onChange={set("bw")} /></Mm></Field>
+              <Field span={6} label="Height"><Mm><input type="text" inputMode="decimal" min="2" step="0.5" value={f.bh} onChange={set("bh")} /></Mm></Field>
               <Switch span={12} checked={f.qz} onChange={set("qz")}>Quiet zone</Switch>
-              <Field span={6} label="X"><Mm><input type="number" step="0.5" value={f.bx} onChange={set("bx")} /></Mm></Field>
-              <Field span={6} label="Y"><Mm><input type="number" step="0.5" value={f.by} onChange={set("by")} /></Mm></Field>
+              <Field span={6} label="X"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.bx} onChange={set("bx")} /></Mm></Field>
+              <Field span={6} label="Y"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.by} onChange={set("by")} /></Mm></Field>
               <Field span={12} label="Encodes"><select value={f.benc} onChange={set("benc")}>{encOptions}</select></Field>
               {f.benc === CUSTOM && customFields}
             </div>
@@ -1558,9 +1558,9 @@ export default function CertificateNumbering() {
           <Switch checked={f.qr} onChange={set("qr")}>QR code {f.qr ? "ON" : "OFF"}</Switch>
           {f.qr && (
             <div className="cn-row">
-              <Field span={4} label="Size"><Mm><input type="number" min="8" step="1" value={f.qs} onChange={set("qs")} /></Mm></Field>
-              <Field span={4} label="X"><Mm><input type="number" step="0.5" value={f.qx} onChange={set("qx")} /></Mm></Field>
-              <Field span={4} label="Y"><Mm><input type="number" step="0.5" value={f.qy} onChange={set("qy")} /></Mm></Field>
+              <Field span={4} label="Size"><Mm><input type="text" inputMode="decimal" min="8" step="1" value={f.qs} onChange={set("qs")} /></Mm></Field>
+              <Field span={4} label="X"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.qx} onChange={set("qx")} /></Mm></Field>
+              <Field span={4} label="Y"><Mm><input type="text" inputMode="decimal" step="0.5" value={f.qy} onChange={set("qy")} /></Mm></Field>
               <Field span={12} label="Encodes"><select value={f.qenc} onChange={set("qenc")}>{encOptions}</select></Field>
               {f.qenc === CUSTOM && customFieldsQ}
             </div>
@@ -1598,11 +1598,11 @@ export default function CertificateNumbering() {
                     </label>
                   </summary>
                   <div className="cn-row">
-                    <Field span={4} label="Size (pt)"><input type="number" min="1" step="0.5" value={c.pt} onChange={setCol(c.id, "pt")} /></Field>
+                    <Field span={4} label="Size (pt)"><input type="text" inputMode="decimal" min="1" step="0.5" value={c.pt} onChange={setCol(c.id, "pt")} /></Field>
                     <Field span={4} label="Colour"><input type="color" value={c.color} onChange={setCol(c.id, "color")} /></Field>
                     <Field span={4} label="Label"><input type="color" value={c.lc || c.color} disabled={!c.label} onChange={setCol(c.id, "lc")} /></Field>
-                    <Field span={6} label="X"><Mm><input type="number" step="0.5" value={c.x} onChange={setCol(c.id, "x")} /></Mm></Field>
-                    <Field span={6} label="Y"><Mm><input type="number" step="0.5" value={c.y} onChange={setCol(c.id, "y")} /></Mm></Field>
+                    <Field span={6} label="X"><Mm><input type="text" inputMode="decimal" step="0.5" value={c.x} onChange={setCol(c.id, "x")} /></Mm></Field>
+                    <Field span={6} label="Y"><Mm><input type="text" inputMode="decimal" step="0.5" value={c.y} onChange={setCol(c.id, "y")} /></Mm></Field>
                   </div>
                 </details>
               ))}
@@ -1618,7 +1618,7 @@ export default function CertificateNumbering() {
         <>
           <div className="cn-row">
             <Field span={12} label="Number of text boxes">
-              <input type="number" min="0" max="20" step="1" value={texts.length} onChange={(e) => setTextCount(e.target.value)} />
+              <input type="text" inputMode="decimal" min="0" max="20" step="1" value={texts.length} onChange={(e) => setTextCount(e.target.value)} />
             </Field>
           </div>
           {texts.map((t) => (
@@ -1653,13 +1653,13 @@ export default function CertificateNumbering() {
             </Field>
             {f.mode === "simplex" && (
               <>
-                <Field span={4} label="UPS (down)"><input type="number" min="1" max="50" value={f.ups} onChange={set("ups")} /></Field>
-                <Field span={4} label="Columns"><input type="number" min="1" max="10" value={f.ucols} onChange={set("ucols")} /></Field>
-                <Field span={4} label="Gap"><Mm><input type="number" min="0" step="0.5" value={f.ugap} onChange={set("ugap")} /></Mm></Field>
+                <Field span={4} label="UPS (down)"><input type="text" inputMode="decimal" min="1" max="50" value={f.ups} onChange={set("ups")} /></Field>
+                <Field span={4} label="Columns"><input type="text" inputMode="decimal" min="1" max="10" value={f.ucols} onChange={set("ucols")} /></Field>
+                <Field span={4} label="Gap"><Mm><input type="text" inputMode="decimal" min="0" step="0.5" value={f.ugap} onChange={set("ugap")} /></Mm></Field>
               </>
             )}
             <Field span={12} label="Pages per output file">
-              <input type="number" min="1" value={f.per} onChange={set("per")} />
+              <input type="text" inputMode="decimal" min="1" value={f.per} onChange={set("per")} />
             </Field>
           </div>
           <div className="cn-info">PDF / ZIP is split into a new file after this many certificates.</div>

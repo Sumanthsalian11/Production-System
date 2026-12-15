@@ -619,7 +619,7 @@ export default function WelcomeBoardGenerator() {
                       <div style={stretchInputWrap}>
                         <input
                           className="wbg-stretch-input"
-                          type="number"
+                          type="text" inputMode="decimal"
                           min="40"
                           max="300"
                           step="5"
@@ -789,7 +789,7 @@ export default function WelcomeBoardGenerator() {
 
                   <input
                     className="wbg-input"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="20"
                     max="150"
                     value={nameFontSize}
@@ -893,7 +893,7 @@ export default function WelcomeBoardGenerator() {
 
                   <input
                     className="wbg-input"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="20"
                     max="120"
                     value={
@@ -1003,7 +1003,7 @@ export default function WelcomeBoardGenerator() {
 
                   <input
                     className="wbg-input"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="20"
                     max="120"
                     value={companyFontSize}
@@ -1117,7 +1117,7 @@ export default function WelcomeBoardGenerator() {
                     <div style={stretchInputWrap}>
                       <input
                         className="wbg-stretch-input"
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="40"
                         max="300"
                         step="5"

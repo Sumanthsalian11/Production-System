@@ -1274,7 +1274,7 @@ return(
     <div className="wo-input-box field-3d-wrapper">
       <label className="label-3d">Work Order Number</label>
       <input
-        type="number"
+        type="text" inputMode="decimal"
         name="efiWoNumber"
         value={form.efiWoNumber}
         onChange={handleChange}
@@ -1429,7 +1429,7 @@ return(
       <div className="field-3d-wrapper">
         <label className="label-3d">Extra Qty</label>
         <input
-          type="number"
+          type="text" inputMode="decimal"
           min={0}
           name="extraQty"
           value={form.extraQty}

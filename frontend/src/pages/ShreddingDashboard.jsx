@@ -928,7 +928,7 @@ function ShreddingDashboard() {
                             <td>
                               {can ? (
                                 <input
-                                  type="number"
+                                  type="text" inputMode="decimal"
                                   min="1"
                                   max={pending}
                                   className="custom-input"

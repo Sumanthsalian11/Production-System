@@ -2524,12 +2524,12 @@ const PAGE_SIZE = 30;
         .po-fbtn.clear:hover { background: var(--page); border-color: var(--teal-mid); color: var(--teal-mid); }
 
         /* ---------- Hide number spinners ---------- */
-        .customer-dashboard-universe input[type="number"]::-webkit-outer-spin-button,
-        .customer-dashboard-universe input[type="number"]::-webkit-inner-spin-button {
+        .customer-dashboard-universe input[type="text" inputMode="decimal"]::-webkit-outer-spin-button,
+        .customer-dashboard-universe input[type="text" inputMode="decimal"]::-webkit-inner-spin-button {
           -webkit-appearance: none;
           margin: 0;
         }
-        .customer-dashboard-universe input[type="number"] {
+        .customer-dashboard-universe input[type="text" inputMode="decimal"] {
           -moz-appearance: textfield;
           appearance: textfield;
         }
@@ -4093,7 +4093,7 @@ const PAGE_SIZE = 30;
                         error={errors.wastePct}
                       >
                         <input
-                          type="number"
+                          type="text" inputMode="decimal"
                           step="any"
                           min="0"
                           name="wastePct"
@@ -4123,7 +4123,7 @@ const PAGE_SIZE = 30;
                         alwaysFloat
                       >
                         <input
-                          type="number"
+                          type="text" inputMode="decimal"
                           min="0"
                           step="1"
                           className="po-input"
@@ -4144,7 +4144,7 @@ const PAGE_SIZE = 30;
                         error={errors.estimatedCost}
                       >
                         <input
-                          type="number"
+                          type="text" inputMode="decimal"
                           step="any"
                           min="0"
                           name="estimatedCost"
@@ -4179,7 +4179,7 @@ const PAGE_SIZE = 30;
                                 {["baseQty", "quantity"].map((key) => (
                                   <td key={key}>
                                     <input
-                                      type="number"
+                                      type="text" inputMode="decimal"
                                       min="0"
                                       className="form-control form-control-sm"
                                       value={r[key]}
@@ -4597,7 +4597,7 @@ const PAGE_SIZE = 30;
                     >
                       <input
                         ref={quantityRef}
-                        type="number"
+                        type="text" inputMode="decimal"
                         name="quantity"
                         className="po-input"
                         value={form.quantity}
