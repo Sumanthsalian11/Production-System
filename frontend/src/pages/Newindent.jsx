@@ -3296,7 +3296,7 @@ specification: "Specification",
                     <input name="jobSize" className="po-input" value={form.jobSize} title={form.jobSize} readOnly={searchMode !== "sample"} onChange={handleChange} />
                   </PoField>
                   <PoField className="col-6 col-md-4" icon="bi-recycle" label="Waste Qty" hide filled={has(form.wasteQty)}>
-                    <input type="number" name="wasteQty" className="po-input" value={form.wasteQty} title={form.wasteQty} readOnly={searchMode !== "sample"} onChange={handleChange} />
+                    <input type="text" inputMode="decimal" name="wasteQty" className="po-input" value={form.wasteQty} title={form.wasteQty} readOnly={searchMode !== "sample"} onChange={handleChange} />
                   </PoField>
                   <PoField className="col-12 col-md-8" icon="bi-droplet" label="Ink Details" hide filled={has(form.inkDetails)}>
                     <input name="inkDetails" className="po-input" value={form.inkDetails} title={form.inkDetails} readOnly={searchMode !== "sample"} onChange={handleChange} />
@@ -3325,7 +3325,7 @@ specification: "Specification",
                   >
                     <input
                       ref={quantityRef}
-                      type="number"
+                      type="text" inputMode="decimal"
                       name="quantity"
                       className="po-input"
                       value={form.quantity}
@@ -3365,7 +3365,7 @@ specification: "Specification",
                   {searchMode !== "sample" && (
 <PoField className="col-6 col-md-3" icon="bi-currency-rupee" label="Unit Rate" hide filled={has(form.unitRate)}>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal"
                       name="unitRate"
                       className="po-input"
                       value={form.unitRate}
@@ -3409,7 +3409,7 @@ specification: "Specification",
                     <div key={i} className="col-12">
                       <div className="row g-2 align-items-center">
                         <PoField className="col-6 col-md-3" icon="bi-123" label="Order Quantity" required filled={has(r.quantity)}>
-                          <input type="number" className="po-input" value={r.quantity} title={r.quantity}
+                          <input type="text" inputMode="decimal" className="po-input" value={r.quantity} title={r.quantity}
                             onChange={(e) => e.target.value >= 0 && setExtra(i, "quantity", e.target.value)} />
                         </PoField>
                         <PoField className="col-6 col-md-3" icon="bi-geo-alt" label="Location" required alwaysFloat caret>
@@ -3993,7 +3993,7 @@ specification: "Specification",
                     <input className="po-input" value={newItem.jobSize} onChange={(e) => setNewItem((p) => ({ ...p, jobSize: e.target.value }))} />
                   </PoField>
                   <PoField className="col-6 col-md-4" icon="bi-recycle" label="Waste Qty" hide filled={has(newItem.wasteQty)}>
-                    <input type="number" className="po-input" value={newItem.wasteQty} onChange={(e) => setNewItem((p) => ({ ...p, wasteQty: e.target.value }))} />
+                    <input type="text" inputMode="decimal" className="po-input" value={newItem.wasteQty} onChange={(e) => setNewItem((p) => ({ ...p, wasteQty: e.target.value }))} />
                   </PoField>
                   <PoField className="col-12" icon="bi-droplet" label="Ink Details" hide>
                     <input className="po-input" value={newItem.inkDetails} onChange={(e) => setNewItem((p) => ({ ...p, inkDetails: e.target.value }))} />
