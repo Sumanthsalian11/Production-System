@@ -5,6 +5,7 @@ import axios from "axios";
 import BASE_URL from "../config/api";
 import menuItems from "../config/menuItems";
 import ChatPanel from "./ChatPanel";
+import { FaWhatsapp } from "react-icons/fa";
 import logoSrc from "../assets/Logo.png?inline";
 
 // 6 Organized Categories for the 3D App Launcher Grid (Admin Only)
@@ -729,6 +730,28 @@ export default function DashboardLayout() {
           background: var(--hover);
           border-color: var(--border-strong);
           transform: translateY(-1px);
+        }
+        .mpi-chat-whatsapp {
+          color: #fff;
+          background: linear-gradient(145deg, #25d366, #128c7e);
+          border-color: transparent;
+          box-shadow: 0 3px 10px rgba(18, 140, 126, .34), inset 0 1px 0 rgba(255,255,255,.3);
+          transition: transform .2s ease, box-shadow .2s ease;
+        }
+        .mpi-chat-whatsapp:hover {
+          color: #fff;
+          background: linear-gradient(145deg, #25d366, #128c7e);
+          border-color: transparent;
+          transform: translateY(-2px) scale(1.06);
+          box-shadow: 0 5px 14px rgba(18, 140, 126, .45), inset 0 1px 0 rgba(255,255,255,.3);
+        }
+        .mpi-chat-notify { animation: mpi-chat-glow 1.8s ease-in-out infinite; }
+        @keyframes mpi-chat-glow {
+          0%, 100% { box-shadow: 0 3px 10px rgba(18, 140, 126, .34), 0 0 0 0 rgba(37, 211, 102, .12), inset 0 1px 0 rgba(255,255,255,.3); }
+          50% { box-shadow: 0 3px 12px rgba(18, 140, 126, .42), 0 0 0 5px rgba(37, 211, 102, .22), inset 0 1px 0 rgba(255,255,255,.3); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mpi-chat-notify { animation: none; box-shadow: 0 0 0 3px rgba(37, 211, 102, .24) !important; }
         }
 
         /* ===== YEAR FILTER ===== */
@@ -1647,12 +1670,13 @@ export default function DashboardLayout() {
               )}
               <button
                 type="button"
-                className="theme-toggle-btn"
+                className={`theme-toggle-btn mpi-chat-whatsapp ${chatUnread > 0 ? "mpi-chat-notify" : ""}`}
                 onClick={() => setShowChat(true)}
-                title="MPI Chat"
-                style={{ position: "relative", color: "#25d366" }}
+                title={chatUnread > 0 ? `MPI Chat (${chatUnread} unread)` : "MPI Chat"}
+                aria-label={chatUnread > 0 ? `MPI Chat, ${chatUnread} unread messages` : "MPI Chat"}
+                style={{ position: "relative" }}
               >
-                <i className="bi bi-chat-dots-fill"></i>
+                <FaWhatsapp size={19} aria-hidden="true" />
                 {chatUnread > 0 && (
                   <span
                     style={{
