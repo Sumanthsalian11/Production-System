@@ -147,20 +147,33 @@ export default function DashboardLayout() {
   const [chatUnread, setChatUnread] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     const tick = async () => {
-      const ct = sessionStorage.getItem("chatToken");
-      if (!ct) { setChatUnread(0); return; }
+      let ct = sessionStorage.getItem("chatToken");
+      if (!ct) {
+        try {
+          const login = await axios.post(`${BASE_URL}/api/messenger/auto-login`, {}, {
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+          });
+          if (cancelled) return;
+          ct = login.data.token;
+          sessionStorage.setItem("chatToken", ct);
+        } catch {
+          if (!cancelled) setChatUnread(0);
+          return;
+        }
+      }
       if (document.hidden) return;
       try {
         const r = await axios.get(`${BASE_URL}/api/messenger/unread`, { headers: { Authorization: `Bearer ${ct}` } });
-        setChatUnread(r.data.count || 0);
+        if (!cancelled) setChatUnread(r.data.count || 0);
       } catch {
         // ignore
       }
     };
     tick();
     const iv = setInterval(tick, 8000);
-    return () => clearInterval(iv);
+    return () => { cancelled = true; clearInterval(iv); };
   }, [showChat]);
 
   // Year filter (shown only on the production portal page)

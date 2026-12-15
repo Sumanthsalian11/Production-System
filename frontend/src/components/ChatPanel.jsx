@@ -29,17 +29,20 @@ function Avatar({ name, size = 40 }) {
 function Attachment({ msg, api }) {
   const a = msg.attachment;
   const isImg = /^image\/(png|jpe?g|gif|webp)$/.test(a.mime || "");
+  const isAudio = /^audio\//.test(a.mime || "");
   const [src, setSrc] = useState("");
 
   useEffect(() => {
-    if (!isImg) return;
+    if (!isImg && !isAudio) return;
     let url = "";
     api.get(`/file/${msg._id}`, { responseType: "blob" }).then((r) => {
-      url = URL.createObjectURL(r.data);
+      const blob = isAudio && r.data.type === "application/octet-stream"
+        ? new Blob([r.data], { type: a.mime }) : r.data;
+      url = URL.createObjectURL(blob);
       setSrc(url);
     }).catch(() => {});
     return () => url && URL.revokeObjectURL(url);
-  }, [msg._id, isImg, api]);
+  }, [msg._id, isImg, isAudio, a.mime, api]);
 
   const download = async () => {
     try {
@@ -57,14 +60,15 @@ function Attachment({ msg, api }) {
 
   return (
     <div>
+      {isAudio && (src ? <audio className="wa-audio" src={src} controls preload="metadata" aria-label="Voice message" /> : <div className="wa-img-ph">Loading voice message…</div>)}
       {isImg && (src ? <img src={src} alt={a.name} className="wa-img" onClick={download} /> : <div className="wa-img-ph">Loading…</div>)}
-      <div className="wa-file" onClick={download}>
+      {!isAudio && <div className="wa-file" onClick={download}>
         <i className="bi bi-file-earmark-arrow-down-fill" />
         <div style={{ minWidth: 0 }}>
           <div className="wa-file-name">{a.name}</div>
           <div className="wa-file-size">{fmtSize(a.size)} • Tap to download</div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -96,9 +100,14 @@ export default function ChatPanel({ onClose }) {
   const [groupName, setGroupName] = useState("");
   const [groupSel, setGroupSel] = useState([]);
   const [headMenu, setHeadMenu] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
 
   const endRef = useRef(null);
   const fileRef = useRef(null);
+  const recorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const recordTimerRef = useRef(null);
 
   const api = useMemo(() => {
     const i = axios.create({ baseURL: API, headers: { Authorization: `Bearer ${token}` } });
@@ -119,6 +128,11 @@ export default function ChatPanel({ onClose }) {
     const h = () => setIsMobile(window.innerWidth < 768);
     window.addEventListener("resize", h);
     return () => window.removeEventListener("resize", h);
+  }, []);
+
+  useEffect(() => () => {
+    clearInterval(recordTimerRef.current);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
   /* ---------- auto login using the ERP session ---------- */
@@ -215,6 +229,47 @@ export default function ChatPanel({ onClose }) {
       alert(err.response?.data?.message || "Failed to send");
     }
     setSending(false);
+  };
+
+  const stopRecording = () => {
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    setRecording(false);
+    clearInterval(recordTimerRef.current);
+  };
+
+  const startRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      alert("Voice recording is not supported by this browser");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+      const mimeType = preferred.find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = () => {
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : "webm";
+        const voice = new File([new Blob(chunks, { type })], `voice-message-${Date.now()}.${ext}`, { type });
+        setFile(voice);
+        if (fileRef.current) fileRef.current.value = "";
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      };
+      recorderRef.current = recorder;
+      setRecordSeconds(0);
+      recorder.start();
+      setRecording(true);
+      recordTimerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+      setTimeout(() => { if (recorder.state === "recording") stopRecording(); }, 180000);
+    } catch (err) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      alert(err.name === "NotAllowedError" ? "Allow microphone access to record a voice message" : "Could not start voice recording");
+    }
   };
 
   const delForMe = async (id) => {
@@ -334,6 +389,8 @@ export default function ChatPanel({ onClose }) {
         .wa-file i{font-size:1.5rem;color:#128c7e}
         .wa-file-name{font-weight:600;font-size:.82rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .wa-file-size{font-size:.68rem;color:#667781}
+        .wa-audio{display:block;width:min(280px,65vw);height:40px;margin:3px 0}
+        .wa-recording{font-size:.78rem;color:#b42323;min-width:54px;font-variant-numeric:tabular-nums}
         .wa-compose{background:#f0f2f5;padding:8px 12px;display:flex;align-items:flex-end;gap:8px;flex-shrink:0}
         .wa-compose textarea{flex:1;border:none;border-radius:20px;padding:9px 14px;font-size:.88rem;outline:none;resize:none;max-height:110px;font-family:inherit;background:#fff;color:#111b21}
         .wa-compose textarea::placeholder{color:#667781}
@@ -584,7 +641,7 @@ export default function ChatPanel({ onClose }) {
 
                     {file && (
                       <div className="wa-chip">
-                        <span><i className="bi bi-paperclip" /> {file.name} ({fmtSize(file.size)})</span>
+                        <span><i className={file.type.startsWith("audio/") ? "bi bi-mic-fill" : "bi bi-paperclip"} /> {file.type.startsWith("audio/") ? "Voice message" : file.name} ({fmtSize(file.size)})</span>
                         <button className="wa-clip" style={{ fontSize: ".9rem" }} onClick={() => { setFile(null); if (fileRef.current) fileRef.current.value = ""; }}>
                           <i className="bi bi-x-lg" />
                         </button>
@@ -594,6 +651,7 @@ export default function ChatPanel({ onClose }) {
                     <div className="wa-compose">
                       <input ref={fileRef} type="file" hidden onChange={(e) => setFile(e.target.files[0] || null)} />
                       <button className="wa-clip" title="Attach" onClick={() => fileRef.current?.click()}><i className="bi bi-paperclip" /></button>
+                      {recording ? <span className="wa-recording">● {String(Math.floor(recordSeconds / 60)).padStart(2, "0")}:{String(recordSeconds % 60).padStart(2, "0")}</span> : null}
                       <textarea
                         rows={1}
                         placeholder="Type a message"
@@ -601,9 +659,12 @@ export default function ChatPanel({ onClose }) {
                         onChange={(e) => setText(e.target.value)}
                         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
                       />
-                      <button className="wa-send" disabled={sending || (!text.trim() && !file)} onClick={send}>
-                        <i className="bi bi-send-fill" />
-                      </button>
+                      {recording
+                        ? <button className="wa-send" title="Stop recording" onClick={stopRecording}><i className="bi bi-stop-fill" /></button>
+                        : <>
+                          <button className="wa-send" title="Record voice message" onClick={startRecording}><i className="bi bi-mic-fill" /></button>
+                          {(text.trim() || file) && <button className="wa-send" disabled={sending} onClick={send}><i className="bi bi-send-fill" /></button>}
+                        </>}
                     </div>
                   </>
                 )}
