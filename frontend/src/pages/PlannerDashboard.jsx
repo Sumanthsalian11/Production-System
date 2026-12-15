@@ -4239,12 +4239,12 @@ const getPdfRemarks = (wo) => {
                       filled={has(outerLabelForm.boxQty)}
                     >
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         name="boxQty"
                         className="po-input"
                         value={outerLabelForm.boxQty}
                         onChange={handleOuterLabelFormChange}
-                        min="0"
                       />
                     </PoField>
 
@@ -5342,13 +5342,13 @@ const getPdfRemarks = (wo) => {
                             filled={has(r.paperQty)}
                           >
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="decimal"
                               className="po-input wo-paper-qty"
                               style={{ fontWeight: 700 }}
                               value={r.paperQty}
                               onChange={(e) => handleMaterialChange(editingRowIndex, "paperQty", e.target.value)}
-                              min="0"
-                              onKeyDown={(e) => {
+                                    onKeyDown={(e) => {
                                 if (e.key === "-" || e.key === "e" || e.key === "+") {
                                   e.preventDefault();
                                   showAlert("Special characters are not allowed");
@@ -5395,12 +5395,12 @@ const getPdfRemarks = (wo) => {
                               </PoField>
                               <PoField className="wo-field s2" icon="bi-stack" label="Paper Qty" labelClass="wo-paper-qty" required filled={has(em.paperQty)}>
                                 <input
-                                  type="number"
+                                  type="text"
+                              inputMode="decimal"
                                   className="po-input wo-paper-qty"
                                   style={{ fontWeight: 700 }}
                                   value={em.paperQty}
-                                  min="0"
-                                  onChange={(e) => handleExtraMaterialChange(editingRowIndex, mIdx, "paperQty", e.target.value)}
+                                            onChange={(e) => handleExtraMaterialChange(editingRowIndex, mIdx, "paperQty", e.target.value)}
                                 />
                               </PoField>
                             </div>
@@ -5474,7 +5474,8 @@ const getPdfRemarks = (wo) => {
                   <div className="row g-2">
                     <PoField className="col-12" icon="bi-123" label="New Order Quantity" required filled={has(qtyEditValue)}>
                       <input
-                        type="number"
+                        type="text"
+                              inputMode="decimal"
                         min="1"
                         className="po-input"
                         value={qtyEditValue}
@@ -5503,9 +5504,9 @@ const getPdfRemarks = (wo) => {
                                 filled={has(qtyLocationValues[index])}
                               >
                                 <input
-                                  type="number"
-                                  min="0"
-                                  className="po-input"
+                                  type="text"
+                              inputMode="decimal"
+                                            className="po-input"
                                   value={qtyLocationValues[index] ?? ""}
                                   onChange={(e) => {
                                     const nextValues = qtyLocationValues.map((value, i) => i === index ? e.target.value : value);
