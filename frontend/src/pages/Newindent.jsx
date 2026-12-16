@@ -1371,6 +1371,11 @@ specification: "Specification",
     setEditingId(null);
   };
 
+  const handleCancelIndent = () => {
+    resetForm();
+    setShowForm(false);
+  };
+
   // ===== EDIT ACTION =====
   const handleEdit = (ind) => {
     if (ind.status === "APPROVED" && !isAdmin) {
@@ -3939,7 +3944,10 @@ specification: "Specification",
                 </div>
               </div>
 
-              <div className="text-center mt-3">
+              <div className="text-center mt-3 d-flex justify-content-center gap-2">
+                <button type="button" className="btn btn-secondary" onClick={handleCancelIndent}>
+                  Cancel
+                </button>
                 <button type="submit" className="btn btn-submit-indent" disabled={isSaving}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
