@@ -315,7 +315,7 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
             ref={fileRef}
             type="file"
             style={{ display: "none" }}
-            accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.xls,.xlsx,.csv,.doc,.docx,.ppt,.pptx,.txt,.zip,.ai,.psd,.cdr"
+            accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.xls,.xlsx,.csv,.doc,.docx,.ppt,.pptx,.msg,.txt,.zip,.ai,.psd,.cdr"
             onChange={pickFile}
           />
           <button

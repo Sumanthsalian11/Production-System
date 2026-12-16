@@ -87,7 +87,7 @@ if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const ALLOWED_EXT = [
   ".jpg", ".jpeg", ".png", ".gif", ".webp",
-  ".pdf", ".xls", ".xlsx", ".csv", ".doc", ".docx", ".ppt", ".pptx",
+  ".pdf", ".xls", ".xlsx", ".csv", ".doc", ".docx", ".ppt", ".pptx", ".msg",
   ".txt", ".zip", ".ai", ".psd", ".cdr"
 ];
 
