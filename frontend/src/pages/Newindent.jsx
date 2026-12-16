@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import * as XLSX from "xlsx";
 import BASE_URL from "../config/api";
-import RecordChat, { useChatCounts, chatKeyOf } from "./RecordChat";
+import RecordChat, { useChatCounts, useRecordChatNotifications, chatKeyOf } from "./RecordChat";
 
 // Outlined floating-label field with a leading icon (Planner styling)
 function PoField({ icon, label, required, hide, filled, alwaysFloat, caret, area, className = "", after, children }) { if (hide) return null;
@@ -282,7 +282,23 @@ function NewIndent() {
   const [showTrack, setShowTrack] = useState(false);
   const [chatId, setChatId] = useState(null);
   const [recChat, setRecChat] = useState(null); // { key, title } of the record chat that is open
-  const [chatCounts, reloadChatCounts] = useChatCounts(filteredIndents.slice(0, 50).map((x) => chatKeyOf(x)));
+  const [chatCounts, reloadChatCounts, chatCountsLoaded] = useChatCounts(filteredIndents.slice(0, 50).map((x) => chatKeyOf(x)), "new-indent", loggedInUser);
+  useRecordChatNotifications(
+    chatCounts,
+    chatCountsLoaded,
+    "new-indent",
+    "New Indent",
+    loggedInUser,
+    (key) => {
+      const ind = indents.find((x) => chatKeyOf(x) === key);
+      setRecChat({ key, title: ind ? `${ind.indentNo} · ${ind.items?.[0]?.customerName || ""}` : key });
+      reloadChatCounts();
+    },
+    (key) => {
+      const ind = indents.find((x) => chatKeyOf(x) === key);
+      return ind ? `${ind.indentNo} · ${ind.items?.[0]?.customerName || ""}` : key;
+    }
+  );
   const [infoId, setInfoId] = useState(null);
   const [infoText, setInfoText] = useState("");
   const [infoBusy, setInfoBusy] = useState(false);
@@ -4115,6 +4131,7 @@ specification: "Specification",
           chatKey={recChat.key}
           title={recChat.title}
           me={loggedInUser}
+          moduleKey="new-indent"
           onClose={() => setRecChat(null)}
           onSent={reloadChatCounts}
         />
@@ -4589,6 +4606,7 @@ specification: "Specification",
             <table className={`table border-black table-bordered table-hover align-middle text-center bg-white saved-indents-table ${showExtraCols ? "" : "collapse-extra"}`}>
               <thead className="table-dark sticky-top">
                 <tr>
+                  <th>Chat</th>
                   <th>Indent No</th>
                   <th>Status</th>
                   <th>Track</th>
@@ -4623,7 +4641,6 @@ specification: "Specification",
                   <th>Requested By</th>
                   <th>Requested At</th>
                   <th>User Location</th>
-                  <th>Chat</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -4645,6 +4662,17 @@ specification: "Specification",
                   // Limit the displayed rows in view to the top 50 records as requested
                   filteredIndents.slice(0, 50).map((ind) => (
                     <tr key={ind._id}>
+                      <td>
+                        <button
+                          type="button"
+                          aria-label="Open WhatsApp-style record chat"
+                          title="Open chat"
+                          style={{ position: "relative", width: 38, height: 34, border: 0, borderRadius: 18, background: "#128c7e", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 5px rgba(18,140,126,.22)" }}
+                          onClick={() => setRecChat({ key: chatKeyOf(ind), title: `${ind.indentNo} · ${ind.items?.[0]?.customerName || ""}` })}
+                        >
+                          <i className="bi bi-whatsapp" style={{ fontSize: 18 }}></i>{chatCounts[chatKeyOf(ind)]?.unread > 0 ? <span style={{ position: "absolute", top: -7, right: -7, minWidth: 18, height: 18, padding: "0 4px", border: "2px solid #fff", borderRadius: 10, background: "#f28c28", color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: "14px", textAlign: "center" }}>{chatCounts[chatKeyOf(ind)].unread}</span> : null}
+                        </button>
+                      </td>
                       <td className="fw-bold text-primary">{ind.indentNo}</td>
                       <td>
                         <span className={`custom-badge ${
@@ -4849,15 +4877,6 @@ specification: "Specification",
                         </span>
                       </td>
                       <td>{ind.userLocations?.length ? ind.userLocations.join(", ") : "-"}</td>
-                      <td>
-  <button
-    type="button"
-    className="btn-action-edit"
-    onClick={() => setRecChat({ key: chatKeyOf(ind), title: `${ind.indentNo} · ${ind.items?.[0]?.customerName || ""}` })}
-  >
-    <i className="bi bi-chat-dots"></i> Chat{chatCounts[chatKeyOf(ind)]?.n ? ` (${chatCounts[chatKeyOf(ind)].n})` : ""}
-  </button>
-</td>
                       <td>
                         <div className="d-flex gap-2">
                           <button

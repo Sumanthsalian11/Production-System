@@ -196,6 +196,7 @@ router.post("/", authMiddleware, upload.single("attachment"), async (req, res) =
       remarks,
       remarks2,
       user: userData.name,
+      userId: userData._id,
       userLocations: userData.locations || [],
       status: "ORDER_RECEIVED",
       source: "purchaseOrder"

@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import axios from "axios";
 import BASE_URL from "../config/api";
-import RecordChat, { useChatCounts, chatKeyOf } from "./RecordChat";
+import RecordChat, { useChatCounts, useRecordChatNotifications, chatKeyOf } from "./RecordChat";
 import WoStageChartModal, { fetchWoStageTree } from "./Wostagechart";
 
 // Outlined floating-label field with a leading icon (entry form styling)
@@ -387,10 +387,31 @@ const PAGE_SIZE = 30;
   const [loggedInUser, setLoggedInUser] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [recChat, setRecChat] = useState(null); // { key, title } of the record chat that is open
-  const [chatCounts, reloadChatCounts] = useChatCounts([
+  const [chatCounts, reloadChatCounts, chatCountsLoaded] = useChatCounts([
     ...indentRequests.map((x) => chatKeyOf(x)),
     ...filteredOrders.slice(0, 30).map((x) => chatKeyOf(x))
-  ]);
+  ], "customer-dashboard", loggedInUser);
+  useRecordChatNotifications(
+    chatCounts,
+    chatCountsLoaded,
+    "customer-dashboard",
+    "Customer Order",
+    loggedInUser,
+    (key) => {
+      const record = [...indentRequests, ...filteredOrders].find((x) => chatKeyOf(x) === key);
+      const title = record
+        ? `${record.ticketNo || record.indentNo || "Order"} · ${record.customerName || record.items?.[0]?.customerName || ""}`
+        : key;
+      setRecChat({ key, title });
+      reloadChatCounts();
+    },
+    (key) => {
+      const record = [...indentRequests, ...filteredOrders].find((x) => chatKeyOf(x) === key);
+      return record
+        ? `${record.ticketNo || record.indentNo || "Order"} · ${record.customerName || record.items?.[0]?.customerName || ""}`
+        : key;
+    }
+  );
   const token = localStorage.getItem("token");
 
   useEffect(() => {
@@ -2847,6 +2868,7 @@ const PAGE_SIZE = 30;
           chatKey={recChat.key}
           title={recChat.title}
           me={loggedInUser}
+          moduleKey="customer-dashboard"
           onClose={() => setRecChat(null)}
           onSent={reloadChatCounts}
         />
@@ -3557,14 +3579,17 @@ const PAGE_SIZE = 30;
                             })()}
                           </td>
                           <td>
-  <button
-    type="button"
-    className="btn btn-sm btn-outline-primary"
-    onClick={() => setRecChat({ key: chatKeyOf(indent), title: `${indent.indentNo} · ${indent.items?.[0]?.customerName || ""}` })}
-  >
-    <i className="bi bi-chat-dots"></i> Chat{chatCounts[chatKeyOf(indent)]?.n ? ` (${chatCounts[chatKeyOf(indent)].n})` : ""}
-  </button>
-</td>
+                            <button
+                              type="button"
+                              aria-label="Open WhatsApp-style record chat"
+                              title="Open chat"
+                              style={{ position: "relative", width: 38, height: 34, border: 0, borderRadius: 18, background: "#128c7e", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 5px rgba(18,140,126,.22)" }}
+                              onClick={() => setRecChat({ key: chatKeyOf(indent), title: `${indent.indentNo} · ${indent.items?.[0]?.customerName || ""}` })}
+                            >
+                              <i className="bi bi-whatsapp" style={{ fontSize: 18 }}></i>
+                              {chatCounts[chatKeyOf(indent)]?.unread > 0 && <span style={{ position: "absolute", top: -7, right: -7, minWidth: 18, height: 18, padding: "0 4px", border: "2px solid #fff", borderRadius: 10, background: "#f28c28", color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: "14px", textAlign: "center" }}>{chatCounts[chatKeyOf(indent)].unread}</span>}
+                            </button>
+                          </td>
                           <td>{indent.user || "-"}</td>
                           <td>
                             {indent.createdAt
@@ -5075,6 +5100,7 @@ const PAGE_SIZE = 30;
               >
                 <thead className="table-dark sticky-top">
                   <tr>
+                    <th>Chat</th>
                     <th>Ticket No</th>
                     <th>PO No</th>
                     <th>Order Date</th>
@@ -5103,7 +5129,6 @@ const PAGE_SIZE = 30;
                     <th>Attachment</th>
                     <th>User</th>
                     <th>User Location</th>
-                    <th>Chat</th>
 
                     <th>Action</th>
                   </tr>
@@ -5118,6 +5143,17 @@ const PAGE_SIZE = 30;
                   ) : (
                     filteredOrders.slice(0, 30).map((order) => (
                       <tr key={order._id}>
+                        <td>
+                          <button
+                            type="button"
+                            aria-label="Open WhatsApp-style record chat"
+                            title="Open chat"
+                            style={{ position: "relative", width: 38, height: 34, border: 0, borderRadius: 18, background: "#128c7e", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 5px rgba(18,140,126,.22)" }}
+                            onClick={() => setRecChat({ key: chatKeyOf(order), title: `${order.ticketNo || order.purchaseOrderNo || order.indentNo || "Order"} · ${order.customerName || ""}` })}
+                          >
+                            <i className="bi bi-whatsapp" style={{ fontSize: 18 }}></i>{chatCounts[chatKeyOf(order)]?.unread > 0 ? <span style={{ position: "absolute", top: -7, right: -7, minWidth: 18, height: 18, padding: "0 4px", border: "2px solid #fff", borderRadius: 10, background: "#f28c28", color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: "14px", textAlign: "center" }}>{chatCounts[chatKeyOf(order)].unread}</span> : null}
+                          </button>
+                        </td>
                         <td className="fw-bold">{order.ticketNo || "-"}</td>
                         <td className="fw-bold text-primary">
                           {order.purchaseOrderNo || "-"}
@@ -5430,15 +5466,6 @@ const PAGE_SIZE = 30;
                             : "-"}
                         </td>
 
-                        <td>
-  <button
-    type="button"
-    className="btn btn-sm btn-outline-primary"
-    onClick={() => setRecChat({ key: chatKeyOf(order), title: `${order.ticketNo || order.purchaseOrderNo || order.indentNo || "Order"} · ${order.customerName || ""}` })}
-  >
-    <i className="bi bi-chat-dots"></i> Chat{chatCounts[chatKeyOf(order)]?.n ? ` (${chatCounts[chatKeyOf(order)].n})` : ""}
-  </button>
-</td>
                         <td className="text-center align-middle">
                           {order.user === loggedInUser || isAdmin ? (
                             <div className="d-flex gap-2 justify-content-center">

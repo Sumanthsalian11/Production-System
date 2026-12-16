@@ -84,6 +84,7 @@ const IndentRequestSchema = new mongoose.Schema(
     location:   { type: mongoose.Schema.Types.ObjectId, ref: "LocationMaster" },
     user:       { type: String },
     userEmail: { type: String, default: "" },
+    userId:     { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     userLocations: [{ type: String }],
 
     status: {

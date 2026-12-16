@@ -15,6 +15,7 @@ exports.createOrder = async (req, res) => {
 
     const order = await CustomerOrder.create({
       customer: req.user.id,
+      userId: req.user.id,
       customerName,
       email,
       phoneNo,

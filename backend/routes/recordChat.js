@@ -6,8 +6,80 @@ const router = express.Router();
 const authMiddleware = require("../middleware/authMiddleware");
 const User = require("../models/User");
 const RecordChatMessage = require("../models/RecordChatMessage");
+const RecordChatThread = require("../models/RecordChatThread");
+const IndentRequest = require("../models/Indentrequest");
+const CustomerOrder = require("../models/CustomerOrder");
+const mongoose = require("mongoose");
 
 const cleanKey = (k) => String(k || "").trim().slice(0, 80);
+
+async function resolveRecordOwner(key) {
+  let indent = null;
+  let order = null;
+  if (key.startsWith("ORD_")) {
+    const orderId = key.slice(4);
+    if (mongoose.Types.ObjectId.isValid(orderId)) order = await CustomerOrder.findById(orderId).select("indentNo user userId customer").lean();
+    if (order?.indentNo) indent = await IndentRequest.findOne({ indentNo: order.indentNo }).select("user userEmail userId").lean();
+  } else {
+    indent = await IndentRequest.findOne({ indentNo: key }).select("user userEmail userId").lean();
+    if (!indent) order = await CustomerOrder.findOne({ indentNo: key }).select("user userId customer").lean();
+  }
+  let owner = null;
+  if (indent?.userId) owner = await User.findById(indent.userId).select("name email").lean();
+  if (!owner && indent?.userEmail) owner = await User.findOne({ email: String(indent.userEmail).toLowerCase() }).select("name email").lean();
+  if (!owner && indent?.user) owner = await User.findOne({ name: indent.user }).select("name email").lean();
+  if (!owner && order?.userId) owner = await User.findById(order.userId).select("name email").lean();
+  if (!owner && order?.customer) owner = await User.findById(order.customer).select("name email").lean();
+  if (!owner && order?.user) owner = await User.findOne({ name: order.user }).select("name email").lean();
+  return owner;
+}
+
+async function ensureThread(key, claimUser = null) {
+  let thread = await RecordChatThread.findOne({ key });
+  const owner = thread
+    ? { _id: thread.ownerId, name: thread.ownerName || "" }
+    : await resolveRecordOwner(key);
+  if (!owner?._id) return null;
+  if (!thread) {
+    try {
+      thread = await RecordChatThread.create({ key, ownerId: owner._id, ownerName: owner.name || "" });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      thread = await RecordChatThread.findOne({ key });
+    }
+  }
+  if (!thread) return null;
+  if (!thread.counterpartId) {
+    const previousMessages = await RecordChatMessage.find({ key }).sort({ createdAt: 1 }).select("by byUserId").lean();
+    for (const message of previousMessages) {
+      if (String(message.byUserId || "") === String(owner._id) || (!message.byUserId && message.by === owner.name)) continue;
+      const counterpart = message.byUserId
+        ? await User.findById(message.byUserId).select("name").lean()
+        : await User.findOne({ name: message.by }).select("name").lean();
+      if (counterpart && String(counterpart._id) !== String(owner._id)) {
+        thread.counterpartId = counterpart._id;
+        thread.counterpartName = counterpart.name || message.by || "";
+        await thread.save();
+        break;
+      }
+    }
+  }
+  if (claimUser && String(claimUser._id) !== String(owner._id) && !thread.counterpartId) {
+    thread = await RecordChatThread.findOneAndUpdate(
+      { key, counterpartId: null },
+      { $set: { counterpartId: claimUser._id, counterpartName: claimUser.name || "" } },
+      { new: true }
+    ) || await RecordChatThread.findOne({ key });
+  }
+  if (thread.ownerName) await RecordChatMessage.updateMany({ key, by: thread.ownerName, byUserId: null }, { $set: { byUserId: thread.ownerId } });
+  if (thread.counterpartId && thread.counterpartName) await RecordChatMessage.updateMany({ key, by: thread.counterpartName, byUserId: null }, { $set: { byUserId: thread.counterpartId } });
+  return thread;
+}
+
+const isThreadParticipant = (thread, userId) => !!thread && (
+  String(thread.ownerId) === String(userId) || String(thread.counterpartId || "") === String(userId)
+);
+const participantIds = (thread) => [thread.ownerId, thread.counterpartId].filter(Boolean);
 
 // ---------- attachment upload (stored in uploads/recordchat) ----------
 const uploadDir = path.join(__dirname, "..", "uploads", "recordchat");
@@ -45,11 +117,20 @@ const uploadOne = (req, res, next) => {
 };
 
 // download / open an attachment (stored names are random, same as the other upload routes)
-router.get("/file/:name", (req, res) => {
+router.get("/file/:name", authMiddleware, async (req, res) => {
   const name = path.basename(String(req.params.name || ""));
   const full = path.join(uploadDir, name);
   if (!name || !fs.existsSync(full)) return res.status(404).json({ message: "File not found" });
-  res.sendFile(full);
+  try {
+    const user = await User.findById(req.user._id || req.user.id).select("name").lean();
+    const message = await RecordChatMessage.findOne({ filePath: `/api/record-chat/file/${name}` }).select("key").lean();
+    const thread = user && message ? await ensureThread(message.key) : null;
+    if (!isThreadParticipant(thread, user?._id)) return res.status(403).json({ message: "This attachment belongs to another user" });
+    res.sendFile(full);
+  } catch (err) {
+    console.error("RECORD CHAT FILE ERROR:", err);
+    res.status(500).json({ message: "Error loading attachment" });
+  }
 });
 
 // messages of one record
@@ -57,7 +138,13 @@ router.get("/", authMiddleware, async (req, res) => {
   try {
     const key = cleanKey(req.query.key);
     if (!key) return res.status(400).json({ message: "key is required" });
-    const rows = await RecordChatMessage.find({ key }).sort({ createdAt: 1 }).limit(500).lean();
+    const user = await User.findById(req.user._id || req.user.id).select("name").lean();
+    if (!user) return res.status(401).json({ message: "User not found" });
+    const thread = await ensureThread(key, user);
+    if (!thread) return res.status(404).json({ message: "Record owner not found" });
+    if (!isThreadParticipant(thread, user._id)) return res.status(403).json({ message: "This chat belongs to another user" });
+    const rows = await RecordChatMessage.find({ key, byUserId: { $in: participantIds(thread) } }).sort({ createdAt: -1 }).limit(500).lean();
+    rows.reverse();
     res.status(200).json(rows);
   } catch (err) {
     console.error("RECORD CHAT LIST ERROR:", err);
@@ -70,13 +157,43 @@ router.post("/counts", authMiddleware, async (req, res) => {
   try {
     const keys = [...new Set((req.body?.keys || []).map(cleanKey).filter(Boolean))].slice(0, 1000);
     if (!keys.length) return res.status(200).json({});
+    const me = await User.findById(req.user._id || req.user.id).select("name").lean();
+    if (!me) return res.status(401).json({ message: "User not found" });
+    const readAt = req.body?.readAt && typeof req.body.readAt === "object" ? req.body.readAt : {};
+    const threadRows = await RecordChatThread.find({ key: { $in: keys } });
+    const threadsByKey = new Map(threadRows.map((thread) => [thread.key, thread]));
+    const legacyKeys = await RecordChatMessage.distinct("key", { key: { $in: keys } });
+    await Promise.all(legacyKeys.filter((key) => !threadsByKey.has(key)).map(async (key) => {
+      const thread = await ensureThread(key);
+      if (thread) threadsByKey.set(key, thread);
+    }));
+    const allowed = keys.flatMap((key) => {
+      const thread = threadsByKey.get(key);
+      if (!isThreadParticipant(thread, me._id)) return [];
+      const ids = participantIds(thread);
+      return [{ key, ids, match: { key, byUserId: { $in: ids } } }];
+    });
+    if (!allowed.length) return res.status(200).json({});
     const rows = await RecordChatMessage.aggregate([
-      { $match: { key: { $in: keys } } },
+      { $match: { $or: allowed.map((x) => x.match) } },
       { $sort: { createdAt: 1 } },
-      { $group: { _id: "$key", n: { $sum: 1 }, lastAt: { $last: "$createdAt" }, lastBy: { $last: "$by" } } }
+      { $group: { _id: "$key", n: { $sum: 1 }, lastAt: { $last: "$createdAt" }, lastBy: { $last: "$by" }, lastById: { $last: "$byUserId" } } }
     ]);
     const out = {};
-    rows.forEach((r) => { out[r._id] = { n: r.n, lastAt: r.lastAt, lastBy: r.lastBy }; });
+    rows.forEach((r) => { out[r._id] = { n: r.n, unread: 0, lastAt: r.lastAt, lastBy: r.lastBy, lastById: r.lastById }; });
+    const unreadMatch = allowed.map(({ key, ids }) => {
+      const at = new Date(readAt[key] || 0);
+      return {
+        key,
+        byUserId: { $in: ids, $ne: me._id },
+        createdAt: { $gt: Number.isNaN(at.getTime()) ? new Date(0) : at }
+      };
+    });
+    const unreadRows = await RecordChatMessage.aggregate([
+      { $match: { $or: unreadMatch } },
+      { $group: { _id: "$key", unread: { $sum: 1 } } }
+    ]);
+    unreadRows.forEach((r) => { if (out[r._id]) out[r._id].unread = r.unread; });
     res.status(200).json(out);
   } catch (err) {
     console.error("RECORD CHAT COUNTS ERROR:", err);
@@ -99,10 +216,16 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
       if (file) fs.unlink(file.path, () => {});
       return res.status(404).json({ message: "User not found" });
     }
+    const thread = await ensureThread(key, me);
+    if (!thread || !isThreadParticipant(thread, me._id)) {
+      if (file) fs.unlink(file.path, () => {});
+      return res.status(403).json({ message: "This chat belongs to another user" });
+    }
     const saved = await RecordChatMessage.create({
       key,
       text,
       by: me.name || "",
+      byUserId: me._id,
       byRole: String(me.role || req.user.role || ""),
       byLocation: Array.isArray(me.locations) ? me.locations.join(", ") : "",
       fileName: file ? file.originalname : "",

@@ -388,6 +388,7 @@ router.post("/", authMiddleware, indentUploadFields, watermarkUploadedPdfs, asyn
         location: splits[n].location,
         user: userData.name,
         userEmail: userData.email,
+        userId: userData._id,
         userLocations: Array.isArray(userData.locations) ? userData.locations : [],
         status: isSample ? "SAMPLE_REQUESTED" : "PENDING_PO",
         indentType: isSample ? "sample" : "production",

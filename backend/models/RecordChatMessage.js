@@ -6,6 +6,7 @@ const recordChatMessageSchema = new mongoose.Schema(
     key: { type: String, required: true, index: true }, // indentNo, or "ORD_<order id>"
     text: { type: String, default: "", trim: true, maxlength: 2000 },
     by: { type: String, default: "" },
+    byUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     byRole: { type: String, default: "" },
     byLocation: { type: String, default: "" },
     // attachment (optional)
