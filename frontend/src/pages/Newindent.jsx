@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import * as XLSX from "xlsx";
 import BASE_URL from "../config/api";
+import RecordChat, { useChatCounts, chatKeyOf } from "./RecordChat";
 
 // Outlined floating-label field with a leading icon (Planner styling)
 function PoField({ icon, label, required, hide, filled, alwaysFloat, caret, area, className = "", after, children }) { if (hide) return null;
@@ -280,6 +281,8 @@ function NewIndent() {
   const [showForm, setShowForm] = useState(false);
   const [showTrack, setShowTrack] = useState(false);
   const [chatId, setChatId] = useState(null);
+  const [recChat, setRecChat] = useState(null); // { key, title } of the record chat that is open
+  const [chatCounts, reloadChatCounts] = useChatCounts(filteredIndents.slice(0, 50).map((x) => chatKeyOf(x)));
   const [infoId, setInfoId] = useState(null);
   const [infoText, setInfoText] = useState("");
   const [infoBusy, setInfoBusy] = useState(false);
@@ -4107,6 +4110,16 @@ specification: "Specification",
           </div>
         )}
 
+        {recChat && (
+        <RecordChat
+          chatKey={recChat.key}
+          title={recChat.title}
+          me={loggedInUser}
+          onClose={() => setRecChat(null)}
+          onSent={reloadChatCounts}
+        />
+      )}
+
         {/* ===== ARTWORK CHAT POPUP ===== */}
         {(() => {
           const ind = indents.find((x) => x._id === chatId);
@@ -4610,13 +4623,14 @@ specification: "Specification",
                   <th>Requested By</th>
                   <th>Requested At</th>
                   <th>User Location</th>
+                  <th>Chat</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredIndents.length === 0 ? (
                   <tr>
-                    <td colSpan={34} className="text-center text-muted py-4">
+                    <td colSpan={35} className="text-center text-muted py-4">
                       <div className="d-flex flex-column align-items-center gap-2">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <circle cx="12" cy="12" r="10"></circle>
@@ -4835,6 +4849,15 @@ specification: "Specification",
                         </span>
                       </td>
                       <td>{ind.userLocations?.length ? ind.userLocations.join(", ") : "-"}</td>
+                      <td>
+  <button
+    type="button"
+    className="btn-action-edit"
+    onClick={() => setRecChat({ key: chatKeyOf(ind), title: `${ind.indentNo} · ${ind.items?.[0]?.customerName || ""}` })}
+  >
+    <i className="bi bi-chat-dots"></i> Chat{chatCounts[chatKeyOf(ind)]?.n ? ` (${chatCounts[chatKeyOf(ind)].n})` : ""}
+  </button>
+</td>
                       <td>
                         <div className="d-flex gap-2">
                           <button

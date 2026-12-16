@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import axios from "axios";
 import BASE_URL from "../config/api";
+import RecordChat, { useChatCounts, chatKeyOf } from "./RecordChat";
 import WoStageChartModal, { fetchWoStageTree } from "./Wostagechart";
 
 // Outlined floating-label field with a leading icon (entry form styling)
@@ -385,6 +386,11 @@ const PAGE_SIZE = 30;
   const fileRef = useRef();
   const [loggedInUser, setLoggedInUser] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  const [recChat, setRecChat] = useState(null); // { key, title } of the record chat that is open
+  const [chatCounts, reloadChatCounts] = useChatCounts([
+    ...indentRequests.map((x) => chatKeyOf(x)),
+    ...filteredOrders.slice(0, 30).map((x) => chatKeyOf(x))
+  ]);
   const token = localStorage.getItem("token");
 
   useEffect(() => {
@@ -2836,6 +2842,16 @@ const PAGE_SIZE = 30;
         }
       `}</style>
 
+      {recChat && (
+        <RecordChat
+          chatKey={recChat.key}
+          title={recChat.title}
+          me={loggedInUser}
+          onClose={() => setRecChat(null)}
+          onSent={reloadChatCounts}
+        />
+      )}
+
       {/* Artwork popup */}
       {artPreview && (
         <div
@@ -3447,6 +3463,7 @@ const PAGE_SIZE = 30;
                       <th>Location</th>
                       <th>Expected Date</th>
 <th>Artwork</th>
+                      <th>Chat</th>
                       <th>Created By</th>
                       <th>Created Date</th>
                       <th>Action</th>
@@ -3455,7 +3472,7 @@ const PAGE_SIZE = 30;
                   <tbody>
                     {filteredIndents.length === 0 ? (
                       <tr>
-                        <td colSpan="13" className="p-4 text-center text-muted">
+                        <td colSpan="14" className="p-4 text-center text-muted">
                           {indentRequests.length === 0
                             ? "No New Indent Requests"
                             : "No requests match the filters"}
@@ -3539,6 +3556,15 @@ const PAGE_SIZE = 30;
                               );
                             })()}
                           </td>
+                          <td>
+  <button
+    type="button"
+    className="btn btn-sm btn-outline-primary"
+    onClick={() => setRecChat({ key: chatKeyOf(indent), title: `${indent.indentNo} · ${indent.items?.[0]?.customerName || ""}` })}
+  >
+    <i className="bi bi-chat-dots"></i> Chat{chatCounts[chatKeyOf(indent)]?.n ? ` (${chatCounts[chatKeyOf(indent)].n})` : ""}
+  </button>
+</td>
                           <td>{indent.user || "-"}</td>
                           <td>
                             {indent.createdAt
@@ -5077,6 +5103,7 @@ const PAGE_SIZE = 30;
                     <th>Attachment</th>
                     <th>User</th>
                     <th>User Location</th>
+                    <th>Chat</th>
 
                     <th>Action</th>
                   </tr>
@@ -5084,7 +5111,7 @@ const PAGE_SIZE = 30;
                 <tbody>
                   {filteredOrders.length === 0 ? (
                     <tr>
-                      <td colSpan="29" className="p-4 text-center text-muted">
+                      <td colSpan="30" className="p-4 text-center text-muted">
                         No Orders Found
                       </td>
                     </tr>
@@ -5403,6 +5430,15 @@ const PAGE_SIZE = 30;
                             : "-"}
                         </td>
 
+                        <td>
+  <button
+    type="button"
+    className="btn btn-sm btn-outline-primary"
+    onClick={() => setRecChat({ key: chatKeyOf(order), title: `${order.ticketNo || order.purchaseOrderNo || order.indentNo || "Order"} · ${order.customerName || ""}` })}
+  >
+    <i className="bi bi-chat-dots"></i> Chat{chatCounts[chatKeyOf(order)]?.n ? ` (${chatCounts[chatKeyOf(order)].n})` : ""}
+  </button>
+</td>
                         <td className="text-center align-middle">
                           {order.user === loggedInUser || isAdmin ? (
                             <div className="d-flex gap-2 justify-content-center">
