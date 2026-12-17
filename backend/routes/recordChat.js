@@ -120,7 +120,7 @@ async function emailChatMessage(thread, message, senderId) {
       </table>
     </td></tr>`;
   }).join("");
-  const baseSubject = thread.mailSubject || `Record Chat — ${message.key}`;
+  const baseSubject = `Production Management System — Order Update for ${message.key}`;
   const previousIds = Array.isArray(thread.mailMessageIds) ? thread.mailMessageIds : [];
   const domain = String(process.env.EMAIL_USER || "localhost").split("@")[1] || "localhost";
   const currentMessageId = `<record-chat-${crypto.randomUUID()}@${domain}>`;
@@ -138,7 +138,7 @@ async function emailChatMessage(thread, message, senderId) {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f3" style="background-color:#eef2f3"><tr><td align="center" style="padding:24px 10px">
         <table role="presentation" width="680" align="center" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:680px;border:1px solid #dce5e8;background-color:#ffffff;border-collapse:separate;border-spacing:0">
           <tr><td bgcolor="#075e54" style="padding:22px 26px;background-color:#075e54;color:#ffffff">
-            <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#c4e6df">Production Management System · Record Chat</div>
+            <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#c4e6df">Production Management System — Order Update</div>
             <div style="margin-top:8px;font-size:23px;font-weight:bold;line-height:1.25">${escapeHtml(message.key)}</div>
             <div style="margin-top:5px;font-size:14px;color:#e0f2ee">New message from ${escapeHtml(message.by || "User")}</div>
           </td></tr>

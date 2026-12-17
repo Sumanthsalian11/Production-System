@@ -24,7 +24,7 @@ function digestHtml(groups, from, to) {
         </div>`).join("")}
     </section>`).join("");
   return `<div style="font-family:Arial,sans-serif;color:#25343b;max-width:760px;margin:auto">
-    <h2 style="color:#075e54">Record Chat Daily Digest</h2>
+    <h2 style="color:#075e54">Production Management System — Order Update Digest</h2>
     <p>Messages from ${escapeHtml(from.toLocaleString("en-IN"))} to ${escapeHtml(to.toLocaleString("en-IN"))}.</p>
     ${sections}
   </div>`;
@@ -46,7 +46,7 @@ async function sendParticipantDigests(groups, ccEmails, from, to) {
     await sendMail({
       to: toEmails,
       cc,
-      subject: `Record Chat Daily Digest — ${digestDate(to)} — ${group.key}`,
+      subject: `Production Management System — Order Update Digest — ${digestDate(to)} — ${group.key}`,
       html: digestHtml([group], from, to),
     });
   }
@@ -88,7 +88,7 @@ cron.schedule("* * * * *", async () => {
       await sendMail({
         to: toList,
         cc: ccList,
-        subject: `Record Chat Daily Digest — ${digestDate(to)}`,
+        subject: `Production Management System — Order Update Digest — ${digestDate(to)}`,
         html: digestHtml(groups, from, to),
       });
     } else {
