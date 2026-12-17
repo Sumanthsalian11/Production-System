@@ -10,6 +10,7 @@ const DEFAULT_TIMES = {
   dispatchReport: "18:00",
   inhouseOrder: "00:00",
   outsourceOrder: "00:00",
+  recordChat: "15:00",
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -27,6 +28,8 @@ router.get("/:key", auth, async (req, res) => {
       sendTime: s?.sendTime || DEFAULT_TIMES[baseKey],
       machineIds: s?.machineIds || [],
       userTypes: s?.userTypes || [],
+      dailyEnabled: s?.dailyEnabled ?? (baseKey === "recordChat"),
+      instantEnabled: s?.instantEnabled ?? (baseKey === "recordChat"),
     });
   } catch (err) {
     res.status(500).json({ message: "Failed to load mail settings" });
@@ -44,6 +47,8 @@ router.put("/:key", auth, async (req, res) => {
     }
 
     const { toEmails = [], ccEmails = [], sendTime, machineIds = [], userTypes = [] } = req.body;
+    const dailyEnabled = baseKey === "recordChat" ? req.body.dailyEnabled !== false : false;
+    const instantEnabled = baseKey === "recordChat" ? req.body.instantEnabled !== false : false;
 
     // product types per recipient: stored only for the inhouse order mail
     const cleanUserTypes =
@@ -70,6 +75,8 @@ router.put("/:key", auth, async (req, res) => {
         sendTime,
         machineIds: Array.isArray(machineIds) ? machineIds.map(String) : [],
         userTypes: cleanUserTypes,
+        dailyEnabled,
+        instantEnabled,
       },
       { upsert: true, new: true }
     );
@@ -91,6 +98,8 @@ router.get("/", auth, async (req, res) => {
         sendTime: s.sendTime,
         machineIds: s.machineIds || [],
         userTypes: s.userTypes || [],
+        dailyEnabled: s.dailyEnabled ?? (String(s.key).split("::")[0] === "recordChat"),
+        instantEnabled: s.instantEnabled ?? (String(s.key).split("::")[0] === "recordChat"),
       }))
     );
   } catch (err) {

@@ -2135,9 +2135,10 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { key: "dispatchReport", label: "Dispatch Report", defaultTime: "18:00" },
     { key: "inhouseOrder", label: "Inhouse Order Mail", defaultTime: "00:00" },
     { key: "outsourceOrder", label: "Outsource Order Mail", defaultTime: "00:00" },
+    { key: "recordChat", label: "Record Chat Emails", defaultTime: "15:00" },
   ];
   const [mailKey, setMailKey] = useState("indentSummary");
-  const [mailSettings, setMailSettings] = useState({ toText: "", ccText: "", sendTime: "15:00", machineIds: [] });
+  const [mailSettings, setMailSettings] = useState({ toText: "", ccText: "", sendTime: "15:00", machineIds: [], dailyEnabled: false, instantEnabled: false });
   const [mailList, setMailList] = useState([]);
   const [showMailList, setShowMailList] = useState(false);
   const [editingMailKey, setEditingMailKey] = useState(null);
@@ -2192,7 +2193,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
 
   const clearMailForm = (key = "indentSummary") => {
     setMailKey(key);
-    setMailSettings({ toText: "", ccText: "", sendTime: mailDefaultTime(key), machineIds: [] });
+    setMailSettings({ toText: "", ccText: "", sendTime: mailDefaultTime(key), machineIds: [], dailyEnabled: key === "recordChat", instantEnabled: key === "recordChat" });
     setEditingMailKey(null);
     setMailLocation("");
     setMailUserTypes({});
@@ -2236,6 +2237,8 @@ const [supplierFilter, setSupplierFilter] = useState("");
           sendTime: mailSettings.sendTime,
           machineIds: mailSettings.machineIds || [],
           userTypes,
+          dailyEnabled: !!mailSettings.dailyEnabled,
+          instantEnabled: !!mailSettings.instantEnabled,
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -6138,7 +6141,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
               onChange={(e) => {
                 setMailKey(e.target.value);
                 setMailLocation("");
-                setMailSettings({ ...mailSettings, machineIds: [], sendTime: mailDefaultTime(e.target.value) });
+                setMailSettings({ ...mailSettings, machineIds: [], sendTime: mailDefaultTime(e.target.value), dailyEnabled: e.target.value === "recordChat", instantEnabled: e.target.value === "recordChat" });
               }}
             >
               {MAIL_REPORTS.map((r) => (
@@ -6174,7 +6177,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
 
 
           <div className="activity-name-field" style={{ marginBottom: "10px" }}>
-            <label>TO (comma separated emails)</label>
+            <label>{mailKey === "recordChat" ? "Daily digest TO / first message fallback (comma separated emails)" : "TO (comma separated emails)"}</label>
             <textarea
               className="pro-input"
               rows="2"
@@ -6185,7 +6188,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
           </div>
 
           <div className="activity-name-field" style={{ marginBottom: "10px" }}>
-            <label>CC (comma separated emails)</label>
+            <label>{mailKey === "recordChat" ? "CC (copied on chat emails)" : "CC (comma separated emails)"}</label>
             <textarea
               className="pro-input"
               rows="2"
@@ -6194,6 +6197,19 @@ const [supplierFilter, setSupplierFilter] = useState("");
               onChange={(e) => setMailSettings({ ...mailSettings, ccText: e.target.value })}
             />
           </div>
+
+          {mailKey === "recordChat" && (
+            <div className="activity-name-field" style={{ marginBottom: "12px", display: "grid", gap: 8 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input type="checkbox" checked={!!mailSettings.dailyEnabled} onChange={(e) => setMailSettings((prev) => ({ ...prev, dailyEnabled: e.target.checked }))} />
+                Send one daily email with chats from the previous 24 hours
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input type="checkbox" checked={!!mailSettings.instantEnabled} onChange={(e) => setMailSettings((prev) => ({ ...prev, instantEnabled: e.target.checked }))} />
+                Email the other participant on every new message or reply
+              </label>
+            </div>
+          )}
 
           {mailKey !== "inhouseOrder" && mailKey !== "outsourceOrder" && (
             <div className="activity-name-field" style={{ marginBottom: "12px" }}>
@@ -6410,6 +6426,8 @@ const [supplierFilter, setSupplierFilter] = useState("");
                             ccText: (m.ccEmails || []).join(", "),
                             sendTime: m.sendTime,
                             machineIds: (m.machineIds || []).map(String),
+                            dailyEnabled: m.dailyEnabled ?? m.key.split("::")[0] === "recordChat",
+                            instantEnabled: m.instantEnabled ?? m.key.split("::")[0] === "recordChat",
                           });
                           setMailUserTypes(
                             Object.fromEntries((m.userTypes || []).map((u) => [u.email, u.productTypes || []]))

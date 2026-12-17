@@ -9,7 +9,10 @@ const RecordChatMessage = require("../models/RecordChatMessage");
 const RecordChatThread = require("../models/RecordChatThread");
 const IndentRequest = require("../models/Indentrequest");
 const CustomerOrder = require("../models/CustomerOrder");
+const MailSettings = require("../models/MailSettings");
+const sendMail = require("../utils/mailSender");
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 
 const cleanKey = (k) => String(k || "").trim().slice(0, 80);
 
@@ -80,6 +83,73 @@ const isThreadParticipant = (thread, userId) => !!thread && (
   String(thread.ownerId) === String(userId) || String(thread.counterpartId || "") === String(userId)
 );
 const participantIds = (thread) => [thread.ownerId, thread.counterpartId].filter(Boolean);
+const escapeHtml = (value) => String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uniqueEmails = (values) => [...new Set((values || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
+
+async function emailChatMessage(thread, message, senderId) {
+  const settings = await MailSettings.findOne({ key: "recordChat" }).lean();
+  if (settings?.instantEnabled === false) return;
+  const recipientIds = participantIds(thread).filter((id) => String(id) !== String(senderId));
+  const recipients = await User.find({ _id: { $in: recipientIds } }).select("email").lean();
+  let to = uniqueEmails(recipients.map((u) => u.email));
+  if (!to.length) to = uniqueEmails(settings?.toEmails);
+  const cc = uniqueEmails(settings?.ccEmails).filter((email) => !to.includes(email));
+  if (!to.length && cc.length) to = cc.splice(0);
+  if (!to.length) return;
+
+  const messages = await RecordChatMessage.find({ key: message.key, byUserId: { $in: participantIds(thread) } })
+    .sort({ createdAt: 1 }).lean();
+  const transcript = messages.map((row) => {
+    const mine = String(row.byUserId) === String(senderId);
+    const content = row.text
+      ? `<div style="white-space:pre-wrap;word-break:break-word">${escapeHtml(row.text)}</div>`
+      : `<div style="color:#52646d">${row.fileName ? `Attachment: ${escapeHtml(row.fileName)}` : "Attachment"}</div>`;
+    const attachment = row.fileName && row.text
+      ? `<div style="margin-top:7px;color:#637781;font-size:12px">📎 ${escapeHtml(row.fileName)}</div>`
+      : "";
+    return `<tr><td style="padding:5px 0;text-align:${mine ? "right" : "left"}">
+      <div style="display:inline-block;text-align:left;max-width:84%;padding:11px 13px;background:${mine ? "#d9fdd3" : "#ffffff"};border:1px solid #e2e8eb;border-radius:${mine ? "12px 4px 12px 12px" : "4px 12px 12px 12px"};color:#24343b;font-size:14px;line-height:1.45">
+        <div style="font-size:12px;font-weight:700;color:${mine ? "#075e54" : "#128c7e"};margin-bottom:5px">${escapeHtml(row.by || "User")}${row.byLocation ? ` · ${escapeHtml(row.byLocation)}` : ""}</div>
+        ${content}${attachment}
+        <div style="text-align:right;font-size:10px;color:#718087;margin-top:7px">${escapeHtml(new Date(row.createdAt).toLocaleString("en-IN"))}</div>
+      </div>
+    </td></tr>`;
+  }).join("");
+  const baseSubject = thread.mailSubject || `Record Chat — ${message.key}`;
+  const previousIds = Array.isArray(thread.mailMessageIds) ? thread.mailMessageIds : [];
+  const domain = String(process.env.EMAIL_USER || "localhost").split("@")[1] || "localhost";
+  const currentMessageId = `<record-chat-${crypto.randomUUID()}@${domain}>`;
+  const references = previousIds.length > 49
+    ? [previousIds[0], ...previousIds.slice(-48)]
+    : previousIds;
+  await sendMail({
+    to,
+    cc,
+    subject: previousIds.length ? `Re: ${baseSubject}` : baseSubject,
+    messageId: currentMessageId,
+    inReplyTo: previousIds.length ? previousIds[previousIds.length - 1] : undefined,
+    references,
+    html: `<div style="margin:0;padding:26px 12px;background:#f1f5f6;font-family:Arial,Helvetica,sans-serif;color:#24343b">
+      <div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #dce5e8;border-radius:14px;overflow:hidden">
+        <div style="padding:22px 26px;background:#075e54;color:#ffffff">
+          <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#bce3db">Production System · Record Chat</div>
+          <h1 style="margin:8px 0 4px;font-size:22px;line-height:1.25">${escapeHtml(message.key)}</h1>
+          <div style="font-size:14px;color:#e0f2ee">New reply from ${escapeHtml(message.by || "User")}</div>
+        </div>
+        <div style="padding:22px 20px;background:#efeae2;background-image:radial-gradient(rgba(120,113,108,.08) .8px,transparent .8px);background-size:18px 18px">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${transcript}</table>
+        </div>
+        <div style="padding:13px 22px;border-top:1px solid #e6ecee;background:#f8fafb;color:#75848b;font-size:11px">This email contains the full conversation for record ${escapeHtml(message.key)}.</div>
+      </div>
+    </div>`,
+  });
+  const storedIds = [...previousIds, currentMessageId];
+  thread.mailSubject = baseSubject;
+  thread.mailMessageIds = storedIds.length > 50
+    ? [storedIds[0], ...storedIds.slice(-49)]
+    : storedIds;
+  await thread.save();
+}
 
 // ---------- attachment upload (stored in uploads/recordchat) ----------
 const uploadDir = path.join(__dirname, "..", "uploads", "recordchat");
@@ -248,6 +318,11 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
       filePath: file ? `/api/record-chat/file/${file.filename}` : "",
       fileSize: file ? file.size : 0
     });
+    try {
+      await emailChatMessage(thread, saved, me._id);
+    } catch (mailErr) {
+      console.error("RECORD CHAT MESSAGE MAIL ERROR:", mailErr);
+    }
     res.status(201).json(saved);
   } catch (err) {
     console.error("RECORD CHAT SEND ERROR:", err);

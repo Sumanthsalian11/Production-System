@@ -6,6 +6,8 @@ const mailSettingsSchema = new mongoose.Schema(
     toEmails: { type: [String], default: [] },
     ccEmails: { type: [String], default: [] },
     sendTime: { type: String, default: "15:00" }, // 24h "HH:MM"
+    dailyEnabled: { type: Boolean, default: false },
+    instantEnabled: { type: Boolean, default: false },
     machineIds: { type: [String], default: [] }, // machines to include in the mail (empty = all machines)
         // inhouseOrder only: product types per recipient (empty = that user gets all types)
     userTypes: {

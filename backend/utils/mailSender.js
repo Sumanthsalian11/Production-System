@@ -19,6 +19,9 @@ const sendMail = async ({
   cc,
   subject,
   html,
+  messageId,
+  inReplyTo,
+  references,
   attachments = [],
 }) => {
   try {
@@ -27,6 +30,9 @@ const sendMail = async ({
       to: Array.isArray(to) ? to.join(",") : to,
       cc: Array.isArray(cc) ? cc.join(",") : cc,
       subject,
+      ...(messageId ? { messageId } : {}),
+      ...(inReplyTo ? { inReplyTo } : {}),
+      ...(references?.length ? { references } : {}),
         html,
       text: String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
       attachments,

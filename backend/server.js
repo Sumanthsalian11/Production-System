@@ -26,6 +26,7 @@ require("./cron/indentMailScheduler");
 require("./cron/productionMailCron");
 require("./cron/Persoproductionmail")
 require("./cron/dispatchMail");
+require("./cron/recordChatMail");
 require("./cron/formSheetSync");
 
 // ================== MIDDLEWARES ==================
