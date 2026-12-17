@@ -142,6 +142,8 @@ const customerOrderSchema = new mongoose.Schema(
       enum: [
         "NEW_INDENT",
         "ORDER_RECEIVED",
+        "ARTWORK_REJECTED_BY_PLANNER",
+        "ARTWORK_RETURNED",
         "PLANNED",
         "IN_PRODUCTION",
         "QUALITY_CHECK",
@@ -149,7 +151,16 @@ const customerOrderSchema = new mongoose.Schema(
         "DELIVERED"
       ],
       default: "NEW_INDENT"
-    }
+    },
+    plannerArtworkStatus: { type: String, enum: ["Not Required", "Pending", "Approved", "Rejected"], default: "Approved" },
+    plannerArtworkReviewedBy: { type: String, default: "" },
+    plannerArtworkReviewedAt: { type: Date, default: null },
+    plannerArtworkComment: { type: String, default: "" },
+    orderManagementArtworkComment: { type: String, default: "" },
+    orderManagementArtworkReviewedBy: { type: String, default: "" },
+    orderManagementArtworkReviewedAt: { type: Date, default: null },
+    artworkReturnedBy: { type: String, default: "" },
+    artworkReturnedAt: { type: Date, default: null }
   },
   { timestamps: true }
 );

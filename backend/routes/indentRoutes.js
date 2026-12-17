@@ -682,6 +682,11 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
     // 3. Process each item in the indent
     const createdOrders = [];
     const mailOrders = [];
+    const returnedOrder = await CustomerOrder.findOne({
+      indentNo: { $in: groupDocs.map((doc) => doc.indentNo) },
+      status: "ARTWORK_RETURNED",
+      isArchived: { $ne: true }
+    }).sort({ createdAt: -1 });
     
     for (const item of indent.items) {
       const orderData = {
@@ -714,9 +719,10 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
             ? [planningLocation]
             : userData?.locations || [],
         status: "ORDER_RECEIVED",
+        plannerArtworkStatus: "Pending",
         source: "purchaseOrder",
         // Link back to indent
-        indentNo: indent.indentNo,
+        indentNo: returnedOrder?.indentNo || indent.indentNo,
         // ===== NEW FIELDS PASSED THROUGH =====
         lamination: item.lamination || "",
         finish: item.finish || "",
@@ -744,18 +750,17 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       };
 
       // Add PO fields for Inhouse/Stationary
-     if (purchaseOrderNo) {
-        orderData.purchaseOrderNo = purchaseOrderNo;
-        orderData.poDate = poDate;
-      }
-      if (expectedDeliveryDate) {
-        orderData.expectedDeliveryDate = expectedDeliveryDate;
-      }
+      orderData.purchaseOrderNo = purchaseOrderNo || "";
+      orderData.poDate = purchaseOrderNo ? poDate : null;
+      orderData.expectedDeliveryDate = expectedDeliveryDate || null;
 
       // Generate ticket number for Inhouse orders
       const ticketPrefixMap = { Inhouse: "IH", "Out Source": "OS" };
       const ticketPrefix = ticketPrefixMap[orderType];
-      if (ticketPrefix) {
+      const reuseReturnedOrder = createdOrders.length === 0 && returnedOrder;
+      if (reuseReturnedOrder) {
+        orderData.ticketNo = returnedOrder.ticketNo || "";
+      } else if (ticketPrefix) {
         const lastOrder = await CustomerOrder.find({
           orderType,
           ticketNo: { $regex: "^" + ticketPrefix + "_" }
@@ -768,8 +773,26 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
         }
         orderData.ticketNo = `${ticketPrefix}_${String(lastNumber + 1).padStart(2, "0")}`;
       }
-      const newOrder = new CustomerOrder(orderData);
-      const savedOrder = await newOrder.save();
+      let savedOrder;
+      if (reuseReturnedOrder) {
+        Object.assign(returnedOrder, orderData, {
+          ticketNo: returnedOrder.ticketNo || orderData.ticketNo || "",
+          status: "ORDER_RECEIVED",
+          plannerArtworkStatus: "Pending",
+          plannerArtworkReviewedBy: "",
+          plannerArtworkReviewedAt: null,
+          plannerArtworkComment: "",
+          orderManagementArtworkComment: "",
+          orderManagementArtworkReviewedBy: "",
+          orderManagementArtworkReviewedAt: null,
+          artworkReturnedBy: "",
+          artworkReturnedAt: null
+        });
+        savedOrder = await returnedOrder.save();
+      } else {
+        const newOrder = new CustomerOrder(orderData);
+        savedOrder = await newOrder.save();
+      }
       createdOrders.push(savedOrder);
 
       const mailArt =
@@ -814,6 +837,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       message: "Indent processed successfully",
       indentNo: indent.indentNo,
       ordersCreated: createdOrders.length,
+      orderUpdated: Boolean(returnedOrder),
       orders: createdOrders
     });
 

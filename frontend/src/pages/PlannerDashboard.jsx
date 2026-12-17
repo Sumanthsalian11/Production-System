@@ -181,7 +181,7 @@ function PlannerDashboard() {
       .catch(() => {});
   }, []);
   const itemFileOf = (o) =>
-    itemFileMap[String(o.products?.[0]?.productCode || o.productCode || "")] || o.itemPdfPath || "";
+    o.artwork?.filePath || itemFileMap[String(o.products?.[0]?.productCode || o.productCode || "")] || o.itemPdfPath || "";
   const openArtwork = (e, path, name) => {
     e.preventDefault();
     setArtPreview({ url: `${BASE_URL}${path}`, name: name || "Artwork" });
@@ -240,6 +240,50 @@ function PlannerDashboard() {
       confirmButtonText: "OK",
       width: "380px"
     });
+  };
+
+  const reviewOrderArtwork = async (order, action) => {
+    let comment = "";
+    if (action === "reject") {
+      const result = await Swal.fire({
+        title: "Reject artwork?",
+        text: "The rejected order will be sent to Order Management for confirmation before it returns to the indent.",
+        input: "textarea",
+        inputPlaceholder: "Enter the reason for rejection",
+        inputAttributes: { "aria-label": "Reason for artwork rejection" },
+        showCancelButton: true,
+        confirmButtonText: "Reject artwork",
+        confirmButtonColor: "#dc2626",
+        inputValidator: (value) => !String(value || "").trim() ? "Please enter a rejection reason" : undefined
+      });
+      if (!result.isConfirmed) return;
+      comment = String(result.value || "").trim();
+    } else {
+      const result = await Swal.fire({
+        title: "Approve artwork?",
+        text: "This order will be available for normal work order planning.",
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonText: "Approve artwork",
+        confirmButtonColor: "#15803d"
+      });
+      if (!result.isConfirmed) return;
+    }
+    try {
+      await axios.post(`${BASE_URL}/api/customer-orders/${order._id}/planner-artwork-review`,
+        { action, comment }, { headers: authHeaders() });
+      if (action === "reject") {
+        setOrders((prev) => prev.filter((row) => row._id !== order._id));
+        Swal.fire({ icon: "success", title: "Artwork rejected", text: "Order Management can now review and return it to the indent." });
+      } else {
+        setOrders((prev) => prev.map((row) => row._id === order._id
+          ? { ...row, plannerArtworkStatus: "Approved", plannerArtworkReviewedBy: loggedInUser }
+          : row));
+        Swal.fire({ icon: "success", title: "Artwork approved", timer: 1400, showConfirmButton: false });
+      }
+    } catch (err) {
+      showAlert("Review failed", err.response?.data?.message || "Could not save artwork review", "error");
+    }
   };
 
   const [workRows, setWorkRows] = useState([
@@ -4469,13 +4513,32 @@ const getPdfRemarks = (wo) => {
                             </td>
             
                             <td>
-                              <button
-                                className="btn-3d btn-3d-success btn-sm"
-                                style={{ padding: "4px 12px", fontSize: "11.5px" }}
-                                onClick={() => handleSelectOrder(order)}
-                              >
-                                Convert to WO
-                              </button>
+                              {order.plannerArtworkStatus === "Pending" ? (
+                                <div className="d-flex flex-column gap-1">
+                                  <span className="badge bg-warning text-dark">Artwork review required</span>
+                                  <div className="d-flex gap-1">
+                                    <button className="btn-3d btn-3d-success btn-sm" style={{ padding: "4px 10px", fontSize: "11px" }} onClick={() => reviewOrderArtwork(order, "approve")}>
+                                      Approve
+                                    </button>
+                                    <button className="btn btn-danger btn-sm" style={{ padding: "4px 10px", fontSize: "11px" }} onClick={() => reviewOrderArtwork(order, "reject")}>
+                                      Reject
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : order.plannerArtworkStatus === "Rejected" ? (
+                                <span className="badge bg-danger">Rejected</span>
+                              ) : (
+                                <div>
+                                  {order.plannerArtworkStatus === "Approved" && <span className="badge bg-success mb-1">Artwork approved</span>}
+                                  <button
+                                    className="btn-3d btn-3d-success btn-sm d-block"
+                                    style={{ padding: "4px 12px", fontSize: "11.5px" }}
+                                    onClick={() => handleSelectOrder(order)}
+                                  >
+                                    Convert to WO
+                                  </button>
+                                </div>
+                              )}
                             </td>
                           </tr>
                         ))}

@@ -290,11 +290,15 @@ router.post("/create", authMiddleware, async (req, res) => {
 
     let expectedDate = null;
     let coSplits = [];
+    let customerOrderForCreate = null;
     if (customerOrderId) {
-      const customerOrder = await CustomerOrder.findById(customerOrderId).lean();
-      if (customerOrder) {
-        expectedDate = customerOrder.expectedDeliveryDate;
-        coSplits = customerOrder.locationSplits || [];
+      customerOrderForCreate = await CustomerOrder.findById(customerOrderId).lean();
+      if (customerOrderForCreate) {
+        if (["Pending", "Rejected"].includes(customerOrderForCreate.plannerArtworkStatus)) {
+          return res.status(400).json({ message: "Planner must approve the artwork before creating a work order" });
+        }
+        expectedDate = customerOrderForCreate.expectedDeliveryDate;
+        coSplits = customerOrderForCreate.locationSplits || [];
       }
     }
 

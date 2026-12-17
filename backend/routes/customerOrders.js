@@ -199,6 +199,7 @@ router.post("/", authMiddleware, upload.single("attachment"), async (req, res) =
       userId: userData._id,
       userLocations: userData.locations || [],
       status: "ORDER_RECEIVED",
+      plannerArtworkStatus: "Pending",
       source: "purchaseOrder"
     });
 
@@ -244,6 +245,23 @@ router.get("/converted", authMiddleware, async (req, res) => {
     res.status(200).json(wos.map((w) => String(w.customerOrderId)));
   } catch (err) {
     res.status(200).json([]);
+  }
+});
+
+router.get("/artwork-review-pending", authMiddleware, async (req, res) => {
+  try {
+    const orders = await CustomerOrder.find({
+      isArchived: { $ne: true },
+      status: "ARTWORK_REJECTED_BY_PLANNER",
+      plannerArtworkStatus: "Rejected"
+    })
+      .populate("location", "locationName")
+      .sort({ plannerArtworkReviewedAt: -1, createdAt: -1 })
+      .lean();
+    res.status(200).json(orders);
+  } catch (err) {
+    console.error("FETCH ARTWORK REVIEW PENDING ERROR:", err);
+    res.status(500).json({ message: "Error fetching rejected artwork orders" });
   }
 });
 
@@ -335,6 +353,94 @@ router.get("/", authMiddleware, async (req, res) => {
 // =============================================
 // UPDATE ORDER STATUS
 // =============================================
+router.post("/:id/planner-artwork-review", authMiddleware, async (req, res) => {
+  try {
+    const action = String(req.body.action || "");
+    const comment = String(req.body.comment || "").trim().slice(0, 500);
+    if (!["approve", "reject"].includes(action)) {
+      return res.status(400).json({ message: "Unknown artwork review action" });
+    }
+    if (action === "reject" && !comment) {
+      return res.status(400).json({ message: "A comment is required to reject artwork" });
+    }
+    const order = await CustomerOrder.findById(req.params.id);
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.status !== "ORDER_RECEIVED" || order.plannerArtworkStatus !== "Pending") {
+      return res.status(400).json({ message: "This order is not waiting for planner artwork review" });
+    }
+    const reviewer = await User.findById(req.user.id).select("name");
+    order.plannerArtworkStatus = action === "approve" ? "Approved" : "Rejected";
+    order.plannerArtworkReviewedBy = reviewer?.name || req.user.name || "Planner";
+    order.plannerArtworkReviewedAt = new Date();
+    order.plannerArtworkComment = comment;
+    if (action === "reject") order.status = "ARTWORK_REJECTED_BY_PLANNER";
+    await order.save();
+    res.status(200).json(order);
+  } catch (err) {
+    console.error("PLANNER ARTWORK REVIEW ERROR:", err);
+    res.status(500).json({ message: "Error reviewing artwork" });
+  }
+});
+
+router.post("/:id/return-artwork-to-indent", authMiddleware, async (req, res) => {
+  try {
+    const order = await CustomerOrder.findById(req.params.id);
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.status !== "ARTWORK_REJECTED_BY_PLANNER" || order.plannerArtworkStatus !== "Rejected") {
+      return res.status(400).json({ message: "Only planner-rejected orders can be returned" });
+    }
+    if (!order.indentNo) return res.status(400).json({ message: "This order is not linked to an indent" });
+    const comment = String(req.body.comment || "").trim().slice(0, 500);
+    if (!comment) return res.status(400).json({ message: "Please enter an Order Management comment" });
+
+    const anchor = await IndentRequest.findOne({ indentNo: order.indentNo, isArchived: { $ne: true } });
+    if (!anchor) return res.status(404).json({ message: "Linked indent not found" });
+    const docs = anchor.groupId
+      ? await IndentRequest.find({ groupId: anchor.groupId, isArchived: { $ne: true } })
+      : [anchor];
+    const reviewer = await User.findById(req.user.id).select("name");
+    const indentComment = comment;
+    for (const doc of docs) {
+      const item = doc.items?.[0];
+      if (!item) continue;
+      const versions = item.artworkVersions || [];
+      let target = [...versions].reverse().find((v) => order.artwork?.filePath && v.filePath === order.artwork.filePath);
+      if (!target) target = [...versions].reverse().find((v) => v.status !== "Superseded");
+      if (!target && item.artwork?.filePath) {
+        item.artworkVersions.push({
+          version: 1, fileName: item.artwork.fileName, filePath: item.artwork.filePath,
+          note: "Carried over artwork", status: "Rejected", comment: indentComment,
+          uploadedBy: doc.user || "", uploadedAt: doc.createdAt || new Date(),
+          reviewedBy: `${order.plannerArtworkReviewedBy || "Planner"} / ${reviewer?.name || "Order Management"}`,
+          reviewedAt: new Date()
+        });
+      } else if (target) {
+        target.status = "Rejected";
+        target.comment = indentComment;
+        target.reviewedBy = `${order.plannerArtworkReviewedBy || "Planner"} / ${reviewer?.name || "Order Management"}`;
+        target.reviewedAt = new Date();
+      }
+      const latest = item.artworkVersions?.[item.artworkVersions.length - 1];
+      if (latest) item.artwork = { fileName: latest.fileName, filePath: latest.filePath };
+      doc.markModified("items");
+      doc.status = "PENDING_PO";
+      doc.approvedAt = null;
+      await doc.save();
+    }
+    order.status = "ARTWORK_RETURNED";
+    order.orderManagementArtworkComment = comment;
+    order.orderManagementArtworkReviewedBy = reviewer?.name || req.user.name || "Order Management";
+    order.orderManagementArtworkReviewedAt = new Date();
+    order.artworkReturnedBy = reviewer?.name || req.user.name || "Order Management";
+    order.artworkReturnedAt = new Date();
+    await order.save();
+    res.status(200).json({ message: "Order returned to its indent for a new artwork upload", order });
+  } catch (err) {
+    console.error("RETURN ARTWORK TO INDENT ERROR:", err);
+    res.status(500).json({ message: "Error returning order to indent" });
+  }
+});
+
 router.patch("/:id", authMiddleware, async (req, res) => {
   try {
     const { status } = req.body;
