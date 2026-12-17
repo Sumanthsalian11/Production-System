@@ -613,7 +613,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
     // product code picked in Order Management (Inhouse = 28 series, Out Source = 30 series)
     if (chosenCode) {
       const series = { Inhouse: "28", "Out Source": "30" }[orderType];
-      if (series && !chosenCode.startsWith(series)) {
+      if (series && !chosenCode.startsWith(series) && !chosenCode.startsWith("9")) {
         return res.status(400).json({ message: `${orderType} orders need a ${series} series product code` });
       }
       const it0 = (indent.items && indent.items[0]) || {};

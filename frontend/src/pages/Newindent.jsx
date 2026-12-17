@@ -1884,6 +1884,12 @@ specification: "Specification",
       const res = await axios.get(`${BASE_URL}/api/master/items`, { headers: { Authorization: `Bearer ${token}` } });
       setItemList(Array.isArray(res.data) ? res.data : (res.data?.data || []));
 
+      if (searchMode === "customer") {
+        setCustSearch(newItem.customerName);
+        setDescSearch(descLabelOf({ ...newItem, productCode: code }));
+        handleChange({ target: { name: "productCode", value: code } });
+      }
+
       // put the new item into the sample form
       setForm((prev) => ({
         ...prev,
@@ -3167,17 +3173,15 @@ specification: "Specification",
 
                   </div>
 
-                  {searchMode === "sample" && (
-                    <div className="col-12 d-flex justify-content-end">
+                  <div className="col-12 d-flex justify-content-end">
                       <button
                         type="button"
                         className="btn btn-export"
-                        onClick={() => { setNewItem({ ...BLANK_ITEM, customerName: form.customerName || "" }); setShowAddCust(true); }}
+                        onClick={() => { setNewItem({ ...BLANK_ITEM, customerName: form.customerName || custSearch || "" }); setShowAddCust(true); }}
                       >
                         Add Customer +
                       </button>
-                    </div>
-                  )}
+                  </div>
 
                   {searchMode === "customer" && (
                     <>

@@ -1189,7 +1189,7 @@ const PAGE_SIZE = 30;
       const cur = String(selectedIndent?.items?.[0]?.productCode || "");
       if (opts.length) {
         if (!indentForm.productCode) newErrors.productCode = "Required";
-      } else if (/^(28|30)/.test(cur)) {
+      } else if (/^(9|28|30)/.test(cur)) {
         newErrors.productCode = `No ${seriesOf(indentForm.orderType)} series code yet. Send a request to the SAP Team, then select the code once they add it.`;
       }
     }
@@ -1545,21 +1545,25 @@ const PAGE_SIZE = 30;
     const it = selectedIndent?.items?.[0];
     const pre = seriesOf(type);
     if (!it || !pre) return [];
-    return masterItems
+    const options = masterItems
       .filter(
         (m) =>
           normTxt(m.customerName) === normTxt(it.customerName) &&
           normTxt(m.description) === normTxt(it.description) &&
-          String(m.itemCode || "").startsWith(pre)
+          (String(m.itemCode || "").startsWith(pre) || (String(it.productCode || "").startsWith("9") && String(m.itemCode || "") === String(it.productCode || "")))
       )
       .map((m) => ({ code: String(m.itemCode), jobSize: m.jobSize || "" }));
+    if (/^9/.test(String(it.productCode || "")) && !options.some((o) => o.code === String(it.productCode))) {
+      options.unshift({ code: String(it.productCode), jobSize: it.jobSize || "" });
+    }
+    return options;
   };
 
   // An order type with no matching series code can request one from the SAP Team.
   const needsSap = (type) =>
     ["Inhouse", "Out Source"].includes(type) &&
-    codeOptionsFor(type).length === 0 &&
-    /^(28|30)/.test(String(selectedIndent?.items?.[0]?.productCode || ""));
+    !codeOptionsFor(type).some((o) => o.code.startsWith(seriesOf(type))) &&
+    /^(9|28|30)/.test(String(selectedIndent?.items?.[0]?.productCode || ""));
 
   const loadSapReq = async (ind) => {
     if (!ind?._id) return setSapReq(null);
