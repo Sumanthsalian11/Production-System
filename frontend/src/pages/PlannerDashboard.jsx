@@ -4456,9 +4456,9 @@ const getPdfRemarks = (wo) => {
                         )
                         .map(order => (
                           <tr key={order._id}>
-                          <div className="text-center fw-bold">
-  {order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-IN") : "-"}
-</div>
+                            <td className="text-center align-middle fw-bold">
+                              {order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-IN") : "-"}
+                            </td>
                             <td className="fw-bold">{order.purchaseOrderNo || "-"}</td>
                             <td
   className={expandedCell === order._id + "cust" ? "expanded" : "truncate"}
