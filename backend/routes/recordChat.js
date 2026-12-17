@@ -143,6 +143,14 @@ router.get("/", authMiddleware, async (req, res) => {
     const thread = await ensureThread(key, user);
     if (!thread) return res.status(404).json({ message: "Record owner not found" });
     if (!isThreadParticipant(thread, user._id)) return res.status(403).json({ message: "This chat belongs to another user" });
+    const otherParticipants = participantIds(thread).filter((id) => String(id) !== String(user._id));
+    if (otherParticipants.length) {
+      const readAt = new Date();
+      await RecordChatMessage.updateMany(
+        { key, byUserId: { $in: otherParticipants }, readAt: null },
+        { $set: { deliveredAt: readAt, readAt } }
+      );
+    }
     const rows = await RecordChatMessage.find({ key, byUserId: { $in: participantIds(thread) } }).sort({ createdAt: -1 }).limit(500).lean();
     rows.reverse();
     res.status(200).json(rows);
@@ -174,6 +182,14 @@ router.post("/counts", authMiddleware, async (req, res) => {
       return [{ key, ids, match: { key, byUserId: { $in: ids } } }];
     });
     if (!allowed.length) return res.status(200).json({});
+    const deliveredAt = new Date();
+    await RecordChatMessage.updateMany(
+      {
+        $or: allowed.map(({ key, ids }) => ({ key, byUserId: { $in: ids, $ne: me._id } })),
+        deliveredAt: null
+      },
+      { $set: { deliveredAt } }
+    );
     const rows = await RecordChatMessage.aggregate([
       { $match: { $or: allowed.map((x) => x.match) } },
       { $sort: { createdAt: 1 } },

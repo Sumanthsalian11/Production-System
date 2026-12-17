@@ -113,7 +113,7 @@ export function useChatCounts(keys, moduleKey, me) {
   }, [sig, moduleKey, me]);
   useEffect(() => {
     load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 30000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 6000);
     return () => clearInterval(t);
   }, [load]);
   useEffect(() => { setLoaded(false); }, [sig]);
@@ -294,7 +294,17 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
                   {m.filePath && (
                     <ChatAttachment filePath={m.filePath} fileName={m.fileName} fileSize={m.fileSize} />
                   )}
-                  <div className="text-end mt-1" style={{ fontSize: 10, color: "#667781" }}>{fmt(m.createdAt)}</div>
+                  <div className="d-flex justify-content-end align-items-center gap-1 mt-1" style={{ fontSize: 10, color: "#667781" }}>
+                    <span>{fmt(m.createdAt)}</span>
+                    {mine && (
+                      <i
+                        className={`bi ${m.readAt ? "bi-check-all" : m.deliveredAt ? "bi-check-all" : "bi-check"}`}
+                        title={m.readAt ? "Read" : m.deliveredAt ? "Delivered" : "Sent"}
+                        aria-label={m.readAt ? "Read" : m.deliveredAt ? "Delivered" : "Sent"}
+                        style={{ fontSize: 15, lineHeight: 1, color: m.readAt ? "#34b7f1" : "#667781" }}
+                      ></i>
+                    )}
+                  </div>
                 </div>
               </div>
             );

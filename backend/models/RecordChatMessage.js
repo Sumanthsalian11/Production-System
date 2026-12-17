@@ -9,6 +9,8 @@ const recordChatMessageSchema = new mongoose.Schema(
     byUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     byRole: { type: String, default: "" },
     byLocation: { type: String, default: "" },
+    deliveredAt: { type: Date, default: null },
+    readAt: { type: Date, default: null },
     // attachment (optional)
     fileName: { type: String, default: "" },  // original name, shown to users
     filePath: { type: String, default: "" },  // /api/record-chat/file/<stored name>
