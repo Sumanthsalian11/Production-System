@@ -5,8 +5,12 @@ const User = require("../models/User");
 const Item = require("../models/Item");
 const IndentRequest = require("../models/Indentrequest");
 const SapCodeRequest = require("../models/SapCodeRequest");
+const MailSettings = require("../models/MailSettings");
+const sendMail = require("../utils/mailSender");
 
 const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uniqueEmails = (values) => [...new Set((values || []).map((email) => String(email || "").trim().toLowerCase()).filter(Boolean))];
 
 // =============================================
 // RAISE A REQUEST (from Order Management when the order type's series code is missing)
@@ -45,6 +49,13 @@ router.post("/", authMiddleware, async (req, res) => {
 
     const { customerCopy, ...itemSnap } = it;
 
+    const mailSettings = await MailSettings.findOne({ key: "sapCodeRequest" }).lean();
+    const toEmails = uniqueEmails(mailSettings?.toEmails);
+    const ccEmails = uniqueEmails(mailSettings?.ccEmails).filter((email) => !toEmails.includes(email));
+    if (!toEmails.length) {
+      return res.status(400).json({ message: "Configure SAP Code Request TO recipients in Admin > Mail Settings before sending a request." });
+    }
+
     const doc = await SapCodeRequest.create({
       indentIds: ids,
       indentNos: group.map((d) => d.indentNo),
@@ -66,7 +77,36 @@ router.post("/", authMiddleware, async (req, res) => {
       requestedBy: user ? user.name : "",
       status: "PENDING"
     });
-    res.status(201).json(doc);
+
+    let mailSent = false;
+    try {
+      const locationRows = (doc.locations || []).map((loc) =>
+        `<tr><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(loc.name || "-")}</td><td style="padding:7px 10px;border:1px solid #dfe5ea;text-align:right">${esc(loc.quantity || 0)}</td></tr>`
+      ).join("");
+      await sendMail({
+        to: toEmails,
+        cc: ccEmails,
+        subject: `SAP Product Code Request - ${doc.indentNos.join(", ")}`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;color:#24343b;max-width:720px;margin:0 auto">
+          <h2 style="color:#173b57;margin-bottom:6px">New SAP Product Code Request</h2>
+          <p style="margin-top:0;color:#667681">New ${esc(doc.orderType)} product code request submitted by <strong>${esc(doc.requestedBy || "User")}</strong>.</p>
+          <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:13px">
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Indent No</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(doc.indentNos.join(", "))}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Order Type</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(doc.orderType)}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Required Series</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${series}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Customer</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(doc.customerName)}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Description</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(doc.description)}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Current Code</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(doc.currentCode || "-")}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Requested By</th><td style="padding:7px 10px;border:1px solid #dfe5ea">${esc(doc.requestedBy || "-")}</td></tr>
+            <tr><th align="left" style="padding:7px 10px;border:1px solid #dfe5ea;background:#f5f7f9">Quantity by Location</th><td style="padding:7px 10px;border:1px solid #dfe5ea;padding:0"><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${locationRows}</table></td></tr>
+          </table>
+        </div>`
+      });
+      mailSent = true;
+    } catch (mailErr) {
+      console.error("SAP CODE REQUEST MAIL ERROR:", mailErr);
+    }
+    res.status(201).json({ ...doc.toObject(), mailSent });
   } catch (err) {
     console.error("SAP REQUEST CREATE ERROR:", err);
     res.status(500).json({ message: "Error sending request" });

@@ -2135,6 +2135,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { key: "dispatchReport", label: "Dispatch Report", defaultTime: "18:00" },
     { key: "inhouseOrder", label: "Inhouse Order Mail", defaultTime: "00:00" },
     { key: "outsourceOrder", label: "Outsource Order Mail", defaultTime: "00:00" },
+    { key: "sapCodeRequest", label: "SAP Code Request Mail", defaultTime: "00:00" },
     { key: "recordChat", label: "Record Chat Emails", defaultTime: "15:00" },
   ];
   const [mailKey, setMailKey] = useState("indentSummary");
@@ -6211,7 +6212,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
             </div>
           )}
 
-          {mailKey !== "inhouseOrder" && mailKey !== "outsourceOrder" && (
+          {!["inhouseOrder", "outsourceOrder", "sapCodeRequest"].includes(mailKey) && (
             <div className="activity-name-field" style={{ marginBottom: "12px" }}>
               <label>Send Time (every day)</label>
               <input
@@ -6409,7 +6410,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                   <li key={m.key} className="d-flex justify-content-between align-items-center">
                     <span>
                       <strong>{mailLabel(m.key.split("::")[0])}</strong>
-                      {m.key.split("::")[0] !== "outsourceOrder" &&
+                      {!["outsourceOrder", "sapCodeRequest"].includes(m.key.split("::")[0]) &&
                         (m.key.includes("::") ? ` • Location: ${m.key.split("::")[1]}` : " • All Locations")}
                       {!["inhouseOrder", "outsourceOrder"].includes(m.key.split("::")[0]) && ` • Time: ${m.sendTime}`} • TO:{" "}
                       {(m.toEmails || []).join(", ") || "-"} • CC: {(m.ccEmails || []).join(", ") || "-"} • Machines:{" "}

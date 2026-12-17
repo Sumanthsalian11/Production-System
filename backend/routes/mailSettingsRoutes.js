@@ -10,6 +10,7 @@ const DEFAULT_TIMES = {
   dispatchReport: "18:00",
   inhouseOrder: "00:00",
   outsourceOrder: "00:00",
+  sapCodeRequest: "00:00",
   recordChat: "15:00",
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
