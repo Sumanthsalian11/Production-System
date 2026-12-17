@@ -8,6 +8,7 @@ const sendMail = require("../utils/mailSender");
 const pad = (n) => String(n).padStart(2, "0");
 const escapeHtml = (value) => String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const unique = (values) => [...new Set((values || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
+const digestDate = (date) => `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()}`;
 let lastRunKey = "";
 
 function digestHtml(groups, from, to) {
@@ -45,7 +46,7 @@ async function sendParticipantDigests(groups, ccEmails, from, to) {
     await sendMail({
       to: toEmails,
       cc,
-      subject: `Record Chat Daily Digest — ${group.key}`,
+      subject: `Record Chat Daily Digest — ${digestDate(to)} — ${group.key}`,
       html: digestHtml([group], from, to),
     });
   }
@@ -87,7 +88,7 @@ cron.schedule("* * * * *", async () => {
       await sendMail({
         to: toList,
         cc: ccList,
-        subject: "Record Chat Daily Digest",
+        subject: `Record Chat Daily Digest — ${digestDate(to)}`,
         html: digestHtml(groups, from, to),
       });
     } else {
