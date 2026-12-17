@@ -1655,7 +1655,7 @@ const PAGE_SIZE = 30;
       Swal.fire({
         icon: r.data?.mailSent ? "success" : "warning",
         title: r.data?.mailSent ? "Request sent to SAP Team" : "Request saved; email not sent",
-        text: r.data?.mailSent ? "An email notification was sent to the configured SAP TO/CC recipients." : "Configure the SAP Code Request TO address in Admin > Mail Settings.",
+        text: r.data?.mailSent ? "An email notification was sent to the configured SAP Team." : "Configure the SAP Code Request TO address in Admin > Mail Settings.",
         width: "350px",
         confirmButtonColor: "#3085d6"
       });
