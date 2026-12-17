@@ -88,14 +88,14 @@ const uniqueEmails = (values) => [...new Set((values || []).map((x) => String(x 
 
 async function emailChatMessage(thread, message, senderId) {
   const settings = await MailSettings.findOne({ key: "recordChat" }).lean();
-  if (settings?.instantEnabled === false) return;
+  if (settings?.instantEnabled === false) return false;
   const recipientIds = participantIds(thread).filter((id) => String(id) !== String(senderId));
   const recipients = await User.find({ _id: { $in: recipientIds } }).select("email").lean();
   let to = uniqueEmails(recipients.map((u) => u.email));
   if (!to.length) to = uniqueEmails(settings?.toEmails);
   const cc = uniqueEmails(settings?.ccEmails).filter((email) => !to.includes(email));
   if (!to.length && cc.length) to = cc.splice(0);
-  if (!to.length) return;
+  if (!to.length) return false;
 
   const messages = await RecordChatMessage.find({ key: message.key, byUserId: { $in: participantIds(thread) } })
     .sort({ createdAt: 1 }).lean();
@@ -158,6 +158,7 @@ async function emailChatMessage(thread, message, senderId) {
     ? [storedIds[0], ...storedIds.slice(-49)]
     : storedIds;
   await thread.save();
+  return true;
 }
 
 // ---------- attachment upload (stored in uploads/recordchat) ----------
@@ -327,12 +328,13 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
       filePath: file ? `/api/record-chat/file/${file.filename}` : "",
       fileSize: file ? file.size : 0
     });
+    let mailSent = false;
     try {
-      await emailChatMessage(thread, saved, me._id);
+      mailSent = await emailChatMessage(thread, saved, me._id);
     } catch (mailErr) {
       console.error("RECORD CHAT MESSAGE MAIL ERROR:", mailErr);
     }
-    res.status(201).json(saved);
+    res.status(201).json({ ...saved.toObject(), mailSent });
   } catch (err) {
     console.error("RECORD CHAT SEND ERROR:", err);
     res.status(500).json({ message: "Error sending message" });

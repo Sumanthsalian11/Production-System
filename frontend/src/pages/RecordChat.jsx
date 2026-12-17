@@ -173,12 +173,14 @@ export function useRecordChatNotifications(counts, loaded, moduleKey, moduleLabe
 export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onSent }) {
   const [msgs, setMsgs] = useState([]);
   const [text, setText] = useState("");
+  const [mailSentNotice, setMailSentNotice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [file, setFile] = useState(null);
   const fileRef = useRef(null);
   const endRef = useRef(null);
   const lastN = useRef(0);
+  const mailSentTimer = useRef(null);
   const token = localStorage.getItem("token");
   let currentUserId = "";
   try { currentUserId = jwtDecode(token || "").id || ""; } catch { currentUserId = ""; }
@@ -204,6 +206,8 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
     const t = setInterval(() => { if (!document.hidden) load(); }, 6000);
     return () => clearInterval(t);
   }, [load]);
+
+  useEffect(() => () => clearTimeout(mailSentTimer.current), []);
 
   useEffect(() => {
     if (msgs.length !== lastN.current) {
@@ -234,9 +238,14 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
       fd.append("key", chatKey);
       fd.append("text", t);
       if (file) fd.append("file", file);
-      await axios.post(`${BASE_URL}/api/record-chat`, fd, auth);
+      const sent = await axios.post(`${BASE_URL}/api/record-chat`, fd, auth);
       setText("");
       setFile(null);
+      if (sent.data?.mailSent) {
+        setMailSentNotice(true);
+        clearTimeout(mailSentTimer.current);
+        mailSentTimer.current = setTimeout(() => setMailSentNotice(false), 2500);
+      }
       await load();
       if (onSent) onSent();
     } catch (e) {
@@ -255,7 +264,7 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#efeae2", borderRadius: 16, overflow: "hidden", width: "min(560px, 100%)", height: "min(720px, 92vh)", display: "flex", flexDirection: "column", boxShadow: "0 24px 70px rgba(0,0,0,.34)" }}
+        style={{ position: "relative", background: "#efeae2", borderRadius: 16, overflow: "hidden", width: "min(560px, 100%)", height: "min(720px, 92vh)", display: "flex", flexDirection: "column", boxShadow: "0 24px 70px rgba(0,0,0,.34)" }}
       >
         <div className="d-flex align-items-center gap-3 px-3 py-2" style={{ minHeight: 68, background: "#075e54", color: "#fff", boxShadow: "0 2px 5px rgba(0,0,0,.16)" }}>
           <div className="d-flex align-items-center justify-content-center" style={{ width: 42, height: 42, flex: "0 0 42px", borderRadius: "50%", background: "rgba(255,255,255,.16)" }}>
@@ -269,6 +278,17 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
             <i className="bi bi-x-lg"></i>
           </button>
         </div>
+
+        {mailSentNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", zIndex: 5, display: "flex", alignItems: "center", gap: 12, padding: "18px 26px", borderRadius: 12, background: "#fff", color: "#173b57", border: "1px solid #cbd8e2", boxShadow: "0 10px 32px rgba(23,59,87,.24)", fontSize: 17, fontWeight: 700, whiteSpace: "nowrap" }}
+          >
+            <i className="bi bi-envelope-check-fill" style={{ color: "#198754", fontSize: 23 }}></i>
+            Email notification sent
+          </div>
+        )}
 
         <div className="flex-grow-1 px-3 py-3" style={{ overflowY: "auto", backgroundColor: "#efeae2", backgroundImage: "radial-gradient(rgba(120,113,108,.09) .8px, transparent .8px)", backgroundSize: "18px 18px" }}>
           {msgs.length === 0 && !err && (
