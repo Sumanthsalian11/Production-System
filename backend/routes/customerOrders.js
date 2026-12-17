@@ -411,13 +411,13 @@ router.post("/:id/return-artwork-to-indent", authMiddleware, async (req, res) =>
           version: 1, fileName: item.artwork.fileName, filePath: item.artwork.filePath,
           note: "Carried over artwork", status: "Rejected", comment: indentComment,
           uploadedBy: doc.user || "", uploadedAt: doc.createdAt || new Date(),
-          reviewedBy: `${order.plannerArtworkReviewedBy || "Planner"} / ${reviewer?.name || "Order Management"}`,
+          reviewedBy: reviewer?.name || req.user.name || "Order Management",
           reviewedAt: new Date()
         });
       } else if (target) {
         target.status = "Rejected";
         target.comment = indentComment;
-        target.reviewedBy = `${order.plannerArtworkReviewedBy || "Planner"} / ${reviewer?.name || "Order Management"}`;
+        target.reviewedBy = reviewer?.name || req.user.name || "Order Management";
         target.reviewedAt = new Date();
       }
       const latest = item.artworkVersions?.[item.artworkVersions.length - 1];
