@@ -1,10 +1,10 @@
 const nodemailer = require("nodemailer");
 
 const transporter = nodemailer.createTransport({
-  // host: "smtp.gmail.com",
+  host: "smtp.gmail.com",
 
-  host: "172.17.1.10",
-  port: 25,
+  // host: "172.17.1.10",
+  // port: 25,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
@@ -27,7 +27,7 @@ const sendMail = async ({
   try {
     const bodyHtml = String(html || "");
     const signatureHtml = '<p style="margin-top:24px">Regards,<br/>Production Management System</p>';
-    const finalHtml = /production management system/i.test(bodyHtml)
+    const finalHtml = /Regards,\s*<br\s*\/?\s*>\s*Production Management System/i.test(bodyHtml)
       ? bodyHtml
       : /<\/body>/i.test(bodyHtml)
       ? bodyHtml.replace(/<\/body>/i, `${signatureHtml}</body>`)
