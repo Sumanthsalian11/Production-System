@@ -534,8 +534,8 @@ router.post("/download", ah(async (req, res) => {
   res.send(toWorkbookBuffer(out));
 }));
 
-// "Quick-Add to Variant Map" button of the unmapped-SKU alert (admin)
-router.post("/maps/:id/quick-add", needAdmin, ah(async (req, res) => {
+// "Quick-Add to Variant Map" button of the unmapped-SKU alert
+router.post("/maps/:id/quick-add", ah(async (req, res) => {
   const list = (req.body?.descriptions || []).map((s) => String(s).trim()).filter(Boolean);
   if (!list.length) throw httpError(400, "Nothing to add");
   if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, "Map not found");
@@ -558,14 +558,14 @@ router.post("/config/import", needAdmin, ah(async (req, res) => {
   res.json({ ok: true, maps: req.body.maps.length, templates: req.body.templates.length, rules: req.body.rules.length });
 }));
 
-/* ---------- Opening stock per Customer Stock Variant (one-time upload, admin) ---------- */
-router.get("/opening-stock/:mapId", needAdmin, ah(async (req, res) => {
+/* ---------- Opening stock per Customer Stock Variant (one-time upload) ---------- */
+router.get("/opening-stock/:mapId", ah(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.mapId)) throw httpError(404, "Map not found");
   const rows = await SapOpeningStock.find({ mapId: req.params.mapId }).sort({ variant: 1 }).lean();
   res.json({ count: rows.length, rows: rows.map((r) => ({ variant: r.variant, sap: r.sap, qty: r.qty })) });
 }));
 
-router.post("/opening-stock/:mapId", needAdmin, ah(async (req, res) => {
+router.post("/opening-stock/:mapId", ah(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.mapId)) throw httpError(404, "Map not found");
   const map = await SapVariantMap.findById(req.params.mapId).lean();
   if (!map) throw httpError(404, "Map not found");
@@ -596,7 +596,7 @@ router.post("/opening-stock/:mapId", needAdmin, ah(async (req, res) => {
   res.json({ saved: ops.length, unmatched });
 }));
 
-router.delete("/opening-stock/:mapId", needAdmin, ah(async (req, res) => {
+router.delete("/opening-stock/:mapId", ah(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.mapId)) throw httpError(404, "Map not found");
   await SapOpeningStock.deleteMany({ mapId: req.params.mapId });
   res.json({ ok: true });

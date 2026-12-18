@@ -23,19 +23,21 @@ import {
 
 /* ---------- Portal enterprise design (Teal & Soft-Coral, matching the rest of the portal) ---------- */
 const AD_CSS = `
-  .pro-container.ad-root {
-    --ink: #1f2937; --muted: #5b6676; --hint: #8a94a3;
+  .ad-root {
+    --ink: #1f2937; --muted: #4b5563; --hint: #6b7280;
     --teal: #0b3a45; --teal-mid: #0f5560; --teal-soft: #e3f1f4;
     --brand: #e4572e; --brand-soft: #fde3d8; --brand-soft-2: #fdeee8; --brand-line: #f5b9a1;
-    --line: #e3e7ec; --line-soft: #eef1f4; --field: #cfd6de; --page: #f4f6f8;
+    --line: #d6dde5; --line-soft: #e9eef3; --field: #b4c2ce; --page: #f4f6f8;
     --head: #a9d0d9; --head-line: #8fbcc7;
+    box-sizing: border-box;
+    font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+    color: var(--ink);
+  }
+  .pro-container.ad-root {
     min-height: 100vh;
     max-width: 100%;
     margin: 0;
     padding: 14px 20px 36px;
-    box-sizing: border-box;
-    font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
-    color: var(--ink);
     background: var(--page) !important;
   }
   .ad-root * { box-sizing: border-box; }
@@ -145,12 +147,14 @@ const AD_CSS = `
     border-radius: 8px !important;
   }
   .ad-root .pro-input, .ad-root select.pro-input, .ad-root textarea.pro-input {
-    min-height: 36px; padding: 6px 11px; border: 1px solid var(--field) !important; border-radius: 6px !important;
+    width: 100%;
+    min-height: 38px; padding: 7px 11px; border: 1.5px solid var(--field) !important; border-radius: 7px !important;
     background: #fff !important; color: var(--ink) !important; font-size: 13px; font-weight: 500; outline: none; font-family: inherit;
     box-shadow: none !important; transition: border-color .15s ease, box-shadow .15s ease;
   }
+  .ad-root input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--teal-mid); cursor: pointer; flex-shrink: 0; }
   .ad-root .pro-input::placeholder { color: var(--hint); font-weight: 500; }
-  .ad-root .pro-input:hover { border-color: #a9b4c0 !important; }
+  .ad-root .pro-input:hover { border-color: #8899aa !important; }
   .ad-root .pro-input:focus { border-color: var(--teal-mid) !important; box-shadow: 0 0 0 3px rgba(15, 85, 96, 0.15) !important; background: #fff !important; }
 
   /* buttons */
@@ -214,21 +218,21 @@ const AD_CSS = `
   .ad-root .machine-tile input { accent-color: var(--teal-mid); }
 
   /* tables inside admin root (overrides adminPro.css sky table theme) */
-  .pro-container.ad-root table {
+  .ad-root table {
     background: #ffffff;
     font-size: 13px;
     border-radius: 8px;
     border: 1px solid var(--line);
   }
-  .pro-container.ad-root table thead tr { background: var(--head); }
-  .pro-container.ad-root table thead th {
+  .ad-root table thead tr { background: var(--head); }
+  .ad-root table thead th {
     background: var(--head);
     color: #000000;
     border-bottom: 1px solid var(--head-line);
   }
-  .pro-container.ad-root table tbody tr:nth-child(even) { background: #fafbfc; }
-  .pro-container.ad-root table tbody tr:hover { background: var(--brand-soft-2); }
-  .pro-container.ad-root table tbody td {
+  .ad-root table tbody tr:nth-child(even) { background: #fafbfc; }
+  .ad-root table tbody tr:hover { background: var(--brand-soft-2); }
+  .ad-root table tbody td {
     border-bottom: 1px solid var(--line-soft);
     color: var(--ink);
   }
@@ -571,8 +575,16 @@ const SapCheck = ({ label, checked, onChange }) => (
 const SapLoading = () => <div style={{ padding: 30, textAlign: "center", color: "#5b6676", fontWeight: 700 }}>Loading…</div>;
 
 /* ---------------------------- Logic & thresholds ---------------------------- */
-function SapLogicPanel({ token, showAlert, askConfirm }) {
-  const api = useMemo(() => sapApi(token), [token]);
+function SapLogicPanel({ token, showAlert, askConfirm, normalMode = false }) {
+  const api = useMemo(() => {
+    if (!normalMode) return sapApi(token);
+    const cfg = { headers: { Authorization: `Bearer ${token}` } };
+    const base = `${BASE_URL}/api/sap-upload`;
+    return {
+      get: (p) => axios.get(base + p, cfg).then((r) => r.data),
+      put: (p, b) => axios.put(base + p, b, cfg).then((r) => r.data),
+    };
+  }, [token, normalMode]);
   const [rules, setRules] = useState(null);
   const [s, setS] = useState(null);
   const [selectedRule, setSelectedRule] = useState(null);
@@ -581,8 +593,6 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
   const [customized, setCustomized] = useState(false);
   const [showAddBank, setShowAddBank] = useState(false);
   const [newBankName, setNewBankName] = useState("");
-  const [selectedLogicFile, setSelectedLogicFile] = useState(null);
-  const [importingSelectedLogic, setImportingSelectedLogic] = useState(false);
   const [creatingBank, setCreatingBank] = useState(false);
   const [editingBank, setEditingBank] = useState(false);
   const [editedBankName, setEditedBankName] = useState("");
@@ -600,6 +610,20 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
   useEffect(() => {
     (async () => {
       try {
+        if (normalMode) {
+          const data = await api.get("/data");
+          const availableTemplates = data.templates || [];
+          setTemplates(availableTemplates);
+          setS({ meta: {}, options: {} });
+          if (availableTemplates.length) {
+            const id = String(availableTemplates[0].id);
+            setSelectedTemplate(id);
+            await loadTemplateRules(id);
+          } else {
+            setRules([]);
+          }
+          return;
+        }
         const [t, st] = await Promise.all([api.get("/templates"), api.get("/settings")]);
         setTemplates(t.templates);
         setS(st);
@@ -629,7 +653,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
   const selectedBank = templates.find((t) => String(t.id) === String(selectedTemplate));
 
   const loadTemplateRules = async (id) => {
-    const profile = await api.get("/rules/template/" + id);
+    const profile = await api.get(normalMode ? "/logic/" + id : "/rules/template/" + id);
     setRules(normalizeRules(profile.rules));
     setCustomized(profile.customized);
   };
@@ -678,7 +702,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
     const name = newBankName.trim();
     if (!name) return showAlert("Enter a bank / product name");
     const duplicate = templates.find((template) => String(template.name || "").trim().toLowerCase() === name.toLowerCase());
-    if (duplicate) return showAlert(`"${name}" already exists. Select it and import the workbook into that Master Logic.`);
+    if (duplicate) return showAlert(`"${name}" already exists. Select it and enter its movement rules manually.`);
     setCreatingBank(true);
     try {
       const created = await api.post("/templates", { name, cust: "" });
@@ -688,44 +712,9 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
       setSelectedRule(null);
       setNewBankName("");
       setShowAddBank(false);
-      showAlert(`Added ${name}. It is selected; import its workbook using the Import Rules control.`);
+      showAlert(`Added ${name}. It is selected; enter its movement rules below.`);
     } catch (e) { showAlert(sapErr(e)); }
     finally { setCreatingBank(false); }
-  };
-
-  const importRulesIntoSelectedTemplate = async () => {
-    if (!selectedTemplate) return showAlert("Select a Master Logic first");
-    if (!selectedLogicFile) return showAlert("Choose a movement logic workbook");
-    setImportingSelectedLogic(true);
-    try {
-      const form = new FormData();
-      form.append("file", selectedLogicFile);
-      const parsed = await api.upload("/logic/parse", form);
-      const importedRules = normalizeRules(parsed.rules || []);
-      if (!importedRules.length) return showAlert("No movement rules were found in this workbook");
-      if (parsed.map?.rows?.length) {
-        let mapId = selectedBank?.mapId;
-        let mapName = `${selectedBank?.name || "Master Logic"} Variant Map`;
-        if (mapId) {
-          const { maps = [] } = await api.get("/maps");
-          mapName = maps.find((map) => String(map.id) === String(mapId))?.name || mapName;
-        } else {
-          const createdMap = await api.post("/maps", { name: mapName });
-          mapId = createdMap.id;
-        }
-        await api.put("/maps/" + mapId, { name: mapName, rows: parsed.map.rows });
-        await api.put("/templates/" + selectedTemplate, { ...selectedBank, mapId });
-        setTemplates((await api.get("/templates")).templates);
-      }
-      await api.put("/rules/template/" + selectedTemplate, { rules: importedRules });
-      await loadTemplateRules(selectedTemplate);
-      setSelectedLogicFile(null);
-      showAlert(`Imported ${importedRules.length} movement rule(s) into ${selectedBank?.name || "the selected Master Logic"}`);
-    } catch (e) {
-      showAlert(sapErr(e));
-    } finally {
-      setImportingSelectedLogic(false);
-    }
   };
 
   const addMovementRule = () => {
@@ -735,16 +724,20 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
   };
 
   const save = async () => {
+    if (normalMode && !selectedTemplate) return showAlert("No Master Logic is available to edit");
     const builtIn = ["rc", "dg", "wa", "tr"];
     if (rules.some((r) => !builtIn.includes(r.key) && !r.rows.some((row) => [row.mt, row.fr, row.to, row.st].some((v) => String(v || "").trim())))) {
       return showAlert("Add at least one matching value before saving a new movement rule");
     }
     try {
-      if (selectedTemplate) await api.put("/rules/template/" + selectedTemplate, { rules });
-      else await api.put("/rules", { rules });
-      await api.put("/settings", { meta: { maxWastePct: s.meta.maxWastePct, requireAckOnWarn: s.meta.requireAckOnWarn }, options: s.options });
+      if (normalMode) {
+        await api.put("/logic/" + selectedTemplate, { rules });
+      } else {
+        await api.put("/rules/template/" + selectedTemplate, { rules });
+        await api.put("/settings", { meta: { maxWastePct: s.meta.maxWastePct, requireAckOnWarn: s.meta.requireAckOnWarn }, options: s.options });
+      }
       setCustomized(true);
-      showAlert("Logic rules & thresholds saved successfully");
+      showAlert(normalMode ? "Master Logic rules saved successfully" : "Logic rules & thresholds saved successfully");
     } catch (e) { showAlert(sapErr(e)); }
   };
 
@@ -765,13 +758,13 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
               </SapField>
             </div>
           )}
-          {selectedBank && (
+          {!normalMode && selectedBank && (
             <>
               <button className="pro-btn" onClick={() => { setEditedBankName(selectedBank.name); setEditingBank((o) => !o); }}>Edit</button>
               <button className="pro-btn" onClick={deleteBank}>Delete</button>
             </>
           )}
-          <button className="pro-btn primary" onClick={() => setShowAddBank((v) => !v)}><PlusCircle size={16} /> Add Bank / Product</button>
+          {!normalMode && <button className="pro-btn primary" onClick={() => setShowAddBank((v) => !v)}><PlusCircle size={16} /> Add Bank / Product</button>}
         </div>
 
         {editingBank && selectedBank && (
@@ -785,26 +778,16 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
         {templates.length > 0 && (
           <p style={sapHint}>Each bank or product has its own movement logic. {customized ? "This entry has saved rules." : "This entry is using shared defaults; saving creates its own copy."}</p>
         )}
-
-        {selectedTemplate && (
-          <div style={{ ...sapBox, ...sapRow, padding: 12, marginBottom: 14, alignItems: "flex-end" }}>
-            <div style={{ flex: 1, minWidth: 260 }}>
-              <SapField label={`Import rules into ${selectedBank?.name || "selected Master Logic"}`}>
-                <input className="pro-input" type="file" accept=".xlsx,.xlsm,.xls" disabled={importingSelectedLogic} onChange={(e) => setSelectedLogicFile(e.target.files?.[0] || null)} />
-              </SapField>
-            </div>
-            <button className="pro-btn primary" disabled={importingSelectedLogic || !selectedLogicFile} onClick={importRulesIntoSelectedTemplate}>
-              {importingSelectedLogic ? "Importing…" : "Import Rules to Selected Logic"}
-            </button>
-          </div>
+        {normalMode && selectedBank && (
+          <p style={sapHint}>Changes saved here are shared with future reports generated from datasets using {selectedBank.name}.</p>
         )}
 
-        {showAddBank && (
+        {!normalMode && showAddBank && (
           <div style={{ ...sapBox, padding: 16 }}>
             <div style={sapGrid}>
               <SapField label="Bank / product name"><input className="pro-input" placeholder="For example, ICICI Bank Credit" value={newBankName} onChange={(e) => setNewBankName(e.target.value)} /></SapField>
             </div>
-            <p style={sapHint}>Create the bank / product first, then select it and import its workbook using the single Import Rules control above.</p>
+            <p style={sapHint}>Create the bank / product first, then enter its movement rules manually.</p>
             <div style={sapRow}>
               <button className="pro-btn primary" disabled={creatingBank} onClick={addBankProduct}>{creatingBank ? "Adding…" : "Add Bank / Product"}</button>
               <button className="pro-btn" onClick={() => { setShowAddBank(false); setNewBankName(""); }}>Cancel</button>
@@ -881,7 +864,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
         ))}
       </div>
 
-      <div style={{ ...sapBox, marginTop: 16, padding: 18 }}>
+      {!normalMode && <div style={{ ...sapBox, marginTop: 16, padding: 18 }}>
         <div style={{ fontWeight: 700, color: "#0b3a45", marginBottom: 14, fontSize: 15 }}>Calculation &amp; Operational Control Options</div>
         <div style={sapGrid}>
           <SapCheck label="Dispatch = total dispatch − total wastage" checked={s.options.net} onChange={(v) => setO("net", v)} />
@@ -900,10 +883,10 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
             <textarea className="pro-input" rows={4} value={s.options.base ?? ""} onChange={(e) => setO("base", e.target.value)} />
           </SapField>
         </div>
-      </div>
+      </div>}
 
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
-        <button className="pro-btn primary" onClick={save}>Save logic &amp; operational thresholds</button>
+        <button className="pro-btn primary" onClick={save}>{normalMode ? "Save Master Logic" : "Save logic & operational thresholds"}</button>
       </div>
     </motion.div>
   );
@@ -913,7 +896,7 @@ function SapLogicPanel({ token, showAlert, askConfirm }) {
 function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm }) {
   const [name, setName] = useState(m.name);
   const [rows, setRows] = useState(m.rows);
-  const [bulk, setBulk] = useState(null);
+  const mapFileRef = useRef(null);
   const setRow = (i, k, v) => setRows(rows.map((r, x) => (x === i ? { ...r, [k]: v } : r)));
 
   // ---- opening stock (one-time upload, stored per variant) ----
@@ -960,15 +943,41 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
     if (!(await askConfirm(`Delete map "${m.name}"? Templates using it will have no map.`))) return;
     try { await api.del("/maps/" + m.id); reload(); } catch (e) { showAlert(sapErr(e)); }
   };
-  const addBulk = () => {
-    const add = bulk
-      .split("\n")
-      .map((l) => (l.includes("\t") ? l.split("\t") : l.split(",")).map((x) => x.trim()))
-      .filter((p) => p[1])
-      .map((p) => ({ cv: p[0], sap: p[1], ct: p[2] || "Credit" }));
-    setRows([...rows, ...add]);
-    setBulk(null);
-    showAlert(`Added ${add.length} row(s). Press "Save map" to store them`);
+  const uploadVariantMap = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) return showAlert("The Excel file has no worksheets");
+      const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      const headers = (data[0] || []).map(value => String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
+      const cvHeaders = ["customer variant", "customer stock variant", "customer stock variant name", "cv"];
+      const sapHeaders = ["sap variant", "sap variant card description", "sap description", "card description", "sap"];
+      const ctHeaders = ["card type", "type", "ct"];
+      const cvHeader = headers.findIndex(value => cvHeaders.includes(value));
+      const sapHeader = headers.findIndex(value => sapHeaders.includes(value));
+      const ctHeader = headers.findIndex(value => ctHeaders.includes(value));
+      const hasHeader = cvHeader >= 0 || sapHeader >= 0 || ctHeader >= 0;
+      const cvIndex = cvHeader >= 0 ? cvHeader : 0;
+      const sapIndex = sapHeader >= 0 ? sapHeader : 1;
+      const ctIndex = ctHeader >= 0 ? ctHeader : 2;
+      const additions = data.slice(hasHeader ? 1 : 0)
+        .map(row => {
+          const sap = String(row[sapIndex] ?? "").trim();
+          const cv = String(row[cvIndex] ?? "").trim() || sap;
+          return { cv, sap, ct: String(row[ctIndex] ?? "").trim() || "Credit" };
+        })
+        .filter(row => row.sap);
+      if (!additions.length) {
+        return showAlert("No variant rows found. Use Column A for Customer Variant, Column B for SAP Variant, and optional Column C for Card Type.");
+      }
+      setRows(current => [...current, ...additions]);
+      showAlert(`Added ${additions.length} variant row(s). Press "Save map" to store them.`);
+    } catch (error) {
+      showAlert(sapErr(error));
+    }
   };
 
   return (
@@ -1006,23 +1015,14 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
             </table>
           </div>
 
-          {bulk !== null && (
-            <div style={sapBox}>
-              <p style={sapHint}>One entry per line: Customer Variant [Tab or Comma] SAP Variant [Tab or Comma] Card Type</p>
-              <textarea className="pro-input" rows={6} placeholder="e.g. Master Gold, MAST-GLD-CARD, Credit" value={bulk} onChange={(e) => setBulk(e.target.value)} style={{ width: "100%" }} />
-              <div style={{ ...sapRow, marginTop: 8 }}>
-                <button className="pro-btn primary" onClick={addBulk}>Add parsed rows</button>
-                <button className="pro-btn" onClick={() => setBulk(null)}>Cancel</button>
-              </div>
-            </div>
-          )}
-
           <div style={{ ...sapRow, marginTop: 12 }}>
             <button className="pro-btn primary" onClick={save}>Save map</button>
             <button className="pro-btn" onClick={() => setRows([...rows, { cv: "", sap: "", ct: "Credit" }])}>+ Add Row</button>
-            <button className="pro-btn" onClick={() => setBulk("")}>Bulk Paste Rows…</button>
+            <button className="pro-btn" onClick={() => mapFileRef.current?.click()}>Upload Variant Map Excel</button>
+            <input ref={mapFileRef} type="file" accept=".xlsx,.xls,.xlsm" style={{ display: "none" }} onChange={uploadVariantMap} />
             <button className="pro-btn" onClick={remove}>Delete map</button>
           </div>
+          <p style={{ ...sapHint, marginTop: 8 }}>Excel columns: A = Customer Variant, B = SAP Variant, C = Card Type (optional). Uploaded rows are added to this map; press Save map to store them.</p>
 
           <div style={{ ...sapBox, marginTop: 12 }}>
             <div style={{ fontWeight: 700, color: "#0b3a45", marginBottom: 6 }}>Opening Stock (one-time upload)</div>
@@ -1079,7 +1079,7 @@ function SapMapsPanel({ token, showAlert, askConfirm }) {
       {openId !== null && (() => {
         const selected = maps.find((m) => String(m.id) === String(openId));
         return selected ? (
-          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(15, 30, 40, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(15, 30, 40, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
             <div role="dialog" aria-modal="true" aria-label={`Edit ${selected.name}`} onClick={(e) => e.stopPropagation()} style={{ width: "min(1100px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#ffffff", border: "1px solid #e3e7ec", borderRadius: 12, boxShadow: "0 20px 50px rgba(16,24,40,.3)" }}>
               <SapMapCard key={selected.id + selected.name + selected.rows.length} m={selected} reload={reload} expanded onToggle={() => setOpenId(null)} api={api} showAlert={showAlert} askConfirm={askConfirm} />
             </div>
@@ -1197,7 +1197,7 @@ function SapTemplatesPanel({ token, showAlert, askConfirm }) {
       {openId !== null && (() => {
         const selected = data.tpls.find((t) => String(t.id) === String(openId));
         return selected ? (
-          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(15, 30, 40, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={() => setOpenId(null)} style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(15, 30, 40, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
             <div role="dialog" aria-modal="true" aria-label={`Edit ${selected.name}`} onClick={(e) => e.stopPropagation()} style={{ width: "min(1100px, 100%)", maxHeight: "90vh", overflowY: "auto", background: "#ffffff", border: "1px solid #e3e7ec", borderRadius: 12, boxShadow: "0 20px 50px rgba(16,24,40,.3)" }}>
               <SapTplCard t={selected} maps={data.maps} reload={reload} api={api} showAlert={showAlert} askConfirm={askConfirm} onClose={() => setOpenId(null)} />
             </div>
@@ -1206,6 +1206,23 @@ function SapTemplatesPanel({ token, showAlert, askConfirm }) {
       })()}
     </motion.div>
   );
+}
+
+export function SapStockAdminPanels({ section, token, showAlert, askConfirm, normalMode = false }) {
+  const panel = section === "spLogic"
+    ? <SapLogicPanel token={token} showAlert={showAlert} askConfirm={askConfirm} normalMode={normalMode} />
+    : section === "spMaps"
+    ? <SapMapsPanel token={token} showAlert={showAlert} askConfirm={askConfirm} />
+    : section === "spTemplates"
+    ? <SapTemplatesPanel token={token} showAlert={showAlert} askConfirm={askConfirm} />
+    : null;
+
+  return panel ? (
+    <div className="ad-root">
+      <style>{AD_CSS}</style>
+      {panel}
+    </div>
+  ) : null;
 }
 
 /* --------------------------------- Audit trail --------------------------------- */
@@ -2686,9 +2703,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { id: "plateReasons", label: "Plate Request Reasons", icon: Layers },
     { id: "plateMaster", label: "Plate Master", icon: Layers },
     { id: "laminationMaster", label: "Lamination Master", icon: Layers },
-    { id: "spLogic", label: "Stock: Logic & Thresholds", icon: Layers },
-    { id: "spMaps", label: "Stock: Variant Maps", icon: Layers },
-    { id: "spTemplates", label: "Stock: Report Templates", icon: Layers },
     { id: "spAudit", label: "Stock: Audit Trail", icon: Activity },
     { id: "cardTrackerMaster", label: "Card Tracker Master", icon: Layers },
   ];
@@ -3579,7 +3593,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
         const MetaIcon = meta ? meta.icon : Layers;
         return (
       <div className="ad-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSection(); }}>
-        <div className={`ad-modal ${["spLogic", "cardTrackerMaster"].includes(activeSection) ? "ad-modal-wide" : ""}`}>
+        <div className={`ad-modal ${["cardTrackerMaster"].includes(activeSection) ? "ad-modal-wide" : ""}`}>
 
           {/* LEFT: brand panel */}
           <div className="ad-left">
@@ -4719,9 +4733,6 @@ const [supplierFilter, setSupplierFilter] = useState("");
         </motion.div>
       )}
 
-      {activeSection === "spLogic" && <SapLogicPanel token={token} showAlert={showAlert} askConfirm={askConfirm} />}
-      {activeSection === "spMaps" && <SapMapsPanel token={token} showAlert={showAlert} askConfirm={askConfirm} />}
-      {activeSection === "spTemplates" && <SapTemplatesPanel token={token} showAlert={showAlert} askConfirm={askConfirm} />}
       {activeSection === "spAudit" && <SapAuditPanel token={token} showAlert={showAlert} />}
 
       {/* PLATE REQUEST REASONS */}

@@ -36,7 +36,7 @@ async function audit(req, action, detail = "") {
 
 const logicWorkbookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-router.use(protect, needAdmin);
+router.use(protect);
 
 /* ---------------- small helpers used by the config section ---------------- */
 const norm = (s) => String(s ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -169,7 +169,7 @@ async function importConfig(cfg) {
 
 
 /* ---------- Excel bank logic packages ---------- */
-router.post('/logic/parse', logicWorkbookUpload.single('file'), (req, res) => {
+router.post('/logic/parse', needAdmin, logicWorkbookUpload.single('file'), (req, res) => {
   if (!req.file) throw httpError(400, 'Choose an Excel logic workbook');
   const ext = require('path').extname(req.file.originalname).toLowerCase();
   if (!['.xlsx', '.xlsm', '.xls'].includes(ext)) throw httpError(400, 'Logic workbook must be .xlsx, .xlsm, or .xls');
@@ -472,13 +472,13 @@ router.delete("/templates/:id", ah(async (req, res) => {
 }));
 
 /* ---------- audit trail (read-only: no clear/delete endpoint by design) ---------- */
-router.get("/audit", ah(async (req, res) => {
+router.get("/audit", needAdmin, ah(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 300, 5000);
   const rows = await SapAudit.find().sort({ _id: -1 }).limit(limit).lean();
   res.json({ rows: rows.map((r) => ({ id: String(r._id), ts: r.ts, username: r.username, role: r.role, action: r.action, detail: r.detail })) });
 }));
 
-router.get("/audit.csv", ah(async (req, res) => {
+router.get("/audit.csv", needAdmin, ah(async (req, res) => {
   const rows = await SapAudit.find().sort({ _id: -1 }).limit(50000).lean();
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const csv = ["Timestamp,User,Role,Action,Details", ...rows.map((r) => [new Date(r.ts).toISOString(), r.username, r.role, r.action, r.detail].map(q).join(","))].join("\n");
@@ -490,7 +490,7 @@ router.get("/audit.csv", ah(async (req, res) => {
 }));
 
 /* ---------- backup / migration ---------- */
-router.get("/config/export", ah(async (req, res) => {
+router.get("/config/export", needAdmin, ah(async (req, res) => {
   await audit(req, "EXPORT_CFG", "JSON backup downloaded");
   res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, X-Refreshed-Token");
   res.setHeader("Content-Type", "application/json");
@@ -498,7 +498,7 @@ router.get("/config/export", ah(async (req, res) => {
   res.send(JSON.stringify(await exportConfig(), null, 2));
 }));
 
-router.post("/config/import", ah(async (req, res) => {
+router.post("/config/import", needAdmin, ah(async (req, res) => {
   await importConfig(req.body);
   await audit(req, "IMPORT_CFG", `${req.body.maps.length} maps, ${req.body.templates.length} templates`);
   res.json({ ok: true });

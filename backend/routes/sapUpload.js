@@ -17,6 +17,7 @@ const SapDataset = require("../models/SapDataset");
 const SapMovement = require("../models/SapMovement");
 const SapTemplate = require("../models/SapTemplate");
 const SapRule = require("../models/SapRule");
+const SapAudit = require("../models/SapAudit");
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -282,6 +283,65 @@ router.get("/data", ah(async (req, res) => {
   });
 }));
 
+// Authenticated users can review and manually update the shared rules for an existing Master Logic.
+router.get("/logic/:id", ah(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, "Master Logic not found");
+  const template = await SapTemplate.findById(req.params.id).select("name ruleSet").lean();
+  if (!template) throw httpError(404, "Master Logic not found");
+  const rules = template.ruleSet?.length
+    ? template.ruleSet
+    : await SapRule.find().sort({ order: 1 }).lean();
+  res.json({
+    name: template.name,
+    customized: !!template.ruleSet?.length,
+    rules: rules.map(rule => ({
+      key: rule.key, name: rule.name, mt: rule.mt || "", fr: rule.fr || "", to: rule.to || "", st: rule.st || "",
+      rows: rule.rows || [],
+    })),
+  });
+}));
+
+router.put("/logic/:id", ah(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, "Master Logic not found");
+  const template = await SapTemplate.findById(req.params.id).select("name").lean();
+  if (!template) throw httpError(404, "Master Logic not found");
+  if (!Array.isArray(req.body?.rules)) throw httpError(400, "rules must be a list");
+
+  const builtIn = new Set(["rc", "dg", "wa", "tr"]);
+  const reserved = new Set(["ot", "open", "close", "net", "variant", "sap", "type", "disp", "chk"]);
+  const rules = req.body.rules.map((rule, order) => ({
+    key: String(rule.key || "").trim(),
+    name: String(rule.name || "").trim(),
+    rows: (Array.isArray(rule.rows) ? rule.rows : []).map(row => ({
+      mt: String(row.mt || ""), fr: String(row.fr || ""), to: String(row.to || ""), st: String(row.st || ""), pc: String(row.pc || ""),
+    })),
+    order,
+  }));
+
+  if (rules.some(rule => !/^[a-z0-9_-]{2,64}$/i.test(rule.key) || !rule.name)) {
+    throw httpError(400, "Each rule needs a valid key and name");
+  }
+  if (rules.some(rule => !builtIn.has(rule.key.toLowerCase()) && reserved.has(rule.key.toLowerCase()))) {
+    throw httpError(400, "That rule key is reserved for report calculations");
+  }
+  if (new Set(rules.map(rule => rule.key)).size !== rules.length) throw httpError(400, "Rule keys must be unique");
+  if (rules.some(rule => !builtIn.has(rule.key.toLowerCase()) && !rule.rows.some(row => [row.mt, row.fr, row.to, row.st, row.pc].some(value => value.trim())))) {
+    throw httpError(400, "Each movement rule needs at least one matching value");
+  }
+
+  const stored = rules.map(rule => ({
+    key: rule.key, name: rule.name,
+    mt: rule.rows[0]?.mt || "", fr: rule.rows[0]?.fr || "", to: rule.rows[0]?.to || "", st: rule.rows[0]?.st || "",
+    rows: rule.rows,
+  }));
+  await SapTemplate.updateOne({ _id: template._id }, { $set: { ruleSet: stored, ruleSetAt: new Date() } });
+  await SapAudit.create({
+    username: userName(req.user), role: String(req.user?.role || ""), action: "UPDATE_TEMPLATE_RULES",
+    detail: `Template ${template.name}: ${stored.length} rules saved by ${userName(req.user)}`,
+  }).catch(error => console.error("sap upload logic audit write failed:", error.message));
+  res.json({ ok: true });
+}));
+
 router.post("/datasets", upload.single("file"), ah(async (req, res) => {
   if (!req.file) throw httpError(400, "No file received");
   const ext = path.extname(req.file.originalname).toLowerCase();
@@ -294,7 +354,7 @@ router.post("/datasets", upload.single("file"), ah(async (req, res) => {
     if (!logicTemplate) throw httpError(400, "Select an available Master Logic before uploading SAP data");
     const hasSharedRules = logicTemplate.ruleSet?.length ? true : !!(await SapRule.findOne().select("_id").lean());
     if (!hasSharedRules) {
-      throw httpError(400, `Master Logic "${logicTemplate.name}" has no saved movement rules. Add or import its rules before uploading SAP data.`);
+      throw httpError(400, `Master Logic "${logicTemplate.name}" has no saved movement rules. Add its rules before uploading SAP data.`);
     }
     const logicTemplateId = req.body.logicTemplateId;
     const dataset = await ingestFile({ file: req.file.path, ext, originalName: req.file.originalname, user: req.user, logicTemplateId });
