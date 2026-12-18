@@ -287,9 +287,22 @@ async function build({ user, dataset, tpl, mapRows, cfg, from, to, gran, skipEmp
   });
 
   const ruleLabels = Object.fromEntries(cfg.rules.map(rule => [rule.key, rule.name]));
+  const selectedCols = tpl.columns
+    .filter(c => c.s)
+    .map(c => ruleLabels[c.k] ? { ...c, l: ruleLabels[c.k] } : c);
+  const ruleCols = cfg.rules.flatMap(rule => {
+    const reportKey = rule.key === 'dg' ? 'disp' : rule.key;
+    const selected = selectedCols.find(c => c.k === reportKey);
+    if (selected) return [{ ...selected, l: rule.name }];
+    if (['rc', 'dg', 'wa', 'tr', 'ot'].includes(rule.key)) return [];
+    return [{ k: rule.key, l: rule.name }];
+  });
+  const ruleColKeys = new Set(cfg.rules.map(rule => rule.key === 'dg' ? 'disp' : rule.key));
+  const closeCol = selectedCols.find(c => c.k === 'close') || { k: 'close', l: ruleLabels.close || 'Closing Stock' };
   const cols = [
-    ...tpl.columns.filter(c => c.s).map(c => ruleLabels[c.k] ? { ...c, l: ruleLabels[c.k] } : c),
-    ...cfg.rules.filter(rule => !['rc', 'dg', 'wa', 'tr', 'ot'].includes(rule.key)).map(rule => ({ k: rule.key, l: rule.name }))
+    ...selectedCols.filter(c => c.k !== 'close' && !ruleColKeys.has(c.k) && !cfg.rules.some(rule => rule.key === c.k)),
+    ...ruleCols,
+    closeCol,
   ];
   const customRuleKeys = cfg.rules.filter(rule => !['rc', 'dg', 'wa', 'tr', 'ot'].includes(rule.key)).map(rule => rule.key);
   const calcRow = (r, v) => {
