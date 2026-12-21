@@ -78,6 +78,8 @@ paperSize:   { type: String, default: "" },
 durMins:   { type: Number },   // precomputed minutes between fromTime and toTime
 statusKey: { type: String },   // machineStatus trimmed + lowercased
 printerName: { type: String, default: "" },
+uploadBatch: { type: String, index: true },
+uploadFile:  { type: String },
     enteredBy: {
       type: String,
       default: "",

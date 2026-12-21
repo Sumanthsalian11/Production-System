@@ -26,6 +26,7 @@ const buildQuery = async (q) => {
   if (q.shift) query.shift = q.shift;
   if (q.machineStatus) query.machineStatus = q.machineStatus;
   if (q.printer) query.printerName = q.printer;
+  if (q.uploadBatch) query.uploadBatch = String(q.uploadBatch);
   if (q.location) query.userLocations = q.location;
   if (q.machineId) query.machineId = new mongoose.Types.ObjectId(String(q.machineId));
   if (q.machine) {
@@ -118,6 +119,8 @@ router.post("/bulk", async (req, res) => {
         reason: b.reason,
         paperSize: b.paperSize || "",
         printerName: b.printerName || "",
+        uploadBatch: b.uploadBatch || undefined,
+        uploadFile: b.uploadFile || undefined,
         userLocations: b.userLocations || [],
         durMins: minsOf(b.fromTime, b.toTime),
         statusKey: String(b.machineStatus || "").trim().toLowerCase(),
@@ -789,6 +792,48 @@ router.get("/last-used", async (req, res) => {
 // ==========================================
 // UPDATE
 // ==========================================
+// ==========================================
+// OLD PORTAL EXCEL UPLOADS: list / delete a whole uploaded file
+// ==========================================
+router.get("/uploads", async (req, res) => {
+  try {
+    const rows = await ProductionMachineStatus.aggregate([
+      { $match: { uploadBatch: { $exists: true, $nin: [null, ""] } } },
+      {
+        $group: {
+          _id: "$uploadBatch",
+          file: { $first: "$uploadFile" },
+          enteredBy: { $first: "$enteredBy" },
+          uploadedAt: { $min: "$createdAt" },
+          records: { $sum: 1 },
+          pages: { $sum: { $convert: { input: "$totalPages", to: "double", onError: 0, onNull: 0 } } },
+          minDate: { $min: "$productionDate" },
+          maxDate: { $max: "$productionDate" },
+          printers: { $addToSet: "$printerName" },
+        },
+      },
+      { $sort: { uploadedAt: -1 } },
+    ]);
+    res.json(rows);
+  } catch (err) {
+    console.error("Uploads list error:", err);
+    res.status(500).json({ message: "Error loading uploads", error: err.message });
+  }
+});
+
+router.delete("/uploads/:batch", async (req, res) => {
+  try {
+    const batch = String(req.params.batch || "").trim();
+    if (!batch) return res.status(400).json({ message: "Upload id is required" });
+    const r = await ProductionMachineStatus.deleteMany({ uploadBatch: batch });
+    try { clearPersoCache(); } catch (e) { console.error("cache clear:", e); }
+    res.json({ message: "Upload deleted", deleted: r.deletedCount });
+  } catch (err) {
+    console.error("Upload delete error:", err);
+    res.status(500).json({ message: "Error deleting upload", error: err.message });
+  }
+});
+
 router.put("/:id", async (req, res) => {
   try {
     if (!String(req.body.paperSize || "").trim()) {

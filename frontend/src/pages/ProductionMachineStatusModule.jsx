@@ -12,7 +12,7 @@ import {
   FiMaximize, FiClock, FiActivity, FiBookOpen, FiTrash2, FiPercent,
   FiAlertTriangle, FiMessageSquare, FiMapPin, FiSave, FiX, FiPlus, FiEdit2,
   FiEdit3, FiFilter, FiDownload, FiFileText, FiList, FiBarChart2,
-  FiChevronsLeft, FiChevronLeft, FiChevronRight, FiChevronsRight
+  FiChevronsLeft, FiChevronLeft, FiChevronRight, FiChevronsRight, FiUpload
 } from "react-icons/fi";
 
 /* ── field icons (presentation only) ── */
@@ -696,6 +696,146 @@ const errMsg = (err, fallback = "Error saving data") => {
 /* ── Default slot ── */
 const newSlot = () => ({ id: Date.now() + Math.random(), machineStatus: "", fromTime: "", toTime: "", reason: "" });
 
+/* ── Old portal Excel import: pure helpers (no React) ── */
+const oldText = (v) => String(v == null ? "" : v).trim();
+const oldPad = (n) => String(n).padStart(2, "0");
+const oldDate = (v) => {
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${oldPad(v.getMonth() + 1)}-${oldPad(v.getDate())}`;
+  if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+  const s = oldText(v);
+  const m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (m) {
+    const dt = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+    if (dt.getUTCMonth() !== +m[2] - 1 || dt.getUTCDate() !== +m[1]) return "";
+    return `${m[3]}-${oldPad(m[2])}-${oldPad(m[1])}`;
+  }
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return iso ? `${iso[1]}-${iso[2]}-${iso[3]}` : "";
+};
+// "12:45:00" / "12:45" / Excel time fraction -> minutes (null when it is not a time)
+const oldMins = (v) => {
+  if (typeof v === "number") return v >= 0 && v < 1 ? Math.round(v * 1440) : null;
+  const m = oldText(v).match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  return m ? +m[1] * 60 + +m[2] : null;
+};
+const oldHHMM = (mins) => `${oldPad(Math.floor(mins / 60) % 24)}:${oldPad(mins % 60)}`;
+const oldSpan = (f, t) => {
+  const d = t - f;
+  return d <= 0 ? d + 1440 : d; // same rule as the entry form (crosses midnight)
+};
+const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* one worksheet (rows = sheet_to_json header:1 output) -> records for POST /bulk */
+const parseOldSheet = (sheetName, rows, ctx) => {
+  const info = {};
+  rows.slice(0, 10).forEach((r) =>
+    (r || []).forEach((c, i) => {
+      const t = oldText(c);
+      if (t.endsWith(":")) info[t.slice(0, -1).trim().toLowerCase()] = oldText(r[i + 1]);
+    })
+  );
+  if (!info["machine id"] && !info["activity id"]) return { skipped: true }; // not a data sheet (e.g. the Check sheet)
+
+  const out = { sheet: sheetName, records: [], issues: [], warnings: [], skippedPages: 0, skippedRows: 0 };
+  const bad = (m) => out.issues.push(`${sheetName}: ${m}`);
+
+  const mac = ctx.machines.find((m) => String(m._id) === info["machine id"]);
+  const act = ctx.activities.find((a) => String(a._id) === info["activity id"]);
+  if (!mac) bad(`Machine ID "${info["machine id"]}" is not in the Machine master`);
+  if (!act) bad(`Activity ID "${info["activity id"]}" is not in the Activity master`);
+  let printerName = "";
+  if (mac) {
+    const norm = (s) => oldText(s).toLowerCase();
+    const list = ctx.printers.filter((p) => norm(p.machineName) === norm(mac.machineName)).flatMap((p) => p.printerNames || []);
+    const want = info["printer name"];
+    printerName = list.find((n) => oldText(n).toLowerCase() === want.toLowerCase()) || "";
+    if (!printerName) bad(`Printer "${want}" is not in the Printer master of ${mac.machineName} (${list.length ? "master has: " + list.join(", ") : "Printer master has no printers for this machine. Machines in Printer master: " + (ctx.printers.map((x) => x.machineName).join(", ") || "none")})`);
+  }
+  for (const k of ["prod", "idle"]) if (!ctx.status[k]) bad(`Machine Status master has no ${k === "prod" ? "Production" : "Idle"} status`);
+  const hi = rows.findIndex((r) => oldText(r?.[0]).toLowerCase() === "date" && /shift/i.test(oldText(r?.[1])));
+  if (hi < 0) { bad('header row ("Date", "Shift", ...) not found'); return out; }
+  if (out.issues.length) return out;
+
+  const slots = [["prod", 9, 10, 11], ["idle", 12, 13, 14], ["break", 15, 16, 17]];
+  const made = [];
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const n = i + 1;
+    const shiftRaw = oldText(r[1]).toLowerCase();
+    const date = oldDate(r[0]);
+    if (!date) {
+      if (shiftRaw === "day" || shiftRaw === "night") bad(`row ${n}: date "${oldText(r[0])}" is not valid`);
+      continue; // 2nd header row, blank rows and the page-size summary at the bottom
+    }
+    const shift = shiftRaw === "day" ? "Day" : shiftRaw === "night" ? "Night" : "";
+    if (!shift) { bad(`row ${n}: shift "${oldText(r[1])}" must be Day or Night`); continue; }
+
+    const customer = oldText(r[2]), wo = oldText(r[3]), item = oldText(r[5]), size = oldText(r[6]);
+    const pages = Number(String(r[7]).replace(/,/g, "")) || 0;
+    const waste = Number(String(r[8]).replace(/,/g, "")) || 0;
+    let any = false;
+    // an "NA (Idle & Break Down)" row whose time was typed in the Printing block is really idle time
+    const idleLike = !wo && pages === 0 && /^na\b/i.test(customer);
+    // a job row (WO + pages) whose time was typed in the Idle / Breakdown block is really production time
+    const prodLike = pages > 0 && !!wo && !/^na\b/i.test(customer) && !oldMins(r[11]);
+    for (const [slotKind, fi, ti, tot] of slots) {
+      if (!oldMins(r[tot])) continue; // no time in this block
+      const kind = slotKind === "prod" && idleLike ? "idle" : slotKind !== "prod" && prodLike ? "prod" : slotKind;
+      if (kind !== slotKind) out.warnings.push(`${sheetName} row ${n}: ${kind === "idle" ? "idle time was typed in the Printing block, saved as Idle" : "printing time was typed in the Idle block, saved as Production"}`);
+      const f = oldMins(r[fi]);
+      const t = oldMins(r[ti]);
+      if (f == null || t == null) { bad(`row ${n}: ${kind} time is not valid`); continue; }
+      any = true;
+      const prod = kind === "prod";
+      if (prod && (!customer || !wo || !item || !size || size.toUpperCase() === "NA")) {
+        bad(`row ${n}: production row needs customer, WO, item and page size`);
+        continue;
+      }
+      made.push({
+        _row: n,
+        _kind: kind,
+        _mins: oldSpan(f, t),
+        productionDate: date,
+        shift,
+        activityId: String(act._id),
+        machineId: String(mac._id),
+        machineStatus: ctx.status[kind] || ctx.status.idle,
+        customerName: prod ? customer : "",
+        materialType: prod ? item : "",
+        fromTime: oldHHMM(f),
+        toTime: oldHHMM(t),
+        remarks: oldText(r[19]),
+        woNumber: prod ? wo : "",
+        totalPages: prod ? pages : 0,
+        wastageSheets: prod ? waste : 0,
+        wastePercentage: prod && pages > 0 ? ((waste / pages) * 100).toFixed(2) : "",
+        reason: oldText(r[18]),
+        paperSize: prod ? size : "",
+        printerName,
+        enteredBy: ctx.enteredBy,
+        userLocations: ctx.userLocations,
+      });
+    }
+    if (!any && pages > 0) {
+      out.skippedRows++;
+      out.skippedPages += pages;
+      out.warnings.push(`${sheetName} row ${n}: ${wo || customer} has ${pages} pages but no time, so it is skipped`);
+    }
+  }
+  // the form needs a paper size on every entry: idle / breakdown rows take the nearest production row's size
+  const sizes = made.map((x) => (x._kind === "prod" ? x.paperSize : ""));
+  made.forEach((x, i) => {
+    if (x._kind === "prod") return;
+    let k = i;
+    while (k >= 0 && !sizes[k]) k--;
+    if (k < 0) { k = i; while (k < sizes.length && !sizes[k]) k++; }
+    x.paperSize = sizes[k] || "";
+    if (!x.paperSize) bad(`row ${x._row}: no production row to take a paper size from`);
+  });
+  out.records = made;
+  return out;
+};
+
 export default function ProductionMachineStatusModule() {
   const token = localStorage.getItem("token");
 
@@ -716,6 +856,15 @@ export default function ProductionMachineStatusModule() {
   const [extraSlots, setExtraSlots] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
+  const oldUploadRef = useRef(null);
+  const [uploadingOld, setUploadingOld] = useState(false);
+  const [showUploads, setShowUploads] = useState(false);
+  const [uploadList, setUploadList] = useState([]);
+  const [uploadsLoading, setUploadsLoading] = useState(false);
+  const [viewUpload, setViewUpload] = useState(null);
+  const [uploadRows, setUploadRows] = useState([]);
+  const [uploadRowsTotal, setUploadRowsTotal] = useState(0);
+  const [uploadRowsPage, setUploadRowsPage] = useState(1);
   const [serverTotal, setServerTotal] = useState(0);
   const [summaryData, setSummaryData] = useState({ rows: [], statuses: [], total: 0 });
   const [filterOpts, setFilterOpts] = useState({ locations: [], printers: [], machines: [] });
@@ -2179,6 +2328,193 @@ export default function ProductionMachineStatusModule() {
     }
   };
 
+  /* ── Upload old portal Excel (Production_Monthly format) -> saved as normal entries, entered by the logged in user ── */
+  const importOldExcel = async (file) => {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const findStatus = (test) => machineStatuses.map((s) => String(s.statusName || "").trim()).find((n) => n && test(n)) || "";
+    const ctx = {
+      machines, activities, printers,
+      status: {
+        prod: findStatus((n) => isProductionStatus(n)),
+        idle: findStatus((n) => /idle/i.test(n)),
+        break: findStatus((n) => /break/i.test(n)),
+      },
+      enteredBy: loggedInUser,
+      userLocations,
+    };
+
+    const sheets = [];
+    wb.SheetNames.forEach((name) => {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: "" });
+      const res = parseOldSheet(name, rows, ctx);
+      if (!res.skipped) sheets.push(res);
+    });
+    if (!sheets.length) { showAlert('No data sheet found (a sheet needs "Machine ID" and "Activity ID" in its first rows)', "error"); return; }
+
+    const issues = sheets.flatMap((s) => s.issues);
+    if (issues.length) {
+      Swal.fire({
+        icon: "error",
+        title: "Fix these in the Excel and upload again",
+        html: `<div style="text-align:left;max-height:260px;overflow:auto;font-size:13px">${issues.slice(0, 15).map((x) => `• ${escHtml(x)}`).join("<br/>")}${issues.length > 15 ? `<br/>… and ${issues.length - 15} more` : ""}</div>`,
+      });
+      return;
+    }
+
+    const records = sheets.flatMap((s) => s.records);
+    if (!records.length) { showAlert("No rows to upload", "warning"); return; }
+    const warnings = sheets.flatMap((s) => s.warnings);
+    const kinds = { prod: 0, idle: 0, break: 0 };
+    let pages = 0;
+    records.forEach((x) => { kinds[x._kind]++; pages += x.totalPages; });
+    const dates = records.map((x) => x.productionDate).sort();
+    const show = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN");
+
+    // same 24 hour rule as the entry form (per printer and date) - reported, not blocked
+    const perDay = {};
+    records.forEach((x) => { const k = `${x.printerName}|${x.productionDate}`; perDay[k] = (perDay[k] || 0) + x._mins; });
+    const over = Object.values(perDay).filter((m) => m > 1440).length;
+
+    // records already saved for the same machine / printer / period
+    const keys = [...new Set(records.map((x) => `${x.machineId}|${x.printerName}`))];
+    let existing = 0;
+    await Promise.all(
+      keys.map(async (k) => {
+        const [machineId, printer] = k.split("|");
+        const mine = records.filter((x) => x.machineId === machineId && x.printerName === printer).map((x) => x.productionDate).sort();
+        const r = await axios.get(`${BASE_URL}/api/production-machine-status`, {
+          ...authHeaders,
+          params: { machineId, printer, dateFrom: mine[0], dateTo: mine[mine.length - 1], limit: 1, withCount: 1 },
+        });
+        existing += r.data?.total || 0;
+      })
+    );
+
+    const knownCustomers = new Set(customers.map((c) => c.trim().toLowerCase()));
+    const unknownCustomers = [...new Set(records.filter((x) => x.customerName && !knownCustomers.has(x.customerName.toLowerCase())).map((x) => x.customerName))];
+
+    const note = [];
+    if (existing) note.push(`<b>${existing.toLocaleString("en-IN")} records already exist</b> for these printers in this period. Uploading again will add duplicates.`);
+    if (over) note.push(`${over} printer-days have more than 24 hours (overlapping time slots in the Excel).`);
+    if (unknownCustomers.length) note.push(`Customer not in master: ${escHtml(unknownCustomers.slice(0, 6).join(", "))}${unknownCustomers.length > 6 ? ` +${unknownCustomers.length - 6} more` : ""}`);
+    warnings.slice(0, 5).forEach((w) => note.push(escHtml(w)));
+    if (warnings.length > 5) note.push(`… and ${warnings.length - 5} more notes`);
+
+    const ok = await Swal.fire({
+      icon: existing ? "warning" : "question",
+      title: `Upload ${records.length.toLocaleString("en-IN")} records?`,
+      html:
+        `<div style="text-align:left;font-size:13.5px;line-height:1.6">` +
+        `Sheets: ${sheets.length} · Period: ${show(dates[0])} to ${show(dates[dates.length - 1])}<br/>` +
+        `Production: ${kinds.prod.toLocaleString("en-IN")} · Idle: ${kinds.idle.toLocaleString("en-IN")} · Breakdown: ${kinds.break.toLocaleString("en-IN")}<br/>` +
+        `Total pages: ${pages.toLocaleString("en-IN")}<br/>` +
+        `Saved with user name: <b>${escHtml(loggedInUser)}</b>` +
+        (note.length ? `<hr/><div style="font-size:12.5px;max-height:170px;overflow:auto">${note.map((x) => `• ${x}`).join("<br/>")}</div>` : "") +
+        `</div>`,
+      showCancelButton: true,
+      confirmButtonText: "Upload",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#0f4c5c",
+    });
+    if (!ok.isConfirmed) return;
+
+    const uploadBatch = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const entries = records.map(({ _row, _kind, _mins, ...rec }) => ({ ...rec, uploadBatch, uploadFile: file.name }));
+    const CHUNK = 100; // small requests; every request is saved all-or-nothing
+    let done = 0;
+    Swal.fire({ title: "Uploading...", html: `0 / ${entries.length.toLocaleString("en-IN")}`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+      for (let i = 0; i < entries.length; i += CHUNK) {
+        const part = entries.slice(i, i + CHUNK);
+        await axios.post(`${BASE_URL}/api/production-machine-status/bulk`, { entries: part }, { ...authHeaders, timeout: 120000 });
+        done += part.length;
+        Swal.update({ html: `${done.toLocaleString("en-IN")} / ${entries.length.toLocaleString("en-IN")}` });
+      }
+    } catch (err) {
+      console.error("Old excel upload error:", err);
+      Swal.fire({
+        icon: "error",
+        title: "Upload stopped",
+        text: `${done.toLocaleString("en-IN")} of ${entries.length.toLocaleString("en-IN")} records were saved. ${errMsg(err)}`,
+      });
+      fetchRecords();
+      return;
+    }
+    Swal.close();
+    showAlert(`${entries.length.toLocaleString("en-IN")} records uploaded`, "success");
+    fetchRecords();
+    fetchFilterOpts().catch(console.error);
+  };
+
+  /* ── Uploaded old-portal Excel files: list / view rows / delete the whole file ── */
+  const loadUploads = async () => {
+    setUploadsLoading(true);
+    try {
+      const r = await axios.get(`${BASE_URL}/api/production-machine-status/uploads`, authHeaders);
+      setUploadList(r.data || []);
+    } catch (err) {
+      console.error("Uploads load error:", err);
+      showAlert(errMsg(err, "Could not load uploaded files"), "error");
+    } finally {
+      setUploadsLoading(false);
+    }
+  };
+
+  const loadUploadRows = async (batch, pageNo) => {
+    try {
+      const r = await axios.get(`${BASE_URL}/api/production-machine-status`, {
+        ...authHeaders,
+        params: { uploadBatch: batch, limit: 100, page: pageNo, withCount: 1 },
+      });
+      setUploadRows(r.data?.data || []);
+      setUploadRowsTotal(r.data?.total || 0);
+      setUploadRowsPage(pageNo);
+    } catch (err) {
+      console.error("Upload rows error:", err);
+      showAlert(errMsg(err, "Could not load rows"), "error");
+    }
+  };
+
+  const openUploads = () => { setShowUploads(true); setViewUpload(null); loadUploads(); };
+
+  const deleteUpload = async (u) => {
+    const ok = await Swal.fire({
+      icon: "warning",
+      title: "Delete this uploaded file?",
+      html: `<div style="font-size:13.5px"><b>${escHtml(u.file || "")}</b><br/>${(u.records || 0).toLocaleString("en-IN")} records will be deleted permanently.</div>`,
+      showCancelButton: true,
+      confirmButtonText: "Delete",
+      confirmButtonColor: "#dc2626",
+    });
+    if (!ok.isConfirmed) return;
+    try {
+      const r = await axios.delete(`${BASE_URL}/api/production-machine-status/uploads/${encodeURIComponent(u._id)}`, authHeaders);
+      showAlert(`${(r.data?.deleted ?? 0).toLocaleString("en-IN")} records deleted`, "success");
+      setViewUpload(null);
+      loadUploads();
+      fetchRecords();
+    } catch (err) {
+      console.error("Upload delete error:", err);
+      showAlert(errMsg(err, "Could not delete"), "error");
+    }
+  };
+
+  const handleOldExcel = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // lets the same file be picked again
+    if (!file) return;
+    setUploadingOld(true);
+    try {
+      await importOldExcel(file);
+    } catch (err) {
+      console.error("Old excel read error:", err);
+      Swal.close();
+      showAlert(errMsg(err, "Could not read the Excel"), "error");
+    } finally {
+      setUploadingOld(false);
+    }
+  };
+
   /* ── Excel export ── */
   const exportToExcel = async () => {
     if (recordsView === "analysis") {
@@ -2554,6 +2890,17 @@ export default function ProductionMachineStatusModule() {
                 <FiDownload className="pms-ico me-1" />Excel (Process)
               </button>
             </div>
+            <div className="col-md-2 d-flex align-items-end">
+              <input type="file" ref={oldUploadRef} accept=".xlsx,.xls" style={{ display: "none" }} onChange={handleOldExcel} />
+              <button type="button" className="btn btn-primary w-100" disabled={uploadingOld} onClick={() => oldUploadRef.current?.click()}>
+                <FiUpload className="pms-ico me-1" />Upload Old Portal Excel
+              </button>
+            </div>
+            <div className="col-md-2 d-flex align-items-end">
+              <button type="button" className="btn btn-outline-primary w-100" onClick={openUploads}>
+                <FiFileText className="pms-ico me-1" />Uploaded Files
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2579,6 +2926,77 @@ export default function ProductionMachineStatusModule() {
         </div>
 
         {/* ── Production Summary Report ── */}
+        {showUploads && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.55)", zIndex: 1050, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+            onClick={() => setShowUploads(false)}>
+            <div style={{ background: "#fff", borderRadius: 10, width: "min(1100px, 100%)", maxHeight: "88vh", display: "flex", flexDirection: "column" }}
+              onClick={(e) => e.stopPropagation()}>
+              <div style={{ padding: "12px 16px", borderBottom: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <b>{viewUpload ? `Rows of ${viewUpload.file}` : "Uploaded Excel Files"}</b>
+                <div>
+                  {viewUpload && <button type="button" className="btn btn-sm btn-outline-secondary me-2" onClick={() => setViewUpload(null)}>Back</button>}
+                  <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setShowUploads(false)}>Close</button>
+                </div>
+              </div>
+              <div style={{ overflow: "auto", padding: 12 }}>
+                {!viewUpload && (
+                  <table className="table table-sm table-bordered align-middle" style={{ fontSize: 13 }}>
+                    <thead>
+                      <tr><th>File</th><th>Uploaded by</th><th>Uploaded on</th><th>Period</th><th>Printers</th><th className="text-end">Records</th><th className="text-end">Pages</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                      {uploadsLoading && <tr><td colSpan={8}>Loading...</td></tr>}
+                      {!uploadsLoading && !uploadList.length && <tr><td colSpan={8}>No uploaded files</td></tr>}
+                      {uploadList.map((u) => (
+                        <tr key={u._id}>
+                          <td>{u.file || "—"}</td>
+                          <td>{u.enteredBy || "—"}</td>
+                          <td>{fmtSaved(u.uploadedAt)}</td>
+                          <td>{fmtDate(u.minDate)} – {fmtDate(u.maxDate)}</td>
+                          <td>{(u.printers || []).filter(Boolean).join(", ")}</td>
+                          <td className="text-end">{(u.records || 0).toLocaleString("en-IN")}</td>
+                          <td className="text-end">{Math.round(u.pages || 0).toLocaleString("en-IN")}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            <button type="button" className="pms-small-btn pms-edit-btn me-1" onClick={() => { setViewUpload(u); loadUploadRows(u._id, 1); }}>View</button>
+                            {u.enteredBy === loggedInUser ? (
+                              <button type="button" className="pms-small-btn pms-delete-btn" onClick={() => deleteUpload(u)}><FiTrash2 className="pms-ico" /> Delete</button>
+                            ) : (
+                              <span className="pms-muted" title="Only the uploader can delete">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {viewUpload && (
+                  <>
+                    <table className="table table-sm table-bordered" style={{ fontSize: 12.5 }}>
+                      <thead>
+                        <tr><th>Date</th><th>Shift</th><th>Printer</th><th>Status</th><th>Customer</th><th>WO</th><th>Item</th><th>Size</th><th>From</th><th>To</th><th className="text-end">Pages</th><th>Reason</th></tr>
+                      </thead>
+                      <tbody>
+                        {uploadRows.map((x) => (
+                          <tr key={x._id}>
+                            <td>{fmtDate(x.productionDate)}</td><td>{x.shift}</td><td>{x.printerName}</td><td>{x.machineStatus}</td>
+                            <td>{x.customerName}</td><td>{x.woNumber}</td><td>{x.materialType}</td><td>{x.paperSize}</td>
+                            <td>{x.fromTime}</td><td>{x.toTime}</td><td className="text-end">{x.totalPages || ""}</td><td>{x.reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <div className="d-flex align-items-center gap-2">
+                      <button type="button" className="btn btn-sm btn-outline-secondary" disabled={uploadRowsPage <= 1} onClick={() => loadUploadRows(viewUpload._id, uploadRowsPage - 1)}>Prev</button>
+                      <span style={{ fontSize: 13 }}>Page {uploadRowsPage} of {Math.max(1, Math.ceil(uploadRowsTotal / 100))} · {uploadRowsTotal.toLocaleString("en-IN")} records</span>
+                      <button type="button" className="btn btn-sm btn-outline-secondary" disabled={uploadRowsPage >= Math.ceil(uploadRowsTotal / 100)} onClick={() => loadUploadRows(viewUpload._id, uploadRowsPage + 1)}>Next</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {recordsView === "summary" && (
           <div className="pms-card">
             <div className="pms-record-head">
