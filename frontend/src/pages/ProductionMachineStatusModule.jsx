@@ -3,6 +3,7 @@ import axios from "axios";
 import { jwtDecode } from "jwt-decode";
 import * as XLSX from "xlsx";
 import Swal from "sweetalert2";
+import XLSXS from "xlsx-js-style"; // writes colours / fonts / borders (used by Excel (Process) only)
 import BASE_URL from "../config/api";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -1881,6 +1882,303 @@ export default function ProductionMachineStatusModule() {
     );
   };
 
+  /* ── Excel (Process): same workbook as the Machine Utilization page, built from this page's Perso data ── */
+  const exportProcessExcel = async () => {
+    try {
+      Swal.fire({ title: "Preparing Excel...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      const [capRes, locRes, dataRes] = await Promise.all([
+        axios.get(`${BASE_URL}/api/capacity`, authHeaders),
+        axios.get(`${BASE_URL}/api/master/locations`, authHeaders),
+        axios.get(`${BASE_URL}/api/production-machine-status/process-utilization`, { ...authHeaders, timeout: 120000, params: buildParams() }),
+      ]);
+      Swal.close();
+
+      const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const capByMachineId = {};
+      (capRes.data || []).forEach((c) => { capByMachineId[String(c.machineId)] = Number(c.capacityPerHour) || 0; });
+      const locs = locRes.data || [];
+      const data = dataRes.data || { rows: [] };
+
+      // report period = same rule as the Analysis Report (dates, else month, else first to last date of the data)
+      let from = filters.dateFrom;
+      let to = filters.dateTo;
+      if (!from && !to && filters.month) {
+        const [y, m] = filters.month.split("-").map(Number);
+        from = `${filters.month}-01`;
+        to = `${filters.month}-${new Date(y, m, 0).getDate()}`;
+      }
+      from = from || String(data.minDate || "").slice(0, 10);
+      to = to || String(data.maxDate || "").slice(0, 10);
+      if (!from || !to || to < from) { showAlert("No data to export", "warning"); return; }
+
+      // number of days of every month inside the period (capacity = per hour x 24 x days)
+      const monthDays = new Map();
+      for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) {
+        const k = new Date(t).toISOString().slice(0, 7);
+        monthDays.set(k, (monthDays.get(k) || 0) + 1);
+      }
+      const months = [...monthDays.keys()].sort();
+      const nM = months.length;
+      const monthLabel = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]}-${k.slice(2, 4)}`;
+      const monthSerial = (k) => Math.round((Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, 1) - Date.UTC(1899, 11, 30)) / 86400000);
+      const processName = persoActivity?.activityName || "Perso Printing";
+
+      // one unit per machine; every Perso machine is listed (same as the Analysis Report), data is added on top
+      const units = new Map();
+      const unitOf = (id, name) => {
+        if (!units.has(id)) units.set(id, { id, mc: name, ac: processName, imp: {}, tp: {}, tt: {} });
+        return units.get(id);
+      };
+      (persoActivity ? [persoActivity] : activities).forEach((act) => {
+        const ids = (act.machines || []).map(String);
+        machines
+          .filter((m) => ids.includes(String(m._id)))
+          .forEach((m) => {
+            const names = printers.find((pr) => pr.machineName === m.machineName)?.printerNames || [];
+            const list = names.length ? names : ["-"];
+            if (filters.machine && m.machineName !== filters.machine) return;
+            if (filters.printer && !list.includes(filters.printer)) return;
+            if (locationMachineNames && !locationMachineNames.has(m.machineName)) return;
+            if (list.every((n) => hiddenPersoKeys.includes(`${m.machineName}__${n}`))) return;
+            unitOf(String(m._id), m.machineName);
+          });
+      });
+      (data.rows || []).forEach((r) => {
+        if (locationMachineNames && !locationMachineNames.has(r.machineName)) return;
+        if (hiddenPersoKeys.includes(`${r.machineName}__${String(r.printer || "-").trim() || "-"}`)) return;
+        const st = normStatus(r.status);
+        if (!st || !monthDays.has(r.month)) return;
+        const u = unitOf(r.machineId, r.machineName);
+        const hrs = (Number(r.mins) || 0) / 60;
+        const isProd = isProductionStatus(st);
+        const isMake = st.replace(/[^a-z]/g, "").startsWith("makeready");
+        if (isProd) u.imp[r.month] = (u.imp[r.month] || 0) + (Number(r.pages) || 0);
+        u.tt[r.month] = (u.tt[r.month] || 0) + hrs;
+        if (isProd || isMake) u.tp[r.month] = (u.tp[r.month] || 0) + hrs;
+      });
+
+      const list = [...units.values()]
+        .map((u) => {
+          const loc = locs
+            .filter((l) => (l.machines || []).some((m) => String(m._id || m) === u.id))
+            .map((l) => l.locationName)
+            .join(", ") || "-";
+          const perHr = capByMachineId[u.id] || 0; // rated impressions per hour
+          const cap = perHr * 24 * 30; // installed capacity / month
+          // Util % = impressions / (rated per hour x 24 x days in month); blank when no capacity is set
+          const utils = months.map((k) => (perHr ? (u.imp[k] || 0) / (perHr * 24 * monthDays.get(k)) : null));
+          const tutils = months.map((k) => (u.tt[k] ? (u.tp[k] || 0) / u.tt[k] : null));
+          return { ...u, loc, cap, perHr, utils, tutils };
+        })
+        .sort((a, b) => a.loc.localeCompare(b.loc) || a.ac.localeCompare(b.ac) || a.mc.localeCompare(b.mc));
+      if (!list.length) { showAlert("No data to export", "warning"); return; }
+
+      const avgOf = (arr) => {
+        const a = arr.filter((v) => v != null);
+        return a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+      };
+      const group = (keyOf) => {
+        const g = new Map();
+        list.forEach((u) => {
+          const k = keyOf(u);
+          const id = k.join("||");
+          let e = g.get(id);
+          if (!e) g.set(id, (e = { k, machines: new Set(), cap: 0, imp: months.map(() => 0), den: months.map(() => 0), tp: months.map(() => 0), tt: months.map(() => 0) }));
+          if (!e.machines.has(u.mc)) {
+            e.machines.add(u.mc);
+            e.cap += u.cap;
+          }
+          months.forEach((m, i) => {
+            if (u.perHr) e.imp[i] += u.imp[m] || 0; // no capacity = left out of Util %, same as the blank cell
+            e.den[i] += u.perHr * 24 * monthDays.get(m);
+            e.tp[i] += u.tp[m] || 0;
+            e.tt[i] += u.tt[m] || 0;
+          });
+        });
+        return [...g.values()].map((e) => ({
+          ...e,
+          utils: months.map((m, i) => (e.den[i] ? e.imp[i] / e.den[i] : null)),
+          tutils: months.map((m, i) => (e.tt[i] ? e.tp[i] / e.tt[i] : null)),
+        }));
+      };
+      const byProcess = group((u) => [u.ac]);
+      const byLocProcess = group((u) => [u.loc, u.ac]);
+
+      // ---- look: same as the reference sheet (Aptos Narrow 11, light blue headers, thin borders, medium frame on the machine table)
+      const F = { name: "Aptos Narrow", sz: 11 };
+      const thin = { style: "thin", color: { rgb: "000000" } };
+      const med = { style: "medium", color: { rgb: "000000" } };
+      const allThin = { top: thin, bottom: thin, left: thin, right: thin };
+      const ACCT = '_ * #,##0_ ;_ * \\-#,##0_ ;_ * "-"??_ ;_ @_ ';
+
+      const buildSheet = (isU) => {
+        const lab = isU ? "Util %" : "Time Util %";
+        const ws = {};
+        const merges = [];
+        let maxC = 0;
+        const n1 = byProcess.length;
+        const n2 = byLocProcess.length;
+        const t2Head = n1 + 2;
+        const t3Head = t2Head + 1 + n2 + 1;
+        const d0 = t3Head + 2; // first machine row (0 based)
+        const d1 = d0 + list.length - 1; // last machine row (0 based)
+        const col = (c) => XLSXS.utils.encode_col(c);
+        const rng = (c) => `$${col(c)}$${d0 + 1}:$${col(c)}$${d1 + 1}`; // absolute range of one machine-table column
+        const A = (r, c, abs) => `${abs ? "$" : ""}${col(c)}${r + 1}`;
+        const cLoc = 0, cProc = 3, cCap = 4, cUom = 5;
+        const cVal = (i) => 6 + i; // Utilization (values) or Time Utilization (formulas)
+        const cAvg = 6 + nM;
+        const cRem = 7 + nM;
+        const cCapHr = 8 + nM; // helper: rated impressions per hour (from Capacity master)
+        const cImp = (i) => 9 + nM + i; // Util sheet helper: impressions
+        const cProd = (i) => 9 + nM + i; // Time sheet helper: production + make-ready hours
+        const cTot = (i) => 9 + 2 * nM + i; // Time sheet helper: total logged hours
+        const lastC3 = isU ? cImp(nM - 1) : cTot(nM - 1);
+
+        const stHead12 = { font: { ...F, bold: true }, fill: { patternType: "solid", fgColor: { rgb: "D9E1F2" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: allThin };
+        const body12 = { font: F, border: allThin };
+        const put = (r, c, v, z, s) => {
+          if (c > maxC) maxC = c;
+          const addr = XLSXS.utils.encode_cell({ r, c });
+          if (v == null || v === "") ws[addr] = { t: "s", v: "", s: s || body12 };
+          else ws[addr] = { t: typeof v === "number" ? "n" : "s", v, ...(z ? { z } : {}), s: s || body12 };
+        };
+        const putF = (r, c, f, v, z, s) => {
+          if (c > maxC) maxC = c;
+          const isNum = typeof v === "number";
+          ws[XLSXS.utils.encode_cell({ r, c })] = { t: isNum ? "n" : "s", f, v: v == null ? "" : v, ...(z ? { z } : {}), s: s || body12 };
+        };
+
+        // ---- 1) Process summary
+        let r = 0;
+        ["Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} ${lab}`), `Avg ${lab}`].forEach((h, c) => put(r, c, h, null, stHead12));
+        r++;
+        byProcess.forEach((e) => {
+          const a = A(r, 0, true);
+          put(r, 0, e.k[0]);
+          putF(r, 1, `COUNTIFS(${rng(cProc)},${a})`, e.machines.size, "#,##0");
+          putF(r, 2, `SUMIFS(${rng(cCap)},${rng(cProc)},${a})`, e.cap, "#,##0");
+          putF(r, 3, `IFERROR(INDEX(${rng(cUom)},MATCH(${a},${rng(cProc)},0)),"")`, "IMP");
+          (isU ? e.utils : e.tutils).forEach((v, i) => {
+            const f = isU
+              ? `IFERROR(SUMPRODUCT((${rng(cProc)}=${a})*${rng(cCap)},${rng(cVal(i))})/$${col(2)}${r + 1},"")`
+              : `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cProc)},${a})/SUMIFS(${rng(cTot(i))},${rng(cProc)},${a}),"")`;
+            putF(r, 4 + i, f, v, "0.0%");
+          });
+          putF(r, 4 + nM, `IFERROR(AVERAGE(${A(r, 4)}:${A(r, 3 + nM)}),"")`, avgOf(isU ? e.utils : e.tutils), "0.0%");
+          r++;
+        });
+        r++;
+
+        // ---- 2) Location + Process summary
+        ["Location", "Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} ${lab}`), `Avg ${lab}`].forEach((h, c) => put(r, c, h, null, stHead12));
+        r++;
+        byLocProcess.forEach((e) => {
+          const a = A(r, 0, true);
+          const b = A(r, 1, true);
+          put(r, 0, e.k[0]);
+          put(r, 1, e.k[1]);
+          putF(r, 2, `COUNTIFS(${rng(cLoc)},${a},${rng(cProc)},${b})`, e.machines.size, "#,##0");
+          putF(r, 3, `SUMIFS(${rng(cCap)},${rng(cLoc)},${a},${rng(cProc)},${b})`, e.cap, "#,##0");
+          putF(r, 4, `IFERROR(INDEX(${rng(cUom)},MATCH(1,INDEX((${rng(cLoc)}=${a})*(${rng(cProc)}=${b}),0),0)),"")`, "IMP");
+          (isU ? e.utils : e.tutils).forEach((v, i) => {
+            const f = isU
+              ? `IFERROR(SUMPRODUCT((${rng(cLoc)}=${a})*(${rng(cProc)}=${b})*${rng(cCap)},${rng(cVal(i))})/$${col(3)}${r + 1},"")`
+              : `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cLoc)},${a},${rng(cProc)},${b})/SUMIFS(${rng(cTot(i))},${rng(cLoc)},${a},${rng(cProc)},${b}),"")`;
+            putF(r, 5 + i, f, v, "0.0%");
+          });
+          putF(r, 5 + nM, `IFERROR(AVERAGE(${A(r, 5)}:${A(r, 4 + nM)}),"")`, avgOf(isU ? e.utils : e.tutils), "0.0%");
+          r++;
+        });
+        r++;
+
+        // ---- 3) Machine wise table (frame: medium outside, thin inside, like the reference)
+        const headRow = r;
+        const lastRow = d1 >= d0 ? d1 : r + 1;
+        const edge = (rr, cc) => ({
+          top: rr === headRow ? med : thin,
+          bottom: rr === lastRow ? med : thin,
+          left: cc === 0 ? med : thin,
+          right: cc === lastC3 ? med : thin,
+        });
+        const BLUE3 = { patternType: "solid", fgColor: { rgb: "83CBEB" } };
+        const h3 = (rr, cc, left) => ({ font: { ...F, bold: true }, fill: BLUE3, alignment: { horizontal: left ? "left" : "center", vertical: "center" }, border: edge(rr, cc) });
+        const b3 = (rr, cc) => ({ font: F, alignment: { horizontal: "left", vertical: "center" }, border: edge(rr, cc) });
+
+        ["Location", "PC", "Machine Name", "Process", "Installed Capacity Per Month", "UOM"].forEach((h, c) => {
+          put(r, c, h, null, h3(r, c, true));
+          put(r + 1, c, "", null, h3(r + 1, c, true));
+          merges.push({ s: { r, c }, e: { r: r + 1, c } });
+        });
+        const block = (title, start) => {
+          for (let i = 0; i < nM; i++) {
+            put(r, start + i, i === 0 ? title : "", null, h3(r, start + i, false));
+            put(r + 1, start + i, monthSerial(months[i]), "mmm-yy", h3(r + 1, start + i, true));
+          }
+          if (nM > 1) merges.push({ s: { r, c: start }, e: { r, c: start + nM - 1 } });
+        };
+        block(isU ? "Utilization" : "Time Utilization", cVal(0));
+        [[isU ? "Average Utilization (%)" : "Average Time Utilization (%)", cAvg], ["Remarks", cRem]].forEach(([h, c]) => {
+          put(r, c, h, null, h3(r, c, true));
+          put(r + 1, c, "", null, h3(r + 1, c, true));
+          merges.push({ s: { r, c }, e: { r: r + 1, c } });
+        });
+        put(r, cCapHr, "Capacity per hour", null, h3(r, cCapHr, true));
+        put(r + 1, cCapHr, "", null, h3(r + 1, cCapHr, true));
+        merges.push({ s: { r, c: cCapHr }, e: { r: r + 1, c: cCapHr } });
+        if (isU) block("Impressions", cImp(0));
+        if (!isU) {
+          block("Production + Make-ready hrs", cProd(0));
+          block("Total logged hrs", cTot(0));
+        }
+        r += 2;
+        list.forEach((u) => {
+          put(r, 0, u.loc, null, b3(r, 0));
+          put(r, 1, "", null, b3(r, 1)); // PC (profit centre) is not stored in the system
+          put(r, 2, u.mc, null, b3(r, 2));
+          put(r, 3, u.ac, null, b3(r, 3));
+          put(r, cCapHr, u.perHr, "#,##0", b3(r, cCapHr));
+          putF(r, 4, `${A(r, cCapHr)}*24*30`, u.cap, ACCT, b3(r, 4)); // installed capacity / month
+          put(r, 5, "IMP", null, b3(r, 5));
+          if (isU) {
+            months.forEach((m, i) => {
+              put(r, cImp(i), u.imp[m] || 0, "#,##0", b3(r, cImp(i)));
+              // Util % = impressions / (capacity per hour x 24 x days in month); blank when no capacity
+              putF(r, cVal(i), `IFERROR(IF(${A(r, cCapHr, true)}=0,"",${A(r, cImp(i))}/(${A(r, cCapHr, true)}*24*${monthDays.get(m)})),"")`, u.utils[i], "0%", b3(r, cVal(i)));
+            });
+            putF(r, cAvg, `IFERROR(AVERAGE(${A(r, cVal(0))}:${A(r, cVal(nM - 1))}),"")`, avgOf(u.utils), "0%", b3(r, cAvg));
+          } else {
+            months.forEach((m, i) => {
+              put(r, cProd(i), u.tp[m] || 0, "0.0", b3(r, cProd(i)));
+              put(r, cTot(i), u.tt[m] || 0, "0.0", b3(r, cTot(i)));
+              putF(r, cVal(i), `IFERROR(${A(r, cProd(i))}/${A(r, cTot(i))},"")`, u.tutils[i], "0%", b3(r, cVal(i)));
+            });
+            putF(r, cAvg, `IFERROR(AVERAGE(${A(r, cVal(0))}:${A(r, cVal(nM - 1))}),"")`, avgOf(u.tutils), "0%", b3(r, cAvg));
+          }
+          put(r, cRem, "", null, b3(r, cRem));
+          r++;
+        });
+
+        ws["!ref"] = XLSXS.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(r - 1, 0), c: maxC } });
+        ws["!merges"] = merges;
+        const fw = [18, 34, 28, 24, 26, 12];
+        ws["!cols"] = Array.from({ length: maxC + 1 }, (_, c) => ({ wch: fw[c] || (c === cAvg ? 22 : c === cRem ? 14 : 13) }));
+        ws["!rows"] = [{ hpt: 43.5 }];
+        return ws;
+      };
+
+      const wb = XLSXS.utils.book_new();
+      XLSXS.utils.book_append_sheet(wb, buildSheet(true), "Utilization");
+      XLSXS.utils.book_append_sheet(wb, buildSheet(false), "Time Utilization");
+      XLSXS.writeFile(wb, `Perso_Process_Utilization_${from}_to_${to}.xlsx`);
+      showAlert("Excel downloaded", "success");
+    } catch (err) {
+      console.error("Process Excel error:", err);
+      Swal.close();
+      showAlert(errMsg(err, "Export failed"), "error");
+    }
+  };
+
   /* ── Excel export ── */
   const exportToExcel = async () => {
     if (recordsView === "analysis") {
@@ -2249,6 +2547,11 @@ export default function ProductionMachineStatusModule() {
             <div className="col-md-2 d-flex align-items-end">
               <button type="button" className="btn btn-success w-100" onClick={exportLastUsedExcel}>
                 <FiDownload className="pms-ico me-1" />Last Used Excel
+              </button>
+            </div>
+            <div className="col-md-2 d-flex align-items-end">
+              <button type="button" className="btn btn-success w-100" onClick={exportProcessExcel}>
+                <FiDownload className="pms-ico me-1" />Excel (Process)
               </button>
             </div>
           </div>

@@ -692,6 +692,59 @@ const warmPerso = () => {
 };
 setTimeout(warmPerso, 5000).unref?.();
 setInterval(warmPerso, 10 * 60 * 1000).unref?.();
+// Excel (Process): pages (= impressions of Production rows) and minutes per machine, printer, month and status
+router.get("/process-utilization", async (req, res) => {
+  try {
+    const query = await buildQuery(req.query);
+    const [grp, macMap] = await Promise.all([
+      ProductionMachineStatus.aggregate([
+        {
+          $match: {
+            $and: [
+              query,
+              { machineId: { $ne: null } },
+              { productionDate: { $gte: new Date("2000-01-01T00:00:00Z"), $lt: new Date("2100-01-01T00:00:00Z") } },
+            ],
+          },
+        },
+        {
+          $group: {
+            _id: {
+              m: "$machineId",
+              p: { $ifNull: ["$printerName", ""] },
+              mo: { $dateToString: { format: "%Y-%m", date: "$productionDate" } },
+              st: { $ifNull: ["$statusKey", { $toLower: { $trim: { input: { $toString: { $ifNull: ["$machineStatus", ""] } } } } }] },
+            },
+            pages: { $sum: rNum("$totalPages") },
+            mins: { $sum: { $ifNull: ["$durMins", reportMins] } },
+            min: { $min: "$productionDate" },
+            max: { $max: "$productionDate" },
+          },
+        },
+      ]).allowDiskUse(true),
+      loadMachineMap(),
+    ]);
+
+    let minDate = null, maxDate = null;
+    const rows = grp.map((g) => {
+      if (g.min && (!minDate || g.min < minDate)) minDate = g.min;
+      if (g.max && (!maxDate || g.max > maxDate)) maxDate = g.max;
+      return {
+        machineId: String(g._id.m),
+        machineName: macMap.get(String(g._id.m)) || "-",
+        printer: g._id.p,
+        month: g._id.mo,
+        status: g._id.st,
+        pages: g.pages,
+        mins: g.mins,
+      };
+    });
+    res.json({ rows, minDate, maxDate });
+  } catch (err) {
+    console.error("Process utilization error:", err);
+    res.status(500).json({ message: "Error building process utilization", error: err.message });
+  }
+});
 // latest entry per activity + machine + printer (for the Last Used PDF / Excel)
 router.get("/last-used", async (req, res) => {
   try {
