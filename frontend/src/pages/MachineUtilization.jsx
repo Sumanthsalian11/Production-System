@@ -23,6 +23,8 @@ import {
   X,
 } from "lucide-react";
 import BASE_URL from "../config/api";
+import * as XLSX from "xlsx";
+import { saveAs } from "file-saver";
 
 /* =====================================================================
    Machine Utilization dashboard
@@ -100,11 +102,13 @@ const buildRows = (list, machineNameById) => {
     const sh = /night/i.test(String(it.shift || "")) ? "Night" : "Day";
 
     const macs = new Map();
+    const acts = new Map(); // machine name -> activity name (Process)
     (it.machiness || []).forEach((p) => {
       const m = p.machineId;
       const id = String((m && m._id) || m || "");
       const name = (m && m.machineName) || machineNameById.get(id) || "Unassigned";
       if (!macs.has(name)) macs.set(name, id);
+      if (!acts.has(name)) acts.set(name, String((p.activityId && p.activityId.activityName) || "").trim());
     });
     if (!macs.size) macs.set("Unassigned", "");
 
@@ -117,6 +121,7 @@ const buildRows = (list, machineNameById) => {
         locations: Array.isArray(it.userLocations) ? it.userLocations : [],
         jb: woNo ? String(it.jobDescription || it.productType || "").trim() || null : null,
         mc: name,
+        ac: acts.get(name) || "",
         imp: Number(it.productionImpression) || 0,
         p: 0,
         mr: 0,
@@ -1245,6 +1250,240 @@ export default function MachineUtilization() {
     URL.revokeObjectURL(url);
   };
 
+  // Second Excel export: Process (= Activity) wise utilization, same filters / numbers as the dashboard
+  const exportProcessExcel = () => {
+    const q = woQ.trim();
+    const okRow = (r) =>
+      (!selCu.size || selCu.has(r.cu)) &&
+      (!selJb.size || selJb.has(r.jb)) &&
+      (!selSh.size || selSh.has(r.sh)) &&
+      (!selLoc.size || r.locations.some((loc) => selLoc.has(loc))) &&
+      (!q || (r.wo || "").includes(q));
+
+    // days per month inside the selected dates (follows "Include Sundays")
+    const dayKeys = new Set(R.map((x) => x.n));
+    const monthDays = new Map();
+    R.forEach((x) => {
+      const k = x.n.slice(0, 7);
+      monthDays.set(k, (monthDays.get(k) || 0) + 1);
+    });
+    const months = [...monthDays.keys()].sort();
+    const monthLabel = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]}-${k.slice(2, 4)}`;
+    const nM = months.length;
+
+    // one unit per machine + activity (Process = activity)
+    const units = new Map();
+    scoped.forEach((r) => {
+      if (!okRow(r) || !dayKeys.has(r.d)) return;
+      const ac = r.ac || "Unassigned";
+      const key = `${r.mc}||${ac}`;
+      let u = units.get(key);
+      if (!u) units.set(key, (u = { mc: r.mc, ac, locs: new Map(), imp: {}, tp: {}, tt: {} }));
+      const eligible = selLoc.size ? r.locations.filter((l) => selLoc.has(l)) : r.locations;
+      const loc = eligible[0] || "-";
+      u.locs.set(loc, (u.locs.get(loc) || 0) + 1);
+      const mk = r.d.slice(0, 7);
+      u.imp[mk] = (u.imp[mk] || 0) + r.imp;
+      // Time Utilization (same as Production page) = (production + make-ready time) / total logged time
+      u.tp[mk] = (u.tp[mk] || 0) + r.p + r.mr;
+      u.tt[mk] = (u.tt[mk] || 0) + r.p + r.mr + r.mt + r.bd + r.idle;
+    });
+
+    const list = [...units.values()]
+      .map((u) => {
+        const loc = [...u.locs.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        const cap = (capacityByName.get(u.mc) || 0) * 24 * 30; // installed capacity / month = rate per hour x 24 x 30
+        const perHr = capacityByName.get(u.mc) || 0; // rated impressions per hour
+        // Util % = impressions / (rated impr per hour x 24 x days in month); blank when no capacity is set
+        const utils = months.map((k) => (perHr ? (u.imp[k] || 0) / (perHr * 24 * monthDays.get(k)) : null));
+        const tutils = months.map((k) => (u.tt[k] ? (u.tp[k] || 0) / u.tt[k] : null));
+        return { ...u, loc, cap, perHr, utils, tutils };
+      })
+      .sort((a, b) => a.loc.localeCompare(b.loc) || a.ac.localeCompare(b.ac) || a.mc.localeCompare(b.mc));
+
+    const avgOf = (arr) => {
+      const a = arr.filter((v) => v != null);
+      return a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+    };
+
+    const group = (keyOf) => {
+      const g = new Map();
+      list.forEach((u) => {
+        const k = keyOf(u);
+        const id = k.join("||");
+        let e = g.get(id);
+        if (!e) g.set(id, (e = { k, machines: new Set(), cap: 0, imp: months.map(() => 0), den: months.map(() => 0), tp: months.map(() => 0), tt: months.map(() => 0) }));
+        if (!e.machines.has(u.mc)) {
+          e.machines.add(u.mc);
+          e.cap += u.cap;
+        }
+        months.forEach((m, i) => {
+          if (u.perHr) e.imp[i] += u.imp[m] || 0; // no capacity = left out of Util %, same as the blank cell
+          e.den[i] += u.perHr * 24 * monthDays.get(m);
+          e.tp[i] += u.tp[m] || 0;
+          e.tt[i] += u.tt[m] || 0;
+        });
+      });
+      return [...g.values()].map((e) => ({
+        ...e,
+        n: e.machines.size,
+        utils: months.map((m, i) => (e.den[i] ? e.imp[i] / e.den[i] : null)),
+        tutils: months.map((m, i) => (e.tt[i] ? e.tp[i] / e.tt[i] : null)),
+      }));
+    };
+    const byProcess = group((u) => [u.ac]);
+    const byLocProcess = group((u) => [u.loc, u.ac]);
+
+    // ---- layout (rows are fixed first, so the summary tables can point at the machine table)
+    const n1 = byProcess.length;
+    const n2 = byLocProcess.length;
+    const t2Head = n1 + 2;
+    const t3Head = t2Head + 1 + n2 + 1;
+    const d0 = t3Head + 2; // first machine row (0 based)
+    const d1 = d0 + list.length - 1; // last machine row (0 based)
+    const col = (c) => XLSX.utils.encode_col(c);
+    const rng = (c) => `$${col(c)}$${d0 + 1}:$${col(c)}$${d1 + 1}`; // absolute range of one machine-table column
+    const cLoc = 0, cCap = 4, cUom = 5, cProc = 3;
+    const cUtil = (i) => 6 + i;
+    const cAvgU = 6 + nM;
+    const cTime = (i) => 7 + nM + i;
+    const cAvgT = 7 + 2 * nM;
+    const cRem = 8 + 2 * nM;
+    const cProd = (i) => 9 + 2 * nM + i; // helper: production + make-ready hours
+    const cTot = (i) => 9 + 3 * nM + i; // helper: total logged hours
+
+    const ws = {};
+    const merges = [];
+    let maxC = 0;
+    // header colours: dark blue = details, teal = Util %, green = Time Util %, orange = averages, grey = helper hours
+    const side = { style: "thin", color: { rgb: "BFBFBF" } };
+    const border = { top: side, bottom: side, left: side, right: side };
+    const mkHead = (rgb) => ({
+      font: { bold: true, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb } },
+      alignment: { horizontal: "center", vertical: "center", wrapText: true },
+      border,
+    });
+    const head = mkHead("1F4E78");
+    const headUtil = mkHead("0E7C86");
+    const headTime = mkHead("2E7D32");
+    const headAvg = mkHead("C55A11");
+    const headHelp = mkHead("7F7F7F");
+    const hs = (h) => (/Avg|Average/.test(h) ? headAvg : /Time/.test(h) ? headTime : /Util/.test(h) ? headUtil : head);
+    const cellStyle = { border, alignment: { horizontal: "center" } };
+    // value cell (a null value = blank text cell; SUMPRODUCT and AVERAGE skip it)
+    const put = (r, c, v, z, s) => {
+      if (c > maxC) maxC = c;
+      if (v == null) {
+        if (s) ws[XLSX.utils.encode_cell({ r, c })] = { t: "s", v: "", s };
+        else ws[XLSX.utils.encode_cell({ r, c })] = { t: "s", v: "", s: { border } };
+        return;
+      }
+      ws[XLSX.utils.encode_cell({ r, c })] = { t: typeof v === "number" ? "n" : "s", v, ...(z ? { z } : {}), s: s || (typeof v === "number" && z && z.includes("%") ? cellStyle : { border }) };
+    };
+    // formula cell (v = value shown until Excel recalculates)
+    const putF = (r, c, f, v, z) => {
+      if (c > maxC) maxC = c;
+      const isNum = typeof v === "number";
+      ws[XLSX.utils.encode_cell({ r, c })] = { t: isNum ? "n" : "s", f, v: v == null ? "" : v, ...(z ? { z } : {}), s: isNum && z && z.includes("%") ? cellStyle : { border } };
+    };
+    const A = (r, c, absCol) => `${absCol ? "$" : ""}${col(c)}${r + 1}`;
+
+    // ---- 1) Process summary  (formulas read the machine table below, like your reference sheet)
+    let r = 0;
+    ["Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} Util %`), "Avg Util %", ...months.map((m) => `${monthLabel(m)} Time Util %`), "Avg Time Util %"].forEach((h, c) =>
+      put(r, c, h, null, hs(h))
+    );
+    r++;
+    byProcess.forEach((e) => {
+      const a = A(r, 0, true);
+      put(r, 0, e.k[0]);
+      putF(r, 1, `COUNTIFS(${rng(cProc)},${a})`, e.machines.size, "#,##0");
+      putF(r, 2, `SUMIFS(${rng(cCap)},${rng(cProc)},${a})`, e.cap, "#,##0");
+      putF(r, 3, `IFERROR(INDEX(${rng(cUom)},MATCH(${a},${rng(cProc)},0)),"")`, "IMP");
+      e.utils.forEach((v, i) => putF(r, 4 + i, `IFERROR(SUMPRODUCT((${rng(cProc)}=${a})*${rng(cCap)},${rng(cUtil(i))})/$${col(2)}${r + 1},"")`, v, "0.0%"));
+      putF(r, 4 + nM, `IFERROR(AVERAGE(${A(r, 4)}:${A(r, 3 + nM)}),"")`, avgOf(e.utils), "0.0%");
+      e.tutils.forEach((v, i) => putF(r, 5 + nM + i, `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cProc)},${a})/SUMIFS(${rng(cTot(i))},${rng(cProc)},${a}),"")`, v, "0.0%"));
+      putF(r, 5 + 2 * nM, `IFERROR(AVERAGE(${A(r, 5 + nM)}:${A(r, 4 + 2 * nM)}),"")`, avgOf(e.tutils), "0.0%");
+      r++;
+    });
+    r++;
+
+    // ---- 2) Location + Process summary
+    ["Location", "Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} Util %`), "Avg Util %", ...months.map((m) => `${monthLabel(m)} Time Util %`), "Avg Time Util %"].forEach((h, c) =>
+      put(r, c, h, null, hs(h))
+    );
+    r++;
+    byLocProcess.forEach((e) => {
+      const a = A(r, 0, true);
+      const b = A(r, 1, true);
+      put(r, 0, e.k[0]);
+      put(r, 1, e.k[1]);
+      putF(r, 2, `COUNTIFS(${rng(cLoc)},${a},${rng(cProc)},${b})`, e.machines.size, "#,##0");
+      putF(r, 3, `SUMIFS(${rng(cCap)},${rng(cLoc)},${a},${rng(cProc)},${b})`, e.cap, "#,##0");
+      putF(r, 4, `IFERROR(INDEX(${rng(cUom)},MATCH(1,INDEX((${rng(cLoc)}=${a})*(${rng(cProc)}=${b}),0),0)),"")`, "IMP");
+      e.utils.forEach((v, i) => putF(r, 5 + i, `IFERROR(SUMPRODUCT((${rng(cLoc)}=${a})*(${rng(cProc)}=${b})*${rng(cCap)},${rng(cUtil(i))})/$${col(3)}${r + 1},"")`, v, "0.0%"));
+      putF(r, 5 + nM, `IFERROR(AVERAGE(${A(r, 5)}:${A(r, 4 + nM)}),"")`, avgOf(e.utils), "0.0%");
+      e.tutils.forEach((v, i) => putF(r, 6 + nM + i, `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cLoc)},${a},${rng(cProc)},${b})/SUMIFS(${rng(cTot(i))},${rng(cLoc)},${a},${rng(cProc)},${b}),"")`, v, "0.0%"));
+      putF(r, 6 + 2 * nM, `IFERROR(AVERAGE(${A(r, 6 + nM)}:${A(r, 5 + 2 * nM)}),"")`, avgOf(e.tutils), "0.0%");
+      r++;
+    });
+    r++;
+
+    // ---- 3) Machine wise detail (values, like the reference; averages and Time Util are formulas)
+    const fixed = ["Location", "PC", "Machine Name", "Process", "Installed Capacity Per Month", "UOM"];
+    fixed.forEach((h, c) => {
+      put(r, c, h, null, head);
+      put(r + 1, c, "", null, head);
+      merges.push({ s: { r, c }, e: { r: r + 1, c } });
+    });
+    const block = (title, start, st, labelFor) => {
+      for (let i = 0; i < nM; i++) {
+        put(r, start + i, i === 0 ? title : "", null, st);
+        put(r + 1, start + i, labelFor(i), null, st);
+      }
+      if (nM > 1) merges.push({ s: { r, c: start }, e: { r, c: start + nM - 1 } });
+    };
+    block("Utilization", cUtil(0), headUtil, (i) => monthLabel(months[i]));
+    block("Time Utilization", cTime(0), headTime, (i) => monthLabel(months[i]));
+    block("Production + Make-ready hrs", cProd(0), headHelp, (i) => monthLabel(months[i]));
+    block("Total logged hrs", cTot(0), headHelp, (i) => monthLabel(months[i]));
+    [["Average Utilization (%)", cAvgU, headAvg], ["Average Time Utilization (%)", cAvgT, headAvg], ["Remarks", cRem, head]].forEach(([h, c, st]) => {
+      put(r, c, h, null, st);
+      put(r + 1, c, "", null, st);
+      merges.push({ s: { r, c }, e: { r: r + 1, c } });
+    });
+    r += 2;
+    list.forEach((u) => {
+      put(r, 0, u.loc);
+      put(r, 1, ""); // PC (profit centre) is not stored in the system
+      put(r, 2, u.mc);
+      put(r, 3, u.ac);
+      put(r, 4, u.cap, "#,##0");
+      put(r, 5, "IMP");
+      u.utils.forEach((v, i) => put(r, cUtil(i), v, "0%"));
+      putF(r, cAvgU, `IFERROR(AVERAGE(${A(r, cUtil(0))}:${A(r, cUtil(nM - 1))}),"")`, avgOf(u.utils), "0%");
+      months.forEach((m, i) => {
+        put(r, cProd(i), +((u.tp[m] || 0).toFixed(4)), "0.0");
+        put(r, cTot(i), +((u.tt[m] || 0).toFixed(4)), "0.0");
+        putF(r, cTime(i), `IFERROR(${A(r, cProd(i))}/${A(r, cTot(i))},"")`, u.tutils[i], "0%");
+      });
+      putF(r, cAvgT, `IFERROR(AVERAGE(${A(r, cTime(0))}:${A(r, cTime(nM - 1))}),"")`, avgOf(u.tutils), "0%");
+      put(r, cRem, "");
+      r++;
+    });
+
+    ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(r - 1, 0), c: maxC } });
+    ws["!merges"] = merges;
+    ws["!cols"] = Array.from({ length: maxC + 1 }, (_, c) => ({ wch: [22, 34, 28, 26, 26, 14][c] || 16 }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Process Utilization");
+    const buffer = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    saveAs(new Blob([buffer], { type: "application/octet-stream" }), `Machine_Utilization_Process_${lo}_to_${hi}.xlsx`);
+  };
+
+
   const utilBadgeClass = (val) => {
     if (!isFinite(val)) return "";
     if (val >= 75) return "is-good";
@@ -1517,6 +1756,9 @@ export default function MachineUtilization() {
                   >
                     <Filter size={12} />
                     {onlyDataDays ? "Active days only" : "Show active days only"}
+                  </button>
+                  <button type="button" className="mu-btn mu-btn-sm" onClick={exportProcessExcel} disabled={!R.length} title="Process wise utilization Excel">
+                    <Download size={13} /> Excel (Process)
                   </button>
                   <button type="button" className="mu-btn mu-btn-sm" onClick={exportCsv} disabled={!R.length}>
                     <Download size={13} /> CSV
