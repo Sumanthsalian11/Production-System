@@ -52,6 +52,7 @@ app.use("/api/master", require("./routes/material"));
 // Master data routes
 app.use("/api/master", require("./routes/masterRoutes"));
 app.use("/api/master/laminations", require("./routes/laminationMaster"));
+app.use("/api/master/grades", require("./routes/gradeMaster"));
 app.use("/api/schedule", require("./routes/scheduleRoutes"));
 app.use("/api/capacity", require("./routes/capacityRoutes"));
 // At the top of server.js, with other requires

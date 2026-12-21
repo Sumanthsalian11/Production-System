@@ -648,6 +648,8 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       }).populate("location");
       groupDocs = [indent, ...sibs];
     }
+    const chosenGrade = String(req.body.grade ?? indent.items?.[0]?.grade ?? "").trim();
+    groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].grade = chosenGrade; });
     if (chosenCode) {
       groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].productCode = chosenCode; });
     }
@@ -692,6 +694,7 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
       const orderData = {
         productCode: item.productCode,
         materialType: item.materialType,
+        grade: chosenGrade,
         description: item.description,
         customerName: item.customerName,
         colorFront: item.colorFront === "" || item.colorFront == null ? "0" : item.colorFront,
@@ -1392,7 +1395,7 @@ router.put("/:id", authMiddleware, indentUploadFields, watermarkUploadedPdfs, as
       for (const order of orders) {
         const sourceItem = indent.items[0];
         [
-          "productCode", "materialType", "description", "customerName", "colorFront",
+          "productCode", "materialType", "grade", "description", "customerName", "colorFront",
           "colorBack", "wasteQty", "jobSize", "inkDetails", "lamination", "finish",
           "jobNo", "sampleType", "paperGroup", "paperSize", "millName", "gsm",
           "specification", "itemPdfPath"

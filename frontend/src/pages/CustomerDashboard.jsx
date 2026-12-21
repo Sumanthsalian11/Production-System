@@ -304,6 +304,7 @@ function CustomerDashboard() {
     customer: ""
   });
   const [indentForm, setIndentForm] = useState({
+    grade: "",
     planningLocation: "",
     orderType: "",
     remarks: "",
@@ -322,6 +323,7 @@ function CustomerDashboard() {
   const [locations, setLocations] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [masterItems, setMasterItems] = useState([]);
+  const [grades, setGrades] = useState([]);
   const [sapReq, setSapReq] = useState(null);
   const [sapBusy, setSapBusy] = useState(false);
   const [orders, setOrders] = useState([]);
@@ -558,7 +560,19 @@ const PAGE_SIZE = 30;
     fetchPendingArtworks();
     fetchSuppliers();
     fetchMasterItems();
+    fetchGrades();
   }, []);
+
+  const fetchGrades = async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/master/grades`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setGrades(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setGrades([]);
+    }
+  };
 
   const fetchMasterItems = async () => {
     try {
@@ -972,6 +986,7 @@ const PAGE_SIZE = 30;
       ]
     });
     setIndentForm({
+      grade: order.grade || "",
       orderType: order.orderType || "",
       remarks: order.remarks || "",
       remarks2: order.remarks2 || "",
@@ -1117,6 +1132,7 @@ const PAGE_SIZE = 30;
     setEditingId(null);
     setSelectedIndent(indent);
     setIndentForm({
+      grade: indent.items?.[0]?.grade || "",
       orderType: "",
       remarks: "",
       remarks2: "",
@@ -1313,6 +1329,7 @@ const PAGE_SIZE = 30;
         const fd = new FormData();
         fd.append("productCode", o.productCode || "");
         fd.append("materialType", o.materialType || "");
+        fd.append("grade", indentForm.grade || "");
         fd.append("description", o.description || "");
         fd.append("customerName", o.customerName || "");
         fd.append("colorFront", o.colorFront || "");
@@ -1382,6 +1399,7 @@ const PAGE_SIZE = 30;
 
         setSelectedIndent(null);
         setIndentForm({
+          grade: "",
           orderType: "",
           remarks: "",
           purchaseOrderNo: "",
@@ -4197,6 +4215,24 @@ const PAGE_SIZE = 30;
                         <option value="">Select</option>
                         <option value="Fresh">Fresh</option>
                         <option value="Repeated">Repeated</option>
+                      </select>
+                    </PoField>
+
+                    <PoField
+                      className="col-md-4"
+                      icon="bi-layers"
+                      label="Grade"
+                      alwaysFloat
+                      caret
+                    >
+                      <select name="grade" className="po-input" value={indentForm.grade || ""} onChange={handleIndentFormChange}>
+                        <option value="">Select Grade</option>
+                        {indentForm.grade && !grades.some((grade) => grade.name === indentForm.grade) && (
+                          <option value={indentForm.grade}>{indentForm.grade}</option>
+                        )}
+                        {grades.map((grade) => (
+                          <option key={grade._id} value={grade.name}>{grade.name}</option>
+                        ))}
                       </select>
                     </PoField>
 

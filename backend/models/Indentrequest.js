@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const IndentItemSchema = new mongoose.Schema({
   productCode:  { type: String, default: "" }, // optional for Sample Requests (the route checks it for production indents)
   materialType: { type: String, default: "" },
+  grade:        { type: String, default: "" },
   description:  { type: String, default: "" },
   customerName: { type: String, default: "" },
   colorFront:   { type: String, default: "" },

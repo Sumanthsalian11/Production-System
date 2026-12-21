@@ -19,6 +19,7 @@ const customerOrderSchema = new mongoose.Schema(
       required: true
     },
     materialType: String,
+    grade: { type: String, default: "" },
     description: String,
     customerName: String,
     colorFront: {

@@ -20,7 +20,7 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 const ORDER_INDENT_FIELDS = [
-  "productCode", "materialType", "description", "customerName", "colorFront",
+  "productCode", "materialType", "grade", "description", "customerName", "colorFront",
   "colorBack", "wasteQty", "jobSize", "inkDetails", "lamination", "finish",
   "jobNo", "sampleType", "paperGroup", "paperSize", "millName", "gsm",
   "specification", "itemPdfPath"
@@ -119,6 +119,7 @@ router.post("/", authMiddleware, upload.single("attachment"), async (req, res) =
       expectedDeliveryDate,
       productCode,
       materialType,
+      grade,
       description,
       customerName,
       colorFront,
@@ -178,6 +179,7 @@ router.post("/", authMiddleware, upload.single("attachment"), async (req, res) =
       ...(expectedDeliveryDate && { expectedDeliveryDate }),
       productCode,
       materialType,
+      grade,
       description,
       customerName,
       colorFront,
@@ -490,6 +492,7 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
       expectedDeliveryDate,
       productCode,
       materialType,
+      grade,
       description,
       customerName,
       colorFront,
@@ -539,6 +542,7 @@ router.put("/:id", authMiddleware, upload.single("attachment"), async (req, res)
         expectedDeliveryDate,
         productCode,
         materialType,
+        grade,
         description,
         customerName,
         colorFront,

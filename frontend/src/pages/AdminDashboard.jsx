@@ -1309,6 +1309,8 @@ const [plateMasters, setPlateMasters] = useState([]);
 const [newPlateMaster, setNewPlateMaster] = useState("");
 const [laminations, setLaminations] = useState([]);
 const [newLamination, setNewLamination] = useState("");
+const [grades, setGrades] = useState([]);
+const [newGrade, setNewGrade] = useState("");
 const [showSupplierList, setShowSupplierList] = useState(false);
 const [supplierFilter, setSupplierFilter] = useState("");
   const [newPriority, setNewPriority] = useState("");
@@ -1841,7 +1843,61 @@ const [supplierFilter, setSupplierFilter] = useState("");
       setNewLamination("");
       fetchLaminations();
     }
+    if (activeSection === "gradeMaster") {
+      setNewGrade("");
+      fetchGrades();
+    }
   }, [activeSection]);
+
+  const fetchGrades = async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/master/grades`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setGrades(res.data || []);
+    } catch (err) {
+      console.error("Error fetching grades:", err);
+    }
+  };
+
+  const addGrade = async () => {
+    if (!newGrade.trim()) return showAlert("Enter a grade");
+    try {
+      await axios.post(`${BASE_URL}/api/master/grades`, { name: newGrade.trim() }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setNewGrade("");
+      fetchGrades();
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Failed to save grade");
+    }
+  };
+
+  const saveGrade = async (id) => {
+    if (!editingValue.trim()) return showAlert("Grade cannot be empty");
+    try {
+      await axios.put(`${BASE_URL}/api/master/grades/${id}`, { name: editingValue.trim() }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setEditingId(null);
+      setEditingValue("");
+      fetchGrades();
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Failed to update grade");
+    }
+  };
+
+  const deleteGrade = async (id) => {
+    if (!(await askConfirm("Are you sure you want to delete this grade?"))) return;
+    try {
+      await axios.delete(`${BASE_URL}/api/master/grades/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      fetchGrades();
+    } catch (err) {
+      showAlert(err.response?.data?.message || "Failed to delete grade");
+    }
+  };
 
   const fetchLaminations = async () => {
     try {
@@ -2703,6 +2759,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
     { id: "plateReasons", label: "Plate Request Reasons", icon: Layers },
     { id: "plateMaster", label: "Plate Master", icon: Layers },
     { id: "laminationMaster", label: "Lamination Master", icon: Layers },
+    { id: "gradeMaster", label: "Grade Master", icon: Layers },
     { id: "spAudit", label: "Stock: Audit Trail", icon: Activity },
     { id: "cardTrackerMaster", label: "Card Tracker Master", icon: Layers },
   ];
@@ -4912,6 +4969,42 @@ const [supplierFilter, setSupplierFilter] = useState("");
               {laminations.length === 0 && (
                 <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>No laminations added yet</li>
               )}
+            </ul>
+          </div>
+        </motion.div>
+      )}
+
+      {activeSection === "gradeMaster" && (
+        <motion.div className="pro-card">
+          <div className="pro-card-header">
+            <span><Layers size={18} /> Grade Master</span>
+          </div>
+          <div className="pro-form-row">
+            <input className="pro-input" placeholder="Grade (e.g. 300 GSM Art Card)" value={newGrade} onChange={(e) => setNewGrade(e.target.value)} />
+            <button className="pro-btn primary" onClick={addGrade}><PlusCircle size={16} /> Add</button>
+          </div>
+          <div style={scrollContainerStyle}>
+            <ul className="pro-list" style={{ margin: 0, padding: 0 }}>
+              {grades.map((item) => (
+                <li key={item._id} className="d-flex justify-content-between align-items-center">
+                  {editingId === item._id ? (
+                    <>
+                      <input className="pro-input" value={editingValue} onChange={(e) => setEditingValue(e.target.value)} />
+                      <button className="pro-btn primary" onClick={() => saveGrade(item._id)}>Save</button>
+                      <button className="pro-btn" onClick={() => { setEditingId(null); setEditingValue(""); }}>Cancel</button>
+                    </>
+                  ) : (
+                    <>
+                      <span>{item.name}</span>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <button className="pro-btn" onClick={() => { setEditingId(item._id); setEditingValue(item.name); }}>Edit</button>
+                        <button className="pro-btn" onClick={() => deleteGrade(item._id)}>Delete</button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
+              {grades.length === 0 && <li style={{ padding: "10px", color: "#5b6676", textAlign: "center" }}>No grades added yet</li>}
             </ul>
           </div>
         </motion.div>
