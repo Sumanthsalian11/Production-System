@@ -329,8 +329,8 @@ function CustomerDashboard() {
   const [orders, setOrders] = useState([]);
   const [artworkReturnNotifications, setArtworkReturnNotifications] = useState([]);
   const [showArtworkReturnNotifications, setShowArtworkReturnNotifications] = useState(false);
-  const [artworkReturnComments, setArtworkReturnComments] = useState({});
   const [artworkReturnBusy, setArtworkReturnBusy] = useState({});
+  const [artworkResubmitFiles, setArtworkResubmitFiles] = useState({});
   const [customers, setCustomers] = useState([]);
   const [poSearch, setPoSearch] = useState("");
   const [ticketNoSearch, setTicketNoSearch] = useState("");
@@ -1083,42 +1083,34 @@ const PAGE_SIZE = 30;
     }
   };
 
-  const returnPlannerRejectedArtwork = async (order, submittedComment = "") => {
-    let comment = String(submittedComment || "").trim();
-    if (!comment) {
-      const input = await Swal.fire({
-        title: "Add Order Management comment",
-        text: "This comment will be included with the rejection on the indent.",
-        input: "textarea",
-        inputPlaceholder: "Enter why the artwork is being returned",
-        inputAttributes: { "aria-label": "Order Management rejection comment" },
-        showCancelButton: true,
-        confirmButtonText: "Continue",
-        inputValidator: (value) => !String(value || "").trim() ? "Please enter a comment" : undefined
-      });
-      if (!input.isConfirmed) return;
-      comment = String(input.value || "").trim();
+  const resubmitPlannerRejectedArtwork = async (order) => {
+    const file = artworkResubmitFiles[order._id];
+    if (!file) {
+      await Swal.fire({ icon: "warning", title: "Choose replacement artwork", text: "Upload the updated artwork before sending it to Planner." });
+      return;
     }
     const result = await Swal.fire({
-      title: "Reject and return to indent?",
-      text: `Indent ${order.indentNo || ""} will reopen for a replacement artwork upload. Comment: ${comment}`,
-      icon: "warning",
+      title: "Send replacement artwork to Planner?",
+      text: "The indent will stay unchanged. Planner will receive this artwork for review.",
+      icon: "question",
       showCancelButton: true,
-      confirmButtonText: "Reject & return",
-      confirmButtonColor: "#dc2626"
+      confirmButtonText: "Send to Planner",
+      confirmButtonColor: "#0d6efd"
     });
     if (!result.isConfirmed) return;
     setArtworkReturnBusy((prev) => ({ ...prev, [order._id]: true }));
     try {
-      await axios.post(`${BASE_URL}/api/customer-orders/${order._id}/return-artwork-to-indent`, { comment }, {
-        headers: { Authorization: `Bearer ${token}` }
+      const formData = new FormData();
+      formData.append("artwork", file);
+      await axios.post(`${BASE_URL}/api/customer-orders/${order._id}/resubmit-artwork`, formData, {
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
       });
       await fetchOrders();
       await fetchArtworkReturnNotifications();
-      setArtworkReturnComments((prev) => ({ ...prev, [order._id]: "" }));
-      await Swal.fire({ icon: "success", title: "Returned to indent", text: "The indenter can now upload a replacement artwork version." });
+      setArtworkResubmitFiles((prev) => ({ ...prev, [order._id]: null }));
+      await Swal.fire({ icon: "success", title: "Sent to Planner", text: "The replacement artwork is waiting for planner review." });
     } catch (err) {
-      Swal.fire({ icon: "error", title: "Could not return order", text: err.response?.data?.message || "Please try again." });
+      Swal.fire({ icon: "error", title: "Could not send artwork", text: err.response?.data?.message || "Please try again." });
     } finally {
       setArtworkReturnBusy((prev) => ({ ...prev, [order._id]: false }));
     }
@@ -1463,6 +1455,7 @@ const PAGE_SIZE = 30;
         : "",
       "Product Code": order.productCode,
       "Material": order.materialType,
+      "Grade": order.grade || "",
       "Description": order.description,
       "Customer": order.customerName,
       "Job Size": order.jobSize || "",
@@ -3482,25 +3475,23 @@ const PAGE_SIZE = 30;
                   </div>
                   <div className="row g-2 align-items-end">
                     <div className="col-12 col-lg-9">
-                      <label className="form-label mb-1" htmlFor={`artwork-return-comment-${order._id}`}>Order Management comment</label>
-                      <textarea
-                        id={`artwork-return-comment-${order._id}`}
+                      <label className="form-label mb-1" htmlFor={`artwork-resubmit-${order._id}`}>Replacement artwork</label>
+                      <input
+                        id={`artwork-resubmit-${order._id}`}
+                        type="file"
                         className="form-control"
-                        rows="2"
-                        maxLength={500}
-                        placeholder="Explain why this artwork is being returned to the indent"
-                        value={artworkReturnComments[order._id] || ""}
-                        onChange={(e) => setArtworkReturnComments((prev) => ({ ...prev, [order._id]: e.target.value }))}
+                        accept=".pdf,.ai,.psd,.png,.jpg,.jpeg,.cdr,.zip"
+                        onChange={(e) => setArtworkResubmitFiles((prev) => ({ ...prev, [order._id]: e.target.files?.[0] || null }))}
                       />
                     </div>
                     <div className="col-12 col-lg-3">
                       <button
                         type="button"
-                        className="btn btn-danger w-100"
-                        disabled={!String(artworkReturnComments[order._id] || "").trim() || artworkReturnBusy[order._id]}
-                        onClick={() => returnPlannerRejectedArtwork(order, artworkReturnComments[order._id])}
+                        className="btn btn-primary w-100"
+                        disabled={!artworkResubmitFiles[order._id] || artworkReturnBusy[order._id]}
+                        onClick={() => resubmitPlannerRejectedArtwork(order)}
                       >
-                        {artworkReturnBusy[order._id] ? "Returning..." : "Reject & return to indent"}
+                        {artworkReturnBusy[order._id] ? "Sending..." : "Upload & send to Planner"}
                       </button>
                     </div>
                   </div>
@@ -5326,6 +5317,7 @@ const PAGE_SIZE = 30;
                     <th>Expected Date</th>
                     <th>Product Code</th>
                     <th>Product Type</th>
+                    <th>Grade</th>
                     <th>Description</th>
                     <th>Customer</th>
                     <th>Job Size</th>
@@ -5355,7 +5347,7 @@ const PAGE_SIZE = 30;
                 <tbody>
                   {savedOrdersForTable.length === 0 ? (
                     <tr>
-                      <td colSpan="30" className="p-4 text-center text-muted">
+                      <td colSpan="31" className="p-4 text-center text-muted">
                         No customer orders to display. Planner-rejected artwork is listed under Artwork Reviews above.
                       </td>
                     </tr>
@@ -5420,6 +5412,7 @@ const PAGE_SIZE = 30;
                             ? order.materialType
                             : truncateText(order.materialType)}
                         </td>
+                        <td>{order.grade || "-"}</td>
                         <td
                           className="cell-expandable"
                           style={{
@@ -5691,15 +5684,6 @@ const PAGE_SIZE = 30;
                         </td>
 
                         <td className="text-center align-middle">
-                          {order.status === "ARTWORK_REJECTED_BY_PLANNER" && (
-                            <button
-                              className="btn btn-sm btn-danger mb-1"
-                              onClick={() => returnPlannerRejectedArtwork(order)}
-                              title="Confirm rejection and return the linked indent for a new artwork upload"
-                            >
-                              Reject &amp; return to indent
-                            </button>
-                          )}
                           {order.user === loggedInUser || isAdmin ? (
                             <div className="d-flex gap-2 justify-content-center">
                               <button

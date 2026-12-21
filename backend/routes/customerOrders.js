@@ -7,6 +7,10 @@ const Item = require("../models/Item");
 const IndentRequest = require("../models/Indentrequest");
 const multer = require("multer");
 const path = require("path");
+const fs = require("fs");
+
+const artworkUploadDir = path.join(__dirname, "..", "uploads", "artwork");
+if (!fs.existsSync(artworkUploadDir)) fs.mkdirSync(artworkUploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -18,6 +22,13 @@ const storage = multer.diskStorage({
 });
 
 const upload = multer({ storage });
+const artworkUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, artworkUploadDir),
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`)
+  }),
+  limits: { fileSize: 50 * 1024 * 1024 }
+});
 
 const ORDER_INDENT_FIELDS = [
   "productCode", "materialType", "grade", "description", "customerName", "colorFront",
@@ -384,62 +395,65 @@ router.post("/:id/planner-artwork-review", authMiddleware, async (req, res) => {
   }
 });
 
-router.post("/:id/return-artwork-to-indent", authMiddleware, async (req, res) => {
+router.post("/:id/resubmit-artwork", authMiddleware, artworkUpload.single("artwork"), async (req, res) => {
   try {
+    if (!req.file) return res.status(400).json({ message: "Please upload replacement artwork" });
     const order = await CustomerOrder.findById(req.params.id);
     if (!order) return res.status(404).json({ message: "Order not found" });
     if (order.status !== "ARTWORK_REJECTED_BY_PLANNER" || order.plannerArtworkStatus !== "Rejected") {
-      return res.status(400).json({ message: "Only planner-rejected orders can be returned" });
+      return res.status(400).json({ message: "Only planner-rejected orders can be resubmitted" });
     }
-    if (!order.indentNo) return res.status(400).json({ message: "This order is not linked to an indent" });
-    const comment = String(req.body.comment || "").trim().slice(0, 500);
-    if (!comment) return res.status(400).json({ message: "Please enter an Order Management comment" });
-
-    const anchor = await IndentRequest.findOne({ indentNo: order.indentNo, isArchived: { $ne: true } });
-    if (!anchor) return res.status(404).json({ message: "Linked indent not found" });
-    const docs = anchor.groupId
-      ? await IndentRequest.find({ groupId: anchor.groupId, isArchived: { $ne: true } })
-      : [anchor];
     const reviewer = await User.findById(req.user.id).select("name");
-    const indentComment = comment;
-    for (const doc of docs) {
-      const item = doc.items?.[0];
-      if (!item) continue;
-      const versions = item.artworkVersions || [];
-      let target = [...versions].reverse().find((v) => order.artwork?.filePath && v.filePath === order.artwork.filePath);
-      if (!target) target = [...versions].reverse().find((v) => v.status !== "Superseded");
-      if (!target && item.artwork?.filePath) {
-        item.artworkVersions.push({
-          version: 1, fileName: item.artwork.fileName, filePath: item.artwork.filePath,
-          note: "Carried over artwork", status: "Rejected", comment: indentComment,
-          uploadedBy: doc.user || "", uploadedAt: doc.createdAt || new Date(),
-          reviewedBy: reviewer?.name || req.user.name || "Order Management",
-          reviewedAt: new Date()
+    const uploadedBy = reviewer?.name || req.user.name || "Order Management";
+    const artwork = {
+      fileName: req.file.originalname,
+      filePath: `/uploads/artwork/${req.file.filename}`
+    };
+
+    // Keep the linked indent's artwork and version history in sync without
+    // reopening or otherwise changing the indent's workflow status.
+    if (order.indentNo) {
+      const anchor = await IndentRequest.findOne({ indentNo: order.indentNo, isArchived: { $ne: true } });
+      if (!anchor) return res.status(404).json({ message: "Linked indent not found" });
+      const linkedIndents = anchor.groupId
+        ? await IndentRequest.find({ groupId: anchor.groupId, isArchived: { $ne: true } })
+        : [anchor];
+      for (const indent of linkedIndents) {
+        const item = indent.items?.[0];
+        if (!item) continue;
+        const versions = item.artworkVersions || [];
+        const nextVersion = versions.reduce((max, version) => Math.max(max, Number(version.version) || 0), 0) + 1;
+        versions.push({
+          version: nextVersion,
+          ...artwork,
+          note: "Replacement uploaded by Order Management after planner rejection",
+          status: "Approved",
+          comment: "",
+          uploadedBy,
+          uploadedAt: new Date(),
+          reviewedBy: "",
+          reviewedAt: null
         });
-      } else if (target) {
-        target.status = "Rejected";
-        target.comment = indentComment;
-        target.reviewedBy = reviewer?.name || req.user.name || "Order Management";
-        target.reviewedAt = new Date();
+        item.artworkVersions = versions;
+        item.artwork = artwork;
+        indent.markModified("items");
+        await indent.save();
       }
-      const latest = item.artworkVersions?.[item.artworkVersions.length - 1];
-      if (latest) item.artwork = { fileName: latest.fileName, filePath: latest.filePath };
-      doc.markModified("items");
-      doc.status = "PENDING_PO";
-      doc.approvedAt = null;
-      await doc.save();
     }
-    order.status = "ARTWORK_RETURNED";
-    order.orderManagementArtworkComment = comment;
-    order.orderManagementArtworkReviewedBy = reviewer?.name || req.user.name || "Order Management";
+
+    order.artwork = artwork;
+    order.status = "ORDER_RECEIVED";
+    order.plannerArtworkStatus = "Pending";
+    order.plannerArtworkReviewedBy = "";
+    order.plannerArtworkReviewedAt = null;
+    order.plannerArtworkComment = "";
+    order.orderManagementArtworkReviewedBy = uploadedBy;
     order.orderManagementArtworkReviewedAt = new Date();
-    order.artworkReturnedBy = reviewer?.name || req.user.name || "Order Management";
-    order.artworkReturnedAt = new Date();
     await order.save();
-    res.status(200).json({ message: "Order returned to its indent for a new artwork upload", order });
+    res.status(200).json({ message: "Replacement artwork sent to Planner for review", order });
   } catch (err) {
-    console.error("RETURN ARTWORK TO INDENT ERROR:", err);
-    res.status(500).json({ message: "Error returning order to indent" });
+    console.error("RESUBMIT ARTWORK ERROR:", err);
+    res.status(500).json({ message: "Error sending replacement artwork to Planner" });
   }
 });
 
