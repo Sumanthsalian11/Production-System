@@ -964,6 +964,8 @@ const PAGE_SIZE = 30;
         {
           productCode: order.productCode,
           materialType: order.materialType,
+          colorFront: order.colorFront,
+          colorBack: order.colorBack,
           description: order.description,
           customerName: order.customerName,
           quantity: order.quantity,
@@ -987,6 +989,8 @@ const PAGE_SIZE = 30;
     });
     setIndentForm({
       grade: order.grade || "",
+      colorFront: order.colorFront ?? "",
+      colorBack: order.colorBack ?? "",
       orderType: order.orderType || "",
       remarks: order.remarks || "",
       remarks2: order.remarks2 || "",
@@ -1125,6 +1129,8 @@ const PAGE_SIZE = 30;
     setSelectedIndent(indent);
     setIndentForm({
       grade: indent.items?.[0]?.grade || "",
+      colorFront: indent.items?.[0]?.colorFront ?? "",
+      colorBack: indent.items?.[0]?.colorBack ?? "",
       orderType: "",
       remarks: "",
       remarks2: "",
@@ -1324,8 +1330,8 @@ const PAGE_SIZE = 30;
         fd.append("grade", indentForm.grade || "");
         fd.append("description", o.description || "");
         fd.append("customerName", o.customerName || "");
-        fd.append("colorFront", o.colorFront || "");
-        fd.append("colorBack", o.colorBack || "");
+        fd.append("colorFront", indentForm.colorFront ?? o.colorFront ?? "");
+        fd.append("colorBack", indentForm.colorBack ?? o.colorBack ?? "");
         fd.append("wasteQty", o.wasteQty || "");
         fd.append("jobSize", o.jobSize || "");
         fd.append("inkDetails", o.inkDetails || "");
@@ -4225,6 +4231,26 @@ const PAGE_SIZE = 30;
                           <option key={grade._id} value={grade.name}>{grade.name}</option>
                         ))}
                       </select>
+                    </PoField>
+
+                    <PoField className="col-md-4" icon="bi-palette" label="Color Front" filled={has(indentForm.colorFront)}>
+                      <input
+                        type="text"
+                        name="colorFront"
+                        className="po-input"
+                        value={indentForm.colorFront ?? ""}
+                        onChange={handleIndentFormChange}
+                      />
+                    </PoField>
+
+                    <PoField className="col-md-4" icon="bi-palette2" label="Color Back" filled={has(indentForm.colorBack)}>
+                      <input
+                        type="text"
+                        name="colorBack"
+                        className="po-input"
+                        value={indentForm.colorBack ?? ""}
+                        onChange={handleIndentFormChange}
+                      />
                     </PoField>
 
                     {!editingId &&

@@ -650,6 +650,12 @@ router.put("/process/:id", authMiddleware, async (req, res) => {
     }
     const chosenGrade = String(req.body.grade ?? indent.items?.[0]?.grade ?? "").trim();
     groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].grade = chosenGrade; });
+    if (req.body.colorFront !== undefined) {
+      groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].colorFront = String(req.body.colorFront ?? ""); });
+    }
+    if (req.body.colorBack !== undefined) {
+      groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].colorBack = String(req.body.colorBack ?? ""); });
+    }
     if (chosenCode) {
       groupDocs.forEach((d) => { if (d.items && d.items[0]) d.items[0].productCode = chosenCode; });
     }
