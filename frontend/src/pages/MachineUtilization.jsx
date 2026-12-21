@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import BASE_URL from "../config/api";
-import * as XLSX from "xlsx";
+import XLSX from "xlsx-js-style"; // same as xlsx but it also writes colours / fonts / borders
 import { saveAs } from "file-saver";
 
 /* =====================================================================
@@ -1269,6 +1269,7 @@ export default function MachineUtilization() {
     });
     const months = [...monthDays.keys()].sort();
     const monthLabel = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]}-${k.slice(2, 4)}`;
+    const monthSerial = (k) => Math.round((Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, 1) - Date.UTC(1899, 11, 30)) / 86400000);
     const nM = months.length;
 
     // one unit per machine + activity (Process = activity)
@@ -1292,8 +1293,8 @@ export default function MachineUtilization() {
     const list = [...units.values()]
       .map((u) => {
         const loc = [...u.locs.entries()].sort((a, b) => b[1] - a[1])[0][0];
-        const cap = (capacityByName.get(u.mc) || 0) * 24 * 30; // installed capacity / month = rate per hour x 24 x 30
         const perHr = capacityByName.get(u.mc) || 0; // rated impressions per hour
+        const cap = perHr * 24 * 30; // installed capacity / month = rate per hour x 24 x 30
         // Util % = impressions / (rated impr per hour x 24 x days in month); blank when no capacity is set
         const utils = months.map((k) => (perHr ? (u.imp[k] || 0) / (perHr * 24 * monthDays.get(k)) : null));
         const tutils = months.map((k) => (u.tt[k] ? (u.tp[k] || 0) / u.tt[k] : null));
@@ -1334,155 +1335,177 @@ export default function MachineUtilization() {
     const byProcess = group((u) => [u.ac]);
     const byLocProcess = group((u) => [u.loc, u.ac]);
 
-    // ---- layout (rows are fixed first, so the summary tables can point at the machine table)
-    const n1 = byProcess.length;
-    const n2 = byLocProcess.length;
-    const t2Head = n1 + 2;
-    const t3Head = t2Head + 1 + n2 + 1;
-    const d0 = t3Head + 2; // first machine row (0 based)
-    const d1 = d0 + list.length - 1; // last machine row (0 based)
-    const col = (c) => XLSX.utils.encode_col(c);
-    const rng = (c) => `$${col(c)}$${d0 + 1}:$${col(c)}$${d1 + 1}`; // absolute range of one machine-table column
-    const cLoc = 0, cCap = 4, cUom = 5, cProc = 3;
-    const cUtil = (i) => 6 + i;
-    const cAvgU = 6 + nM;
-    const cTime = (i) => 7 + nM + i;
-    const cAvgT = 7 + 2 * nM;
-    const cRem = 8 + 2 * nM;
-    const cProd = (i) => 9 + 2 * nM + i; // helper: production + make-ready hours
-    const cTot = (i) => 9 + 3 * nM + i; // helper: total logged hours
+    // ---- look: same as the reference sheet (Aptos Narrow 11, light blue headers, thin borders, medium frame on the machine table)
+    const F = { name: "Aptos Narrow", sz: 11 };
+    const thin = { style: "thin", color: { rgb: "000000" } };
+    const med = { style: "medium", color: { rgb: "000000" } };
+    const allThin = { top: thin, bottom: thin, left: thin, right: thin };
+    const ACCT = '_ * #,##0_ ;_ * \\-#,##0_ ;_ * "-"??_ ;_ @_ ';
 
-    const ws = {};
-    const merges = [];
-    let maxC = 0;
-    // header colours: dark blue = details, teal = Util %, green = Time Util %, orange = averages, grey = helper hours
-    const side = { style: "thin", color: { rgb: "BFBFBF" } };
-    const border = { top: side, bottom: side, left: side, right: side };
-    const mkHead = (rgb) => ({
-      font: { bold: true, color: { rgb: "FFFFFF" } },
-      fill: { fgColor: { rgb } },
-      alignment: { horizontal: "center", vertical: "center", wrapText: true },
-      border,
-    });
-    const head = mkHead("1F4E78");
-    const headUtil = mkHead("0E7C86");
-    const headTime = mkHead("2E7D32");
-    const headAvg = mkHead("C55A11");
-    const headHelp = mkHead("7F7F7F");
-    const hs = (h) => (/Avg|Average/.test(h) ? headAvg : /Time/.test(h) ? headTime : /Util/.test(h) ? headUtil : head);
-    const cellStyle = { border, alignment: { horizontal: "center" } };
-    // value cell (a null value = blank text cell; SUMPRODUCT and AVERAGE skip it)
-    const put = (r, c, v, z, s) => {
-      if (c > maxC) maxC = c;
-      if (v == null) {
-        if (s) ws[XLSX.utils.encode_cell({ r, c })] = { t: "s", v: "", s };
-        else ws[XLSX.utils.encode_cell({ r, c })] = { t: "s", v: "", s: { border } };
-        return;
-      }
-      ws[XLSX.utils.encode_cell({ r, c })] = { t: typeof v === "number" ? "n" : "s", v, ...(z ? { z } : {}), s: s || (typeof v === "number" && z && z.includes("%") ? cellStyle : { border }) };
-    };
-    // formula cell (v = value shown until Excel recalculates)
-    const putF = (r, c, f, v, z) => {
-      if (c > maxC) maxC = c;
-      const isNum = typeof v === "number";
-      ws[XLSX.utils.encode_cell({ r, c })] = { t: isNum ? "n" : "s", f, v: v == null ? "" : v, ...(z ? { z } : {}), s: isNum && z && z.includes("%") ? cellStyle : { border } };
-    };
-    const A = (r, c, absCol) => `${absCol ? "$" : ""}${col(c)}${r + 1}`;
+    const buildSheet = (isU) => {
+      const lab = isU ? "Util %" : "Time Util %";
+      const ws = {};
+      const merges = [];
+      let maxC = 0;
+      const n1 = byProcess.length;
+      const n2 = byLocProcess.length;
+      const t2Head = n1 + 2;
+      const t3Head = t2Head + 1 + n2 + 1;
+      const d0 = t3Head + 2; // first machine row (0 based)
+      const d1 = d0 + list.length - 1; // last machine row (0 based)
+      const col = (c) => XLSX.utils.encode_col(c);
+      const rng = (c) => `$${col(c)}$${d0 + 1}:$${col(c)}$${d1 + 1}`; // absolute range of one machine-table column
+      const A = (r, c, abs) => `${abs ? "$" : ""}${col(c)}${r + 1}`;
+      const cLoc = 0, cProc = 3, cCap = 4, cUom = 5;
+      const cVal = (i) => 6 + i; // Utilization (values) or Time Utilization (formulas)
+      const cAvg = 6 + nM;
+      const cRem = 7 + nM;
+      const cCapHr = 8 + nM; // helper: rated impressions per hour (from Capacity master)
+      const cImp = (i) => 9 + nM + i; // Util sheet helper: impressions
+      const cProd = (i) => 9 + nM + i; // Time sheet helper: production + make-ready hours
+      const cTot = (i) => 9 + 2 * nM + i; // Time sheet helper: total logged hours
+      const lastC3 = isU ? cImp(nM - 1) : cTot(nM - 1);
 
-    // ---- 1) Process summary  (formulas read the machine table below, like your reference sheet)
-    let r = 0;
-    ["Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} Util %`), "Avg Util %", ...months.map((m) => `${monthLabel(m)} Time Util %`), "Avg Time Util %"].forEach((h, c) =>
-      put(r, c, h, null, hs(h))
-    );
-    r++;
-    byProcess.forEach((e) => {
-      const a = A(r, 0, true);
-      put(r, 0, e.k[0]);
-      putF(r, 1, `COUNTIFS(${rng(cProc)},${a})`, e.machines.size, "#,##0");
-      putF(r, 2, `SUMIFS(${rng(cCap)},${rng(cProc)},${a})`, e.cap, "#,##0");
-      putF(r, 3, `IFERROR(INDEX(${rng(cUom)},MATCH(${a},${rng(cProc)},0)),"")`, "IMP");
-      e.utils.forEach((v, i) => putF(r, 4 + i, `IFERROR(SUMPRODUCT((${rng(cProc)}=${a})*${rng(cCap)},${rng(cUtil(i))})/$${col(2)}${r + 1},"")`, v, "0.0%"));
-      putF(r, 4 + nM, `IFERROR(AVERAGE(${A(r, 4)}:${A(r, 3 + nM)}),"")`, avgOf(e.utils), "0.0%");
-      e.tutils.forEach((v, i) => putF(r, 5 + nM + i, `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cProc)},${a})/SUMIFS(${rng(cTot(i))},${rng(cProc)},${a}),"")`, v, "0.0%"));
-      putF(r, 5 + 2 * nM, `IFERROR(AVERAGE(${A(r, 5 + nM)}:${A(r, 4 + 2 * nM)}),"")`, avgOf(e.tutils), "0.0%");
+      const stHead12 = { font: { ...F, bold: true }, fill: { patternType: "solid", fgColor: { rgb: "D9E1F2" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: allThin };
+      const body12 = { font: F, border: allThin };
+      const put = (r, c, v, z, s) => {
+        if (c > maxC) maxC = c;
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (v == null || v === "") ws[addr] = { t: "s", v: "", s: s || body12 };
+        else ws[addr] = { t: typeof v === "number" ? "n" : "s", v, ...(z ? { z } : {}), s: s || body12 };
+      };
+      const putF = (r, c, f, v, z, s) => {
+        if (c > maxC) maxC = c;
+        const isNum = typeof v === "number";
+        ws[XLSX.utils.encode_cell({ r, c })] = { t: isNum ? "n" : "s", f, v: v == null ? "" : v, ...(z ? { z } : {}), s: s || body12 };
+      };
+
+      // ---- 1) Process summary
+      let r = 0;
+      ["Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} ${lab}`), `Avg ${lab}`].forEach((h, c) => put(r, c, h, null, stHead12));
       r++;
-    });
-    r++;
-
-    // ---- 2) Location + Process summary
-    ["Location", "Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} Util %`), "Avg Util %", ...months.map((m) => `${monthLabel(m)} Time Util %`), "Avg Time Util %"].forEach((h, c) =>
-      put(r, c, h, null, hs(h))
-    );
-    r++;
-    byLocProcess.forEach((e) => {
-      const a = A(r, 0, true);
-      const b = A(r, 1, true);
-      put(r, 0, e.k[0]);
-      put(r, 1, e.k[1]);
-      putF(r, 2, `COUNTIFS(${rng(cLoc)},${a},${rng(cProc)},${b})`, e.machines.size, "#,##0");
-      putF(r, 3, `SUMIFS(${rng(cCap)},${rng(cLoc)},${a},${rng(cProc)},${b})`, e.cap, "#,##0");
-      putF(r, 4, `IFERROR(INDEX(${rng(cUom)},MATCH(1,INDEX((${rng(cLoc)}=${a})*(${rng(cProc)}=${b}),0),0)),"")`, "IMP");
-      e.utils.forEach((v, i) => putF(r, 5 + i, `IFERROR(SUMPRODUCT((${rng(cLoc)}=${a})*(${rng(cProc)}=${b})*${rng(cCap)},${rng(cUtil(i))})/$${col(3)}${r + 1},"")`, v, "0.0%"));
-      putF(r, 5 + nM, `IFERROR(AVERAGE(${A(r, 5)}:${A(r, 4 + nM)}),"")`, avgOf(e.utils), "0.0%");
-      e.tutils.forEach((v, i) => putF(r, 6 + nM + i, `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cLoc)},${a},${rng(cProc)},${b})/SUMIFS(${rng(cTot(i))},${rng(cLoc)},${a},${rng(cProc)},${b}),"")`, v, "0.0%"));
-      putF(r, 6 + 2 * nM, `IFERROR(AVERAGE(${A(r, 6 + nM)}:${A(r, 5 + 2 * nM)}),"")`, avgOf(e.tutils), "0.0%");
-      r++;
-    });
-    r++;
-
-    // ---- 3) Machine wise detail (values, like the reference; averages and Time Util are formulas)
-    const fixed = ["Location", "PC", "Machine Name", "Process", "Installed Capacity Per Month", "UOM"];
-    fixed.forEach((h, c) => {
-      put(r, c, h, null, head);
-      put(r + 1, c, "", null, head);
-      merges.push({ s: { r, c }, e: { r: r + 1, c } });
-    });
-    const block = (title, start, st, labelFor) => {
-      for (let i = 0; i < nM; i++) {
-        put(r, start + i, i === 0 ? title : "", null, st);
-        put(r + 1, start + i, labelFor(i), null, st);
-      }
-      if (nM > 1) merges.push({ s: { r, c: start }, e: { r, c: start + nM - 1 } });
-    };
-    block("Utilization", cUtil(0), headUtil, (i) => monthLabel(months[i]));
-    block("Time Utilization", cTime(0), headTime, (i) => monthLabel(months[i]));
-    block("Production + Make-ready hrs", cProd(0), headHelp, (i) => monthLabel(months[i]));
-    block("Total logged hrs", cTot(0), headHelp, (i) => monthLabel(months[i]));
-    [["Average Utilization (%)", cAvgU, headAvg], ["Average Time Utilization (%)", cAvgT, headAvg], ["Remarks", cRem, head]].forEach(([h, c, st]) => {
-      put(r, c, h, null, st);
-      put(r + 1, c, "", null, st);
-      merges.push({ s: { r, c }, e: { r: r + 1, c } });
-    });
-    r += 2;
-    list.forEach((u) => {
-      put(r, 0, u.loc);
-      put(r, 1, ""); // PC (profit centre) is not stored in the system
-      put(r, 2, u.mc);
-      put(r, 3, u.ac);
-      put(r, 4, u.cap, "#,##0");
-      put(r, 5, "IMP");
-      u.utils.forEach((v, i) => put(r, cUtil(i), v, "0%"));
-      putF(r, cAvgU, `IFERROR(AVERAGE(${A(r, cUtil(0))}:${A(r, cUtil(nM - 1))}),"")`, avgOf(u.utils), "0%");
-      months.forEach((m, i) => {
-        put(r, cProd(i), +((u.tp[m] || 0).toFixed(4)), "0.0");
-        put(r, cTot(i), +((u.tt[m] || 0).toFixed(4)), "0.0");
-        putF(r, cTime(i), `IFERROR(${A(r, cProd(i))}/${A(r, cTot(i))},"")`, u.tutils[i], "0%");
+      byProcess.forEach((e) => {
+        const a = A(r, 0, true);
+        put(r, 0, e.k[0]);
+        putF(r, 1, `COUNTIFS(${rng(cProc)},${a})`, e.machines.size, "#,##0");
+        putF(r, 2, `SUMIFS(${rng(cCap)},${rng(cProc)},${a})`, e.cap, "#,##0");
+        putF(r, 3, `IFERROR(INDEX(${rng(cUom)},MATCH(${a},${rng(cProc)},0)),"")`, "IMP");
+        (isU ? e.utils : e.tutils).forEach((v, i) => {
+          const f = isU
+            ? `IFERROR(SUMPRODUCT((${rng(cProc)}=${a})*${rng(cCap)},${rng(cVal(i))})/$${col(2)}${r + 1},"")`
+            : `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cProc)},${a})/SUMIFS(${rng(cTot(i))},${rng(cProc)},${a}),"")`;
+          putF(r, 4 + i, f, v, "0.0%");
+        });
+        putF(r, 4 + nM, `IFERROR(AVERAGE(${A(r, 4)}:${A(r, 3 + nM)}),"")`, avgOf(isU ? e.utils : e.tutils), "0.0%");
+        r++;
       });
-      putF(r, cAvgT, `IFERROR(AVERAGE(${A(r, cTime(0))}:${A(r, cTime(nM - 1))}),"")`, avgOf(u.tutils), "0%");
-      put(r, cRem, "");
       r++;
-    });
 
-    ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(r - 1, 0), c: maxC } });
-    ws["!merges"] = merges;
-    ws["!cols"] = Array.from({ length: maxC + 1 }, (_, c) => ({ wch: [22, 34, 28, 26, 26, 14][c] || 16 }));
+      // ---- 2) Location + Process summary
+      ["Location", "Process", "# Machines", "Installed Capacity / Month", "UOM", ...months.map((m) => `${monthLabel(m)} ${lab}`), `Avg ${lab}`].forEach((h, c) => put(r, c, h, null, stHead12));
+      r++;
+      byLocProcess.forEach((e) => {
+        const a = A(r, 0, true);
+        const b = A(r, 1, true);
+        put(r, 0, e.k[0]);
+        put(r, 1, e.k[1]);
+        putF(r, 2, `COUNTIFS(${rng(cLoc)},${a},${rng(cProc)},${b})`, e.machines.size, "#,##0");
+        putF(r, 3, `SUMIFS(${rng(cCap)},${rng(cLoc)},${a},${rng(cProc)},${b})`, e.cap, "#,##0");
+        putF(r, 4, `IFERROR(INDEX(${rng(cUom)},MATCH(1,INDEX((${rng(cLoc)}=${a})*(${rng(cProc)}=${b}),0),0)),"")`, "IMP");
+        (isU ? e.utils : e.tutils).forEach((v, i) => {
+          const f = isU
+            ? `IFERROR(SUMPRODUCT((${rng(cLoc)}=${a})*(${rng(cProc)}=${b})*${rng(cCap)},${rng(cVal(i))})/$${col(3)}${r + 1},"")`
+            : `IFERROR(SUMIFS(${rng(cProd(i))},${rng(cLoc)},${a},${rng(cProc)},${b})/SUMIFS(${rng(cTot(i))},${rng(cLoc)},${a},${rng(cProc)},${b}),"")`;
+          putF(r, 5 + i, f, v, "0.0%");
+        });
+        putF(r, 5 + nM, `IFERROR(AVERAGE(${A(r, 5)}:${A(r, 4 + nM)}),"")`, avgOf(isU ? e.utils : e.tutils), "0.0%");
+        r++;
+      });
+      r++;
+
+      // ---- 3) Machine wise table (frame: medium outside, thin inside, like the reference)
+      const headRow = r;
+      const lastRow = d1 >= d0 ? d1 : r + 1;
+      const edge = (rr, cc) => ({
+        top: rr === headRow ? med : thin,
+        bottom: rr === lastRow ? med : thin,
+        left: cc === 0 ? med : thin,
+        right: cc === lastC3 ? med : thin,
+      });
+      const BLUE3 = { patternType: "solid", fgColor: { rgb: "83CBEB" } };
+      const h3 = (rr, cc, left) => ({ font: { ...F, bold: true }, fill: BLUE3, alignment: { horizontal: left ? "left" : "center", vertical: "center" }, border: edge(rr, cc) });
+      const b3 = (rr, cc, z) => ({ font: F, alignment: { horizontal: "left", vertical: "center" }, border: edge(rr, cc) });
+
+      const fixed = ["Location", "PC", "Machine Name", "Process", "Installed Capacity Per Month", "UOM"];
+      fixed.forEach((h, c) => {
+        put(r, c, h, null, h3(r, c, true));
+        put(r + 1, c, "", null, h3(r + 1, c, true));
+        merges.push({ s: { r, c }, e: { r: r + 1, c } });
+      });
+      const block = (title, start) => {
+        for (let i = 0; i < nM; i++) {
+          put(r, start + i, i === 0 ? title : "", null, h3(r, start + i, false));
+          put(r + 1, start + i, monthSerial(months[i]), "mmm-yy", h3(r + 1, start + i, true));
+        }
+        if (nM > 1) merges.push({ s: { r, c: start }, e: { r, c: start + nM - 1 } });
+      };
+      block(isU ? "Utilization" : "Time Utilization", cVal(0));
+      const tail = [[isU ? "Average Utilization (%)" : "Average Time Utilization (%)", cAvg], ["Remarks", cRem]];
+      tail.forEach(([h, c]) => {
+        put(r, c, h, null, h3(r, c, true));
+        put(r + 1, c, "", null, h3(r + 1, c, true));
+        merges.push({ s: { r, c }, e: { r: r + 1, c } });
+      });
+      put(r, cCapHr, "Capacity per hour", null, h3(r, cCapHr, true));
+      put(r + 1, cCapHr, "", null, h3(r + 1, cCapHr, true));
+      merges.push({ s: { r, c: cCapHr }, e: { r: r + 1, c: cCapHr } });
+      if (isU) block("Impressions", cImp(0));
+      if (!isU) {
+        block("Production + Make-ready hrs", cProd(0));
+        block("Total logged hrs", cTot(0));
+      }
+      r += 2;
+      list.forEach((u) => {
+        put(r, 0, u.loc, null, b3(r, 0));
+        put(r, 1, "", null, b3(r, 1)); // PC (profit centre) is not stored in the system
+        put(r, 2, u.mc, null, b3(r, 2));
+        put(r, 3, u.ac, null, b3(r, 3));
+        put(r, cCapHr, u.perHr, "#,##0", b3(r, cCapHr));
+        putF(r, 4, `${A(r, cCapHr)}*24*30`, u.cap, ACCT, b3(r, 4)); // installed capacity / month
+        put(r, 5, "IMP", null, b3(r, 5));
+        if (isU) {
+          months.forEach((m, i) => {
+            put(r, cImp(i), u.imp[m] || 0, "#,##0", b3(r, cImp(i)));
+            // Util % = impressions / (capacity per hour x 24 x days in month); blank when no capacity
+            putF(r, cVal(i), `IFERROR(IF(${A(r, cCapHr, true)}=0,"",${A(r, cImp(i))}/(${A(r, cCapHr, true)}*24*${monthDays.get(m)})),"")`, u.utils[i], "0%", b3(r, cVal(i)));
+          });
+          putF(r, cAvg, `IFERROR(AVERAGE(${A(r, cVal(0))}:${A(r, cVal(nM - 1))}),"")`, avgOf(u.utils), "0%", b3(r, cAvg));
+        } else {
+          months.forEach((m, i) => {
+            put(r, cProd(i), +(u.tp[m] || 0).toFixed(4), "0.0", b3(r, cProd(i)));
+            put(r, cTot(i), +(u.tt[m] || 0).toFixed(4), "0.0", b3(r, cTot(i)));
+            putF(r, cVal(i), `IFERROR(${A(r, cProd(i))}/${A(r, cTot(i))},"")`, u.tutils[i], "0%", b3(r, cVal(i)));
+          });
+          putF(r, cAvg, `IFERROR(AVERAGE(${A(r, cVal(0))}:${A(r, cVal(nM - 1))}),"")`, avgOf(u.tutils), "0%", b3(r, cAvg));
+        }
+        put(r, cRem, "", null, b3(r, cRem));
+        r++;
+      });
+
+      ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(r - 1, 0), c: maxC } });
+      ws["!merges"] = merges;
+      const fw = [18, 34, 28, 24, 26, 12];
+      ws["!cols"] = Array.from({ length: maxC + 1 }, (_, c) => ({ wch: fw[c] || (c === cAvg ? 22 : c === cRem ? 14 : 13) }));
+      ws["!rows"] = [{ hpt: 43.5 }];
+      return ws;
+    };
 
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Process Utilization");
+    XLSX.utils.book_append_sheet(wb, buildSheet(true), "Utilization");
+    XLSX.utils.book_append_sheet(wb, buildSheet(false), "Time Utilization");
     const buffer = XLSX.write(wb, { bookType: "xlsx", type: "array" });
     saveAs(new Blob([buffer], { type: "application/octet-stream" }), `Machine_Utilization_Process_${lo}_to_${hi}.xlsx`);
   };
-
 
   const utilBadgeClass = (val) => {
     if (!isFinite(val)) return "";
