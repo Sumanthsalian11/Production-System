@@ -2904,7 +2904,7 @@ export default function ProductionMachineStatusModule() {
             <div className="col-md-2 d-flex align-items-end">
               <input type="file" ref={oldUploadRef} accept=".xlsx,.xls" style={{ display: "none" }} onChange={handleOldExcel} />
               <button type="button" className="btn btn-primary w-100" title="Excel filename must match a machine name; each sheet name must match a printer name" disabled={uploadingOld} onClick={() => oldUploadRef.current?.click()}>
-                <FiUpload className="pms-ico me-1" />Upload Old Portal Excel
+                <FiUpload className="pms-ico me-1" />Upload Excel
               </button>
             </div>
             <div className="col-md-2 d-flex align-items-end">
