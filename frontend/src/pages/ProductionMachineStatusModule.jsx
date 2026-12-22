@@ -698,6 +698,7 @@ const newSlot = () => ({ id: Date.now() + Math.random(), machineStatus: "", from
 
 /* ── Old portal Excel import: pure helpers (no React) ── */
 const oldText = (v) => String(v == null ? "" : v).trim();
+const oldNameKey = (v) => oldText(v).toLowerCase().replace(/[^a-z0-9]/g, "");
 const oldPad = (n) => String(n).padStart(2, "0");
 const oldDate = (v) => {
   if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${oldPad(v.getMonth() + 1)}-${oldPad(v.getDate())}`;
@@ -734,25 +735,26 @@ const parseOldSheet = (sheetName, rows, ctx) => {
       if (t.endsWith(":")) info[t.slice(0, -1).trim().toLowerCase()] = oldText(r[i + 1]);
     })
   );
-  if (!info["machine id"] && !info["activity id"]) return { skipped: true }; // not a data sheet (e.g. the Check sheet)
+  const hi = rows.findIndex((r) => oldText(r?.[0]).toLowerCase() === "date" && /shift/i.test(oldText(r?.[1])));
+  const hasMachineMapping = !!ctx.fileMachine;
+  if (!info["machine id"] && !info["activity id"] && !(hasMachineMapping && hi >= 0)) return { skipped: true }; // not a data sheet
 
   const out = { sheet: sheetName, records: [], issues: [], warnings: [], skippedPages: 0, skippedRows: 0 };
   const bad = (m) => out.issues.push(`${sheetName}: ${m}`);
 
-  const mac = ctx.machines.find((m) => String(m._id) === info["machine id"]);
-  const act = ctx.activities.find((a) => String(a._id) === info["activity id"]);
+  const mac = ctx.fileMachine || ctx.machines.find((m) => String(m._id) === info["machine id"]);
+  const act = (hasMachineMapping ? ctx.persoActivity : null) || ctx.activities.find((a) => String(a._id) === info["activity id"]);
   if (!mac) bad(`Machine ID "${info["machine id"]}" is not in the Machine master`);
-  if (!act) bad(`Activity ID "${info["activity id"]}" is not in the Activity master`);
+  if (!act) bad(hasMachineMapping ? 'Perso activity is missing from the Activity master' : `Activity ID "${info["activity id"]}" is not in the Activity master`);
   let printerName = "";
   if (mac) {
-    const norm = (s) => oldText(s).toLowerCase();
+    const norm = oldNameKey;
     const list = ctx.printers.filter((p) => norm(p.machineName) === norm(mac.machineName)).flatMap((p) => p.printerNames || []);
-    const want = info["printer name"];
-    printerName = list.find((n) => oldText(n).toLowerCase() === want.toLowerCase()) || "";
+    const want = hasMachineMapping ? sheetName : info["printer name"];
+    printerName = list.find((n) => norm(n) === norm(want)) || "";
     if (!printerName) bad(`Printer "${want}" is not in the Printer master of ${mac.machineName} (${list.length ? "master has: " + list.join(", ") : "Printer master has no printers for this machine. Machines in Printer master: " + (ctx.printers.map((x) => x.machineName).join(", ") || "none")})`);
   }
   for (const k of ["prod", "idle"]) if (!ctx.status[k]) bad(`Machine Status master has no ${k === "prod" ? "Production" : "Idle"} status`);
-  const hi = rows.findIndex((r) => oldText(r?.[0]).toLowerCase() === "date" && /shift/i.test(oldText(r?.[1])));
   if (hi < 0) { bad('header row ("Date", "Shift", ...) not found'); return out; }
   if (out.issues.length) return out;
 
@@ -2331,9 +2333,13 @@ export default function ProductionMachineStatusModule() {
   /* ── Upload old portal Excel (Production_Monthly format) -> saved as normal entries, entered by the logged in user ── */
   const importOldExcel = async (file) => {
     const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const fileMachineName = oldText(file.name).replace(/\.(xlsx|xls)$/i, "");
+    const fileMachine = machines.find((m) => oldNameKey(m.machineName) === oldNameKey(fileMachineName)) || null;
     const findStatus = (test) => machineStatuses.map((s) => String(s.statusName || "").trim()).find((n) => n && test(n)) || "";
     const ctx = {
       machines, activities, printers,
+      fileMachine,
+      persoActivity,
       status: {
         prod: findStatus((n) => isProductionStatus(n)),
         idle: findStatus((n) => /idle/i.test(n)),
@@ -2349,7 +2355,12 @@ export default function ProductionMachineStatusModule() {
       const res = parseOldSheet(name, rows, ctx);
       if (!res.skipped) sheets.push(res);
     });
-    if (!sheets.length) { showAlert('No data sheet found (a sheet needs "Machine ID" and "Activity ID" in its first rows)', "error"); return; }
+    if (!sheets.length) {
+      showAlert(fileMachine
+        ? 'No production data sheets found (each printer sheet needs a "Date", "Shift" header)'
+        : `Machine "${fileMachineName}" was not found in the Machine master. Name the Excel file after its machine, or upload an ID-based old portal workbook.`, "error");
+      return;
+    }
 
     const issues = sheets.flatMap((s) => s.issues);
     if (issues.length) {
@@ -2892,7 +2903,7 @@ export default function ProductionMachineStatusModule() {
             </div>
             <div className="col-md-2 d-flex align-items-end">
               <input type="file" ref={oldUploadRef} accept=".xlsx,.xls" style={{ display: "none" }} onChange={handleOldExcel} />
-              <button type="button" className="btn btn-primary w-100" disabled={uploadingOld} onClick={() => oldUploadRef.current?.click()}>
+              <button type="button" className="btn btn-primary w-100" title="Excel filename must match a machine name; each sheet name must match a printer name" disabled={uploadingOld} onClick={() => oldUploadRef.current?.click()}>
                 <FiUpload className="pms-ico me-1" />Upload Old Portal Excel
               </button>
             </div>
