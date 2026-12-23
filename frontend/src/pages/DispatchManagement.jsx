@@ -1411,12 +1411,14 @@ return(
       </div>
 
       <div className="field-3d-wrapper">
-        <label className="label-3d">Dispatch Qty</label>
+        <label className="label-3d">Dispatch Qty{fetchBy === "ticket" && <span className="text-danger"> *</span>}</label>
         <input
           type="text"
+          inputMode="numeric"
           name="dispatchQty"
           value={form.dispatchQty}
           onChange={handleChange}
+          required={fetchBy === "ticket"}
           className="input-inset-3d"
         />
       </div>
@@ -1455,12 +1457,13 @@ return(
       </div>
 
       <div className="field-3d-wrapper">
-        <label className="label-3d">Dispatch Date</label>
+        <label className="label-3d">Dispatch Date{fetchBy === "ticket" && <span className="text-danger"> *</span>}</label>
         <input
           type="date"
           name="dispatchDate"
           value={form.dispatchDate}
           onChange={handleChange}
+          required={fetchBy === "ticket"}
           className="input-inset-3d"
         />
       </div>

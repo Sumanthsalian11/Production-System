@@ -14,6 +14,13 @@ const parseLocations = (v) => {
   }
 };
 
+const validDispatchDate = (value) => {
+  const date = String(value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+};
+
 // location splits of an order -> [{ location, qty }]
 const getSplits = (doc) => {
   const list = (doc?.locationSplits || [])
@@ -152,6 +159,16 @@ exports.createDispatch = async (req, res) => {
 
     const data = req.body;
 
+    if (String(data.ticketNo || "").trim()) {
+      const dispatchQty = Number(data.dispatchQty);
+      if (!Number.isInteger(dispatchQty) || dispatchQty <= 0) {
+        return res.status(400).json({ message: "Outsource Dispatch Qty must be a whole number greater than 0" });
+      }
+      if (!validDispatchDate(data.dispatchDate)) {
+        return res.status(400).json({ message: "Outsource Dispatch Date is required and must be a valid date" });
+      }
+    }
+
     if (String(data.noOfPackets ?? "").trim() === "") {
       return res.status(400).json({ message: "No. of Packets is required" });
     }
@@ -225,6 +242,16 @@ exports.updateDispatch = async (req, res) => {
 
     if (!existingDispatch) {
       return res.status(404).json({ message: "Dispatch not found" });
+    }
+
+    if (existingDispatch.ticketNo) {
+      const dispatchQty = Number(data.dispatchQty);
+      if (!Number.isInteger(dispatchQty) || dispatchQty <= 0) {
+        return res.status(400).json({ message: "Outsource Dispatch Qty must be a whole number greater than 0" });
+      }
+      if (!validDispatchDate(data.dispatchDate)) {
+        return res.status(400).json({ message: "Outsource Dispatch Date is required and must be a valid date" });
+      }
     }
 
     let totalQty = 0;
