@@ -60,6 +60,7 @@ async function sendOutsourceOrderMail(orders = []) {
           <td style="${td}">${esc(o.orderNature)}</td>
           <td style="${td}">${esc(o.processedBy)}</td>
           <td style="${td};white-space:nowrap">${esc(o.processedAt)}</td>
+          <td style="${td}">${esc(o.remarks2)}</td>
         </tr>`;
 
         // single request: one normal row
@@ -84,7 +85,7 @@ async function sendOutsourceOrderMail(orders = []) {
         const totalRow = `<tr>
           <td style="${tt}" colspan="8"><b>Total Qty</b></td>
           <td style="${tt};text-align:right"><b>${esc(sum)}</b>${wasteNote}</td>
-          <td style="${tt}" colspan="10"></td>
+          <td style="${tt}" colspan="11"></td>
         </tr>`;
 
         return splitRows + totalRow;
@@ -101,7 +102,7 @@ async function sendOutsourceOrderMail(orders = []) {
           <th style="${th}">Quantity</th><th style="${th}">GSM</th><th style="${th}">Close size</th>
           <th style="${th}">Colour</th><th style="${th}">Lamination</th><th style="${th}">Finish</th>
           <th style="${th}">Specification</th><th style="${th}">Sample Type</th>
-          <th style="${th}">Order Nature</th><th style="${th}">Processed By</th><th style="${th}">Processed On</th>
+          <th style="${th}">Order Nature</th><th style="${th}">Processed By</th><th style="${th}">Processed On</th><th style="${th}">Additional Remarks</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
