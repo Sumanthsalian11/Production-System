@@ -72,6 +72,14 @@ async function buildTracking(opt = {}) {
     const woByOrder = new Map(wos.map((w) => [String(w.customerOrderId), w]));
     const woNums = wos.map((w) => w.efiWoNumber);
 
+    const prodQtyRows = woNums.length
+      ? await ProductionReal.aggregate([
+          { $match: { workOrder: { $in: woNums }, machineStatus: "PRODUCTION" } },
+          { $group: { _id: "$workOrder", qty: { $sum: "$productionQty" } } },
+        ]).allowDiskUse(true)
+      : [];
+    const prodQtyByWo = new Map(prodQtyRows.map((r) => [r._id, r.qty]));
+
     // 4. production per work order + activity
     const prodRows = woNums.length
       ? await ProductionReal.aggregate([
@@ -239,6 +247,8 @@ async function buildTracking(opt = {}) {
         productCode: item.productCode || order?.productCode || "",
         qty: indent && order && order.indentNo !== indent.indentNo ? Number(item.quantity) || orderQty : orderQty,
         woNo: wo ? wo.efiWoNumber : null,
+        productionQty: wo ? Number(prodQtyByWo.get(wo.efiWoNumber)) || 0 : 0,
+        dispatchedQty: Number(dsp?.qty) || 0,
         createdAt: indent ? indent.createdAt : order?.createdAt,
         current: cur ? cur.label : "Completed",
         stages,

@@ -1452,9 +1452,43 @@ const PAGE_SIZE = 30;
       return;
     }
 
+    let trackingByRef = {};
+    try {
+      const trackingBatches = [];
+      for (let i = 0; i < allRows.length; i += 150) {
+        const rows = allRows.slice(i, i + 150);
+        trackingBatches.push({
+          indentNos: [...new Set(rows.map((order) => order.indentNo).filter(Boolean))].join(","),
+          directIds: rows.filter((order) => !order.indentNo).map((order) => order._id).join(",")
+        });
+      }
+      const trackingResponses = await Promise.all(
+        trackingBatches.map((params) =>
+          axios.get(`${BASE_URL}/api/tracking`, {
+            headers: { Authorization: `Bearer ${token}` },
+            params
+          })
+        )
+      );
+      trackingResponses.forEach((response) => {
+        (response.data || []).forEach((row) => { trackingByRef[String(row.ref)] = row; });
+      });
+    } catch {
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: "Could not fetch planner, production, and dispatch details"
+      });
+      return;
+    }
+
     const data = allRows.map((order) => ({
       "PO Number": order.purchaseOrderNo,
       "Ticket Number": order.ticketNo,
+      "Indent No": order.indentNo || "",
+      "WO Order Number": trackingByRef[String(order.indentNo || order.ticketNo || order.purchaseOrderNo || order._id)]?.woNo || "",
+      "Production Qty": trackingByRef[String(order.indentNo || order.ticketNo || order.purchaseOrderNo || order._id)]?.productionQty || 0,
+      "Dispatched Qty": trackingByRef[String(order.indentNo || order.ticketNo || order.purchaseOrderNo || order._id)]?.dispatchedQty || 0,
       "PO Date": new Date(order.poDate).toLocaleDateString(),
       "Expected Date": order.expectedDeliveryDate
         ? new Date(order.expectedDeliveryDate).toLocaleDateString()
@@ -5332,12 +5366,13 @@ const PAGE_SIZE = 30;
             >
               <table
                 className="table table-striped table-bordered table-hover align-middle text-center mb-0 small"
-                style={{ minWidth: "2450px" }}
+                style={{ minWidth: "2500px" }}
               >
                 <thead className="table-dark sticky-top">
                   <tr>
                     <th>Chat</th>
                     <th>Ticket No</th>
+                    <th>Indent No</th>
                     <th>PO No</th>
                     <th>Order Date</th>
                     <th>Expected Date</th>
@@ -5373,7 +5408,7 @@ const PAGE_SIZE = 30;
                 <tbody>
                   {savedOrdersForTable.length === 0 ? (
                     <tr>
-                      <td colSpan="31" className="p-4 text-center text-muted">
+                      <td colSpan="32" className="p-4 text-center text-muted">
                         No customer orders to display. Planner-rejected artwork is listed under Artwork Reviews above.
                       </td>
                     </tr>
@@ -5392,6 +5427,7 @@ const PAGE_SIZE = 30;
                           </button>
                         </td>
                         <td className="fw-bold">{order.ticketNo || "-"}</td>
+                        <td className="fw-bold">{order.indentNo || "-"}</td>
                         <td className="fw-bold text-primary">
                           {order.purchaseOrderNo || "-"}
                         </td>
