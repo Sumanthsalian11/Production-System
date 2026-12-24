@@ -730,9 +730,9 @@ const COLUMN_MAP = {
   noOfBoxes: ["noofboxes", "boxes"]
 };
 
-const downloadTemplate = () => {
+const downloadTemplate = (isOutsource = false) => {
   const headers = [
-    "WO", "Dispatch Qty", "Extra Qty", "Dispatch Date", "Expected",
+    isOutsource ? "Ticket ID" : "WO", "Dispatch Qty", "Extra Qty", "Dispatch Date", "Expected",
     "Courier", "Vehicle No", "Invoice No", "Invoice Date", "Location", "Address", "Remarks",
     "No. of Packets", "No. of Boxes"
   ];
@@ -740,7 +740,10 @@ const downloadTemplate = () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Dispatch");
   const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-  saveAs(new Blob([buf], { type: "application/octet-stream" }), "DispatchImportTemplate.xlsx");
+  saveAs(
+    new Blob([buf], { type: "application/octet-stream" }),
+    isOutsource ? "OutsourceDispatchImportTemplate.xlsx" : "DispatchImportTemplate.xlsx"
+  );
 };
 
 const handleImportExcel = async (e) => {
@@ -1774,6 +1777,30 @@ Export Excel
   onClick={() => document.getElementById("dm-import-input").click()}
 >
   Import Excel
+</button>
+
+<input
+  id="dm-outsource-import-input"
+  type="file"
+  accept=".xlsx,.xls"
+  style={{ display: "none" }}
+  onChange={handleImportExcel}
+/>
+
+<button
+  type="button"
+  className="push-btn-3d push-btn-teal"
+  onClick={() => document.getElementById("dm-outsource-import-input").click()}
+>
+  Import Outsource Excel
+</button>
+
+<button
+  type="button"
+  className="push-btn-3d push-btn-gray"
+  onClick={() => downloadTemplate(true)}
+>
+  Outsource Template
 </button>
 
 

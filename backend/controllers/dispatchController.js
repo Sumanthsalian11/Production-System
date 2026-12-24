@@ -464,11 +464,6 @@ exports.bulkImportDispatch = async (req, res) => {
         const extraQty = Number(r.extraQty || 0);
         if (isNaN(extraQty) || extraQty < 0) throw new Error("Extra Qty is invalid");
 
-        const safe = /^[a-zA-Z0-9\s.,]*$/;
-        for (const f of ["trackingNumber", "deliveryAddress", "remarks", "invoiceNo"]) {
-          if (!safe.test(r[f] || "")) throw new Error(`Special characters not allowed in ${f}`);
-        }
-
         // ---- duplicate check ----
         const dup = await Dispatch.findOne({
           ...c.filter,
