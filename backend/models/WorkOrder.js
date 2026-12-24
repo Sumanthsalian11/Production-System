@@ -38,6 +38,7 @@ const workOrderSchema = new mongoose.Schema(
 
     machines: [
       {
+        rowIndex: { type: Number },
         activityId: { type: mongoose.Schema.Types.ObjectId, ref: "ActivityMaster", required: true },
         machineId: { type: mongoose.Schema.Types.ObjectId, ref: "MachineMaster", required: true },
         inches: { type: String },

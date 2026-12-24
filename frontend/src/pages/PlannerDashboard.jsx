@@ -1043,12 +1043,30 @@ const getPdfRemarks = (wo) => {
     const machinesArr = wo.machines || [];
     const materialsArr = wo.materials || [];
     const hasRowIndex = materialsArr.some(m => m.rowIndex !== undefined && m.rowIndex !== null);
-    const rowCount = Math.max(machinesArr.length, hasRowIndex ? 1 : materialsArr.length, 1);
+    const hasMachineRowIndex = machinesArr.some(m => m.rowIndex !== undefined && m.rowIndex !== null);
+    const singleMaterialGroup = machinesArr.length > 0 && (
+      (hasRowIndex && new Set(materialsArr.map(m => Number(m.rowIndex)).filter(Number.isFinite)).size === 1) ||
+      (!hasRowIndex && materialsArr.length === 1)
+    );
+    const machineRowCount = hasMachineRowIndex
+      ? (singleMaterialGroup ? 1 : Math.max(...machinesArr.map((m, i) => Number.isInteger(Number(m.rowIndex)) ? Number(m.rowIndex) + 1 : i + 1), 1))
+      : singleMaterialGroup ? 1 : machinesArr.length;
+    const materialRowCount = hasRowIndex
+      ? (singleMaterialGroup ? 1 : Math.max(...materialsArr.map(m => Number(m.rowIndex) + 1), 1))
+      : materialsArr.length;
+    const rowCount = Math.max(machineRowCount, materialRowCount, 1);
 
     setWorkRows(
       Array.from({ length: rowCount }, (_, i) => {
-        const pair = machinesArr[i] || {};
-        const mats = hasRowIndex
+        const rowPairs = singleMaterialGroup
+          ? (i === 0 ? machinesArr : [])
+          : hasMachineRowIndex
+          ? machinesArr.filter((m, machineIndex) => Number.isInteger(Number(m.rowIndex)) ? Number(m.rowIndex) === i : machineIndex === i)
+          : [machinesArr[i]].filter(Boolean);
+        const pair = rowPairs[0] || {};
+        const mats = singleMaterialGroup
+          ? materialsArr
+          : hasRowIndex
           ? materialsArr.filter(m => m.rowIndex === i)
           : [materialsArr[i] || {}];
         const mat = mats[0] || {};
@@ -1071,6 +1089,17 @@ const getPdfRemarks = (wo) => {
           isPerfecting: pair.isPerfecting || false,
           pages: pair.pages || "",
           component: pair.component || "",
+          additionalPairs: rowPairs.slice(1).map(extraPair => ({
+            activityId: extraPair.activityId?._id || extraPair.activityId || "",
+            machineId: extraPair.machineId?._id || extraPair.machineId || "",
+            inches: extraPair.inches || "",
+            slitNumber: extraPair.slitNumber || "",
+            UPS: extraPair.UPS || "",
+            isBooklet: extraPair.isBooklet || false,
+            isPerfecting: extraPair.isPerfecting || false,
+            pages: extraPair.pages || "",
+            component: extraPair.component || ""
+          })),
           materialCode: mat.materialCode != null ? String(mat.materialCode) : "",
           materialDescription: mat.materialDescription || "",
           materialGroupDescription: mat.materialGroupDescription || "",
@@ -1361,6 +1390,37 @@ const getPdfRemarks = (wo) => {
     setShowRowModal(true);
   };
 
+  const addActivityMachineFromRowModal = () => {
+    setWorkRows(prev => prev.map((row, index) => index === editingRowIndex
+      ? { ...row, additionalPairs: [...(row.additionalPairs || []), { activityId: "", machineId: "", UPS: "", inches: "", slitNumber: "", isBooklet: false, isPerfecting: false, pages: "", component: "" }] }
+      : row));
+  };
+
+  const updateAdditionalPair = (rowIndex, pairIndex, field, value) => {
+    if (field === "UPS" && !/^[0-9]{0,2}$/.test(value)) {
+      showAlert("UPS must be up to 2 digits only");
+      return;
+    }
+    setWorkRows(prev => prev.map((row, index) => {
+      if (index !== rowIndex) return row;
+      const pairs = [...(row.additionalPairs || [])];
+      const pair = { ...pairs[pairIndex], [field]: value };
+      if (field === "activityId") {
+        pair.machineId = "";
+        pair.UPS = "";
+        pair.inches = "";
+        pair.slitNumber = "";
+        pair.isPerfecting = false;
+      }
+      if (field === "machineId") {
+        const machine = machines.find(item => String(item._id) === String(value));
+        pair.UPS = machine?.ups ? String(machine.ups) : "";
+      }
+      pairs[pairIndex] = pair;
+      return { ...row, additionalPairs: pairs };
+    }));
+  };
+
   const openEditRowModal = (index) => {
     setEditingRowIndex(index);
     setIsNewRow(false);
@@ -1631,6 +1691,25 @@ const getPdfRemarks = (wo) => {
         return;
       }
 
+      for (const pair of (row.additionalPairs || [])) {
+        if (!pair.activityId || !pair.machineId || !pair.UPS || Number(pair.UPS) <= 0) {
+          showAlert("Activity, machine and UPS are required for every added pair");
+          return;
+        }
+        if (isOffsetActivity(pair.activityId) && !pair.inches) {
+          showAlert("Inches is required for every added Offset activity");
+          return;
+        }
+        if (isSheetfedActivity(pair.activityId) && !pair.slitNumber) {
+          showAlert("Slit Number is required for every added Sheetfed activity");
+          return;
+        }
+        if (pair.isBooklet && !pair.pages) {
+          showAlert("Pages is required when Booklet is checked for an added pair");
+          return;
+        }
+      }
+
       if (!skipMaterialCheck) {
         if (!String(row.materialCode ?? "").trim()) {
           showAlert("Material Code is required");
@@ -1721,22 +1800,27 @@ const getPdfRemarks = (wo) => {
             ? planningUserEdit
             : undefined,
 
-        machines: confirmedRows.map((row) => {
+        machines: confirmedRows.flatMap((row) => {
           const i = workRows.indexOf(row);
-          return {
-            activityId: row.activityId || null,
-            machineId: row.machineId || null,
-            inches: isOffsetActivity(row.activityId) ? row.inches : "",
-            slitNumber: isSheetfedActivity(row.activityId) ? row.slitNumber : "",
-            UPS: Number(row.UPS) || 0,
-            isBooklet: row.isBooklet || false,
-            isPerfecting: row.isPerfecting || false,
-            pages: Number(row.pages) || 0,
-            component: row.component || "",
-            impFront: rowImpressions[i]?.impFront || 0,
-            impBack: rowImpressions[i]?.impBack || 0,
-            totalImp: rowImpressions[i]?.totalImp || 0
-          };
+          const machinePayload = (pair, impressions) => ({
+            rowIndex: i,
+            activityId: pair.activityId || null,
+            machineId: pair.machineId || null,
+            inches: isOffsetActivity(pair.activityId) ? pair.inches : "",
+            slitNumber: isSheetfedActivity(pair.activityId) ? pair.slitNumber : "",
+            UPS: Number(pair.UPS) || 0,
+            isBooklet: pair.isBooklet || false,
+            isPerfecting: pair.isPerfecting || false,
+            pages: Number(pair.pages) || 0,
+            component: pair.component || "",
+            impFront: impressions?.impFront || 0,
+            impBack: impressions?.impBack || 0,
+            totalImp: impressions?.totalImp || 0
+          });
+          return [
+            machinePayload(row, rowImpressions[i]),
+            ...(row.additionalPairs || []).map(pair => machinePayload(pair, computeRowImpression(pair)))
+          ];
         })
       };
 
@@ -4987,30 +5071,24 @@ const getPdfRemarks = (wo) => {
                           <tbody>
                             {workRows.map((row, index) => {
                               if (row.isDraft) return null;
-                              const act = activities.find(a => a._id === row.activityId);
-                              const mac = machines.find(m => m._id === row.machineId);
-                              const imp = rowImpressions[index] || { impFront: 0, impBack: 0, totalImp: 0 };
+                              const activityPairs = [row, ...(row.additionalPairs || [])];
+                              const pairNames = (field, lookup) => activityPairs.map(pair => {
+                                const item = lookup.find(x => String(x._id) === String(pair[field]));
+                                return item?.[field === "activityId" ? "activityName" : "machineName"] || "-";
+                              }).join(", ");
+                              const pairImpressions = [rowImpressions[index] || { impFront: 0, impBack: 0, totalImp: 0 }, ...(row.additionalPairs || []).map(computeRowImpression)];
+                              const pairValues = getter => activityPairs.map(getter).join(", ");
                               return (
                                 <tr key={index}>
-                                  <td style={{ fontWeight: 600 }}>{act?.activityName || "-"}</td>
-                                  <td>{mac?.machineName || "-"}</td>
-                                  <td>{row.inches || row.slitNumber || "-"}</td>
-                                  <td className="wo-accent">{row.UPS || "-"}</td>
+                                  <td style={{ fontWeight: 600 }}>{pairNames("activityId", activities)}</td>
+                                  <td>{pairNames("machineId", machines)}</td>
+                                  <td>{pairValues(pair => pair.inches || pair.slitNumber || "-")}</td>
+                                  <td className="wo-accent">{pairValues(pair => pair.UPS || "-")}</td>
                                   <td>
-                                    {row.isBooklet ? (
-                                      <span className="wo-chip">{row.pages || 0} pgs</span>
-                                    ) : (
-                                      <span className="wo-muted">No</span>
-                                    )}
+                                    {pairValues(pair => pair.isBooklet ? `${pair.pages || 0} pgs` : "No")}
                                   </td>
-                                  <td>{row.component || "-"}</td>
-                                  <td>
-                                    {row.isPerfecting ? (
-                                      <span className="wo-chip wo-chip-green">Yes</span>
-                                    ) : (
-                                      <span className="wo-muted">No</span>
-                                    )}
-                                  </td>
+                                  <td>{pairValues(pair => pair.component || "-")}</td>
+                                  <td>{pairValues(pair => pair.isPerfecting ? "Yes" : "No")}</td>
                                   {!(selectedOrder?.isPrinting && selectedOrder?.workorder2) && (
                                     <>
                                       <td className="wo-accent" style={{ fontWeight: 600 }}>{[row.materialCode, ...(row.extraMaterials || []).map(m => m.materialCode)].filter(Boolean).join(", ") || "-"}</td>
@@ -5021,9 +5099,9 @@ const getPdfRemarks = (wo) => {
                                       <td style={{ fontWeight: 600 }}>{[row.paperQty, ...(row.extraMaterials || []).map(m => m.paperQty)].filter(Boolean).join(", ") || "-"}</td>
                                     </>
                                   )}
-                                  <td className="wo-good">{imp.impFront}</td>
-                                  <td className="wo-good">{imp.impBack}</td>
-                                  <td className="wo-accent" style={{ fontWeight: 700 }}>{imp.totalImp}</td>
+                                  <td className="wo-good">{pairImpressions.map(imp => imp.impFront).join(", ")}</td>
+                                  <td className="wo-good">{pairImpressions.map(imp => imp.impBack).join(", ")}</td>
+                                  <td className="wo-accent" style={{ fontWeight: 700 }}>{pairImpressions.map(imp => imp.totalImp).join(", ")}</td>
                                   <td>
                                     <div className="d-inline-flex gap-1">
                                       <button
@@ -5150,6 +5228,13 @@ const getPdfRemarks = (wo) => {
                     <div className="wo-panel">
                       <div className="wo-panel-head">
                         <span className="wo-panel-title">Activity &amp; machine</span>
+                        <button
+                          type="button"
+                          className="wo-btn wo-btn-xs wo-btn-soft"
+                          onClick={addActivityMachineFromRowModal}
+                        >
+                          <Icons.Plus /> Activity &amp; machine
+                        </button>
                       </div>
                       <div className="wo-modal-grid">
                         <PoField
@@ -5306,6 +5391,75 @@ const getPdfRemarks = (wo) => {
                           </>
                         )}
                       </div>
+                      {(r.additionalPairs || []).map((pair, pairIndex) => {
+                        const pairOffset = isOffsetActivity(pair.activityId);
+                        const pairSheetfed = isSheetfedActivity(pair.activityId);
+                        return (
+                          <div key={pairIndex} style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed var(--field-line)" }}>
+                            <div className="wo-modal-grid">
+                              <PoField className="wo-field s2" icon="bi-diagram-3" label={`Activity ${pairIndex + 2}`} required alwaysFloat caret>
+                                <select className="po-input" value={pair.activityId} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "activityId", e.target.value)}>
+                                  <option value="">Select activity</option>
+                                  {activities.map(a => <option key={a._id} value={a._id}>{a.activityName}</option>)}
+                                </select>
+                              </PoField>
+                              <PoField className="wo-field s2" icon="bi-cpu" label="Machine" required alwaysFloat caret>
+                                <select className="po-input" value={pair.machineId} disabled={!pair.activityId} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "machineId", e.target.value)}>
+                                  <option value="">Select machine</option>
+                                  {filteredMachinesForPair(pair.activityId).map(m => <option key={m._id} value={m._id}>{m.machineName}</option>)}
+                                </select>
+                              </PoField>
+                              <PoField className="wo-field s2" icon="bi-grid-3x3-gap" label="UPS" required filled={has(pair.UPS)}>
+                                <input className="po-input" value={pair.UPS} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "UPS", e.target.value)} />
+                              </PoField>
+                              {pairOffset && <PoField className="wo-field s2" icon="bi-rulers" label="Inches" required filled={has(pair.inches)}>
+                                <input className="po-input" value={pair.inches} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "inches", e.target.value)} />
+                              </PoField>}
+                              {pairSheetfed && <PoField className="wo-field s2" icon="bi-scissors" label="Slit Number" required filled={has(pair.slitNumber)}>
+                                <input className="po-input" value={pair.slitNumber} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "slitNumber", e.target.value)} />
+                              </PoField>}
+                              {pairSheetfed && <div className="wo-field s2">
+                                <label className="wo-check" htmlFor={`pairPerfecting-${editingRowIndex}-${pairIndex}`}>
+                                  <input id={`pairPerfecting-${editingRowIndex}-${pairIndex}`} type="checkbox" checked={!!pair.isPerfecting} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "isPerfecting", e.target.checked)} />
+                                  Perfecting
+                                </label>
+                              </div>}
+                              <div className="wo-field s2">
+                                <label className="wo-check" htmlFor={`pairBooklet-${editingRowIndex}-${pairIndex}`}>
+                                  <input id={`pairBooklet-${editingRowIndex}-${pairIndex}`} type="checkbox" checked={!!pair.isBooklet} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "isBooklet", e.target.checked)} />
+                                  Booklet
+                                </label>
+                              </div>
+                              {pair.isBooklet && <>
+                                <PoField className="wo-field s2" icon="bi-file-earmark-text" label="Pages" required filled={has(pair.pages)}>
+                                  <input className="po-input" value={pair.pages} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "pages", e.target.value)} />
+                                </PoField>
+                                <PoField className="wo-field s2" icon="bi-puzzle" label="Component" filled={has(pair.component)}>
+                                  <input className="po-input" value={pair.component} onChange={e => updateAdditionalPair(editingRowIndex, pairIndex, "component", e.target.value)} />
+                                </PoField>
+                              </>}
+                              <div className="wo-field s2">
+                                <button type="button" className="wo-btn wo-btn-xs wo-btn-danger" onClick={() => setWorkRows(prev => prev.map((row, index) => index === editingRowIndex ? { ...row, additionalPairs: row.additionalPairs.filter((_, i) => i !== pairIndex) } : row))}>Remove</button>
+                              </div>
+                            </div>
+                            {(() => {
+                              const pairImp = computeRowImpression(pair);
+                              const pairActivityName = activities.find(a => String(a._id) === String(pair.activityId))?.activityName || `Activity ${pairIndex + 2}`;
+                              const pairMachineName = machines.find(m => String(m._id) === String(pair.machineId))?.machineName || "Select machine";
+                              return (
+                                <div style={{ marginTop: 10 }}>
+                                  <div className="wo-panel-note" style={{ marginBottom: 6 }}>Impressions · {pairActivityName} / {pairMachineName}</div>
+                                  <div className="wo-info-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+                                    <div className="wo-info"><span>Imp front</span><b className="wo-good">{pairImp.impFront}</b></div>
+                                    <div className="wo-info"><span>Imp back</span><b className="wo-good">{pairImp.impBack}</b></div>
+                                    <div className="wo-info"><span>Total imp</span><b className="wo-accent">{pairImp.totalImp}</b></div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Step 2 */}
@@ -5475,7 +5629,7 @@ const getPdfRemarks = (wo) => {
                     {/* Step 3 */}
                     <div className="wo-panel">
                       <div className="wo-panel-head">
-                        <span className="wo-panel-title">Impressions</span>
+                        <span className="wo-panel-title">Impressions · {activities.find(a => String(a._id) === String(r.activityId))?.activityName || "Activity"} / {machines.find(m => String(m._id) === String(r.machineId))?.machineName || "Machine"}</span>
                         <span className="wo-panel-note">Auto-calculated</span>
                       </div>
                       <div className="wo-modal-grid">
