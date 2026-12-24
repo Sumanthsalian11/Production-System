@@ -9,10 +9,9 @@ const SapRuleSchema = new mongoose.Schema(
     fr: { type: String, default: "" },
     to: { type: String, default: "" },
     st: { type: String, default: "" },
-    rows: {
-      type: [{ _id: false, mt: String, fr: String, to: String, st: String, pc: String }],
-      default: [],
-    },
+    columns: { type: [{ _id: false, key: String, label: String }], default: [] },
+    hiddenColumns: { type: [String], default: [] },
+    rows: { type: [mongoose.Schema.Types.Mixed], default: [] },
     order: { type: Number, default: 0 },
   },
   { timestamps: true, collection: "sap_rules" }

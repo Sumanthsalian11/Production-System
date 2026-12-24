@@ -96,10 +96,14 @@ const cleanMapRows = (rows) =>
 
 const cleanCriteriaRows = (rows) =>
   Array.isArray(rows)
-    ? rows.map((row) => ({ mt: String(row.mt || ""), fr: String(row.fr || ""), to: String(row.to || ""), st: String(row.st || ""), pc: String(row.pc || "") }))
+    ? rows.map((row) => Object.fromEntries(Object.entries(row || {}).map(([key, value]) => [key, String(value || "")]).filter(([key]) => /^[a-z][a-z0-9_]{0,39}$/i.test(key))))
     : [];
+const cleanRuleColumns = (columns) => (Array.isArray(columns) ? columns : [])
+  .map(column => ({ key: String(column?.key || '').trim(), label: String(column?.label || '').trim().slice(0, 80) }))
+  .filter(column => /^[a-z][a-z0-9_]{0,39}$/i.test(column.key) && column.label);
+const cleanHiddenColumns = (columns) => (Array.isArray(columns) ? columns : []).filter(key => ['mt', 'fr', 'to', 'st'].includes(key));
 
-const ruleOut = (r) => ({ key: r.key, name: r.name, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", rows: r.rows || [] });
+const ruleOut = (r) => ({ key: r.key, name: r.name, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", columns: cleanRuleColumns(r.columns), hiddenColumns: cleanHiddenColumns(r.hiddenColumns), rows: r.rows || [] });
 
 // engine shape (the report engine reads the same field names the old SQL rows had)
 const ruleToEngine = (r) => {
@@ -141,7 +145,7 @@ async function importConfig(cfg) {
   for (const [i, r] of cfg.rules.entries()) {
     await SapRule.updateOne(
       { key: r.key },
-      { $set: { name: r.name || r.key, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", rows: cleanCriteriaRows(r.rows), order: i } },
+      { $set: { name: r.name || r.key, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", columns: cleanRuleColumns(r.columns), hiddenColumns: cleanHiddenColumns(r.hiddenColumns), rows: cleanCriteriaRows(r.rows), order: i } },
       { upsert: true }
     );
   }
@@ -333,7 +337,7 @@ function cleanRules(input) {
   return input.map((r, i) => ({
     key: String(r.key || "").trim(), name: String(r.name || "").trim(),
     mt: String(r.mt || ""), fr: String(r.fr || ""), to: String(r.to || ""), st: String(r.st || ""),
-    rows: cleanCriteriaRows(r.rows), order: i,
+    columns: cleanRuleColumns(r.columns), hiddenColumns: cleanHiddenColumns(r.hiddenColumns), rows: cleanCriteriaRows(r.rows), order: i,
   }));
 }
 
@@ -342,13 +346,13 @@ router.put("/rules", ah(async (req, res) => {
   if (clean.some((r) => !/^[a-z0-9_-]{2,64}$/i.test(r.key) || !r.name)) throw httpError(400, "Each rule needs a valid key and name");
   if (clean.some((r) => !BUILT_IN.includes(r.key) && RESERVED.includes(r.key.toLowerCase()))) throw httpError(400, "That key is reserved for report calculations");
   if (new Set(clean.map((r) => r.key)).size !== clean.length) throw httpError(400, "Rule keys must be unique");
-  if (clean.some((r) => !BUILT_IN.includes(r.key) && ![...r.rows.flatMap((row) => [row.mt, row.fr, row.to, row.st, row.pc]), r.mt, r.fr, r.to, r.st].some((v) => v.trim()))) {
+  if (clean.some((r) => !BUILT_IN.includes(r.key) && ![...r.rows.flatMap((row) => Object.values(row)), r.mt, r.fr, r.to, r.st].some((v) => v.trim()))) {
     throw httpError(400, "Each new movement rule needs at least one matching value");
   }
   await SapRule.deleteMany({ key: { $nin: clean.map((r) => r.key) } });
   for (const r of clean) {
     const first = r.rows[0] || { mt: r.mt, fr: r.fr, to: r.to, st: r.st };
-    await SapRule.updateOne({ key: r.key }, { $set: { name: r.name, mt: first.mt, fr: first.fr, to: first.to, st: first.st, rows: r.rows, order: r.order } }, { upsert: true });
+    await SapRule.updateOne({ key: r.key }, { $set: { name: r.name, mt: first.mt || "", fr: first.fr || "", to: first.to || "", st: first.st || "", columns: r.columns, hiddenColumns: r.hiddenColumns, rows: r.rows, order: r.order } }, { upsert: true });
   }
   await audit(req, "UPDATE_RULES", `${clean.length} rules saved`);
   res.json({ ok: true });
@@ -375,7 +379,7 @@ router.put("/rules/template/:id", ah(async (req, res) => {
   const stored = rules.map((r) => ({
     key: r.key, name: r.name,
     mt: r.rows[0]?.mt ?? r.mt, fr: r.rows[0]?.fr ?? r.fr, to: r.rows[0]?.to ?? r.to, st: r.rows[0]?.st ?? r.st,
-    rows: r.rows,
+    columns: r.columns, hiddenColumns: r.hiddenColumns, rows: r.rows,
   }));
   await SapTemplate.updateOne({ _id: id }, { $set: { ruleSet: stored, ruleSetAt: new Date() } });
   await audit(req, "UPDATE_TEMPLATE_RULES", `Template ${req.params.id}: ${rules.length} rules`);

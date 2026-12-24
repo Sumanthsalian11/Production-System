@@ -85,10 +85,14 @@ const cleanMapRows = (rows) =>
 
 const cleanCriteriaRows = (rows) =>
   Array.isArray(rows)
-    ? rows.map((row) => ({ mt: String(row.mt || ""), fr: String(row.fr || ""), to: String(row.to || ""), st: String(row.st || ""), pc: String(row.pc || "") }))
+    ? rows.map((row) => Object.fromEntries(Object.entries(row || {}).map(([key, value]) => [key, String(value || "")]).filter(([key]) => /^[a-z][a-z0-9_]{0,39}$/i.test(key))))
     : [];
+const cleanRuleColumns = (columns) => (Array.isArray(columns) ? columns : [])
+  .map(column => ({ key: String(column?.key || '').trim(), label: String(column?.label || '').trim().slice(0, 80) }))
+  .filter(column => /^[a-z][a-z0-9_]{0,39}$/i.test(column.key) && column.label);
+const cleanHiddenColumns = (columns) => (Array.isArray(columns) ? columns : []).filter(key => ['mt', 'fr', 'to', 'st'].includes(key));
 
-const ruleOut = (r) => ({ key: r.key, name: r.name, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", rows: r.rows || [] });
+const ruleOut = (r) => ({ key: r.key, name: r.name, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", columns: cleanRuleColumns(r.columns), hiddenColumns: cleanHiddenColumns(r.hiddenColumns), rows: r.rows || [] });
 
 // engine shape (the report engine reads the same field names the old SQL rows had)
 const ruleToEngine = (r) => {
@@ -130,7 +134,7 @@ async function importConfig(cfg) {
   for (const [i, r] of cfg.rules.entries()) {
     await SapRule.updateOne(
       { key: r.key },
-      { $set: { name: r.name || r.key, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", rows: cleanCriteriaRows(r.rows), order: i } },
+      { $set: { name: r.name || r.key, mt: r.mt || "", fr: r.fr || "", to: r.to || "", st: r.st || "", columns: cleanRuleColumns(r.columns), hiddenColumns: cleanHiddenColumns(r.hiddenColumns), rows: cleanCriteriaRows(r.rows), order: i } },
       { upsert: true }
     );
   }
@@ -165,11 +169,15 @@ function classify(r, R, o) {
   let f = r.fr, t = r.to;
   if (o.flip && r.mt.includes('reversal')) [f, t] = [t, f];
   for (const x of R) {
-    const activeRows = x.rows.filter(row => row.mt.length || row.fr.length || row.to.length || row.st.length || row.pc.length);
+    const activeRows = x.rows.filter(row => Object.values(row).some(value => String(value || '').length));
     if (activeRows.length) {
-      if (activeRows.some(row => row.mt.includes(r.mt) && (!row.st.length || row.st.includes(r.st)) &&
-          (!row.fr.length || row.fr.includes(f)) && (!row.to.length || row.to.includes(t)) &&
-          (!row.pc.length || row.pc.includes(r.pc)))) return x.k;
+      if (activeRows.some(row => Object.entries(row).every(([key, value]) => {
+        value = String(value || '');
+        if (!value) return true;
+        const actual = ({ mt: r.mt, st: r.st, fr: f, to: t, pc: r.pc })[key] ?? r.x?.[key] ?? '';
+        if (['mt', 'st', 'fr', 'to', 'pc'].includes(key)) return value.toLowerCase().includes(actual);
+        return value.split(/\r?\n/).some(item => item.trim() && actual.includes(item.trim().toLowerCase()));
+      }))) return x.k;
       continue;
     }
     if (x.mt.includes(r.mt) && (!x.st.length || x.st.includes(r.st)) &&
@@ -183,7 +191,7 @@ async function aggregate({ user, dataset, tpl, mapRows, cfg, to }) {
   const o = cfg.o;
   const R = cfg.rules.map(x => ({
     k: x.key, mt: lst(x.movement_types), fr: lst(x.from_locations), to: lst(x.to_locations), st: lst(x.stock_types),
-    rows: (x.criteria_rows || []).map(row => ({ mt: lst(row.mt), fr: lst(row.fr), to: lst(row.to), st: lst(row.st), pc: lst(row.pc) }))
+    rows: (x.criteria_rows || []).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value || '').toLowerCase()])))
   }));
   const cs = lst(o.closeSt);
 
@@ -216,13 +224,13 @@ async function aggregate({ user, dataset, tpl, mapRows, cfg, to }) {
   const grouped = await SapMovement.aggregate([
     { $match: match },
     { $group: {
-        _id: { d: '$d', de: '$de', pc: '$pc', mt: '$mt', st: '$st', fr: '$fr', to: '$to' },
+        _id: { d: '$d', de: '$de', pc: '$pc', mt: '$mt', st: '$st', fr: '$fr', to: '$to', x: '$x' },
         cd: { $min: '$cd' }, q: { $sum: '$q' }, n: { $sum: 1 }
     } }
   ]).allowDiskUse(true);
   const rows = grouped.map(g => ({
     d: g._id.d, desc_n: g._id.de, product_category_n: g._id.pc, card_desc: g.cd,
-    mt_n: g._id.mt, st_n: g._id.st, from_n: g._id.fr, to_n: g._id.to, qty: g.q, cnt: g.n
+    mt_n: g._id.mt, st_n: g._id.st, from_n: g._id.fr, to_n: g._id.to, extra: g._id.x || {}, qty: g.q, cnt: g.n
   }));
 
   const D = {}, un = {}, unMov = [];
@@ -235,7 +243,7 @@ async function aggregate({ user, dataset, tpl, mapRows, cfg, to }) {
     }
     const q = Number(r.qty) || 0;
     const inC = cs.includes(r.st_n);
-    const c = classify({ mt: r.mt_n, st: r.st_n, pc: r.product_category_n, fr: r.from_n, to: r.to_n }, R, o);
+    const c = classify({ mt: r.mt_n, st: r.st_n, pc: r.product_category_n, fr: r.from_n, to: r.to_n, x: r.extra }, R, o);
     const b = ((D[r.d] ??= {})[v.id] ??= Object.fromEntries([...'rc dg wa tr ot'.split(' '), ...cfg.rules.map(x => x.key), 'NET'].map(k => [k, 0])));
     if (c !== 'ot' || inC) b[c] = (b[c] || 0) + q;
     if (c === 'ot' && inC && q !== 0) {

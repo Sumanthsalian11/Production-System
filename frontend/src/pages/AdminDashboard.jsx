@@ -604,7 +604,7 @@ function SapLogicPanel({ token, showAlert, askConfirm, normalMode = false }) {
         : rule.criteria_rows?.length
         ? rule.criteria_rows
         : [{ mt: rule.mt || "", fr: rule.fr || "", to: rule.to || "", st: rule.st || "" }];
-      return { ...rule, rows: criteria };
+      return { ...rule, columns: rule.columns || [], hiddenColumns: rule.hiddenColumns || [], rows: criteria };
     });
 
   useEffect(() => {
@@ -719,14 +719,14 @@ function SapLogicPanel({ token, showAlert, askConfirm, normalMode = false }) {
 
   const addMovementRule = () => {
     const key = `rule_${Date.now()}`;
-    setRules([...rules, { key, name: "New Movement Rule", mt: "", fr: "", to: "", st: "", rows: [{ mt: "", fr: "", to: "", st: "", pc: "" }] }]);
+    setRules([...rules, { key, name: "New Movement Rule", mt: "", fr: "", to: "", st: "", columns: [], hiddenColumns: [], rows: [{ mt: "", fr: "", to: "", st: "", pc: "" }] }]);
     setSelectedRule(key);
   };
 
   const save = async () => {
     if (normalMode && !selectedTemplate) return showAlert("No Master Logic is available to edit");
     const builtIn = ["rc", "dg", "wa", "tr"];
-    if (rules.some((r) => !builtIn.includes(r.key) && !r.rows.some((row) => [row.mt, row.fr, row.to, row.st].some((v) => String(v || "").trim())))) {
+    if (rules.some((r) => !builtIn.includes(r.key) && !r.rows.some((row) => Object.values(row).some((v) => String(v || "").trim())))) {
       return showAlert("Add at least one matching value before saving a new movement rule");
     }
     try {
@@ -816,24 +816,38 @@ function SapLogicPanel({ token, showAlert, askConfirm, normalMode = false }) {
               <div style={{ padding: "0 16px 16px" }}>
                 <SapField label="Report category name"><input className="pro-input" value={r.name} onChange={(e) => setR(i, "name", e.target.value)} /></SapField>
                 <div style={{ ...sapScroll, maxHeight: 340, overflowX: "auto", marginTop: 12 }}>
-                  <table style={{ width: "100%", minWidth: 720, borderCollapse: "collapse" }}>
+                  <table style={{ width: "100%", minWidth: 720 + (r.columns || []).length * 190, borderCollapse: "collapse" }}>
                     <thead>
                       <tr>
-                        {["Movement Type Name", "From Location", "To Location", "Stock Type", ""].map((h, k) => <th key={k} style={sapTh}>{h}</th>)}
+                        {[{ key: "mt", label: "Movement Type Name" }, { key: "fr", label: "From Location" }, { key: "to", label: "To Location" }, { key: "st", label: "Stock Type" }, ...(r.columns || [])].filter(column => !(r.hiddenColumns || []).includes(column.key)).map((column) => (
+                          <th key={column.key} style={sapTh}>
+                            {column.label}
+                            <button type="button" className="pro-btn" style={{ marginLeft: 6, padding: "2px 6px" }} title={`Remove ${column.label} column`} onClick={() => {
+                              if (!window.confirm(`Remove the ${column.label} column? Its saved criteria values will be removed.`)) return;
+                              setRules(rules.map((item, x) => {
+                                if (x !== i) return item;
+                                const rows = item.rows.map(row => { const next = { ...row }; delete next[column.key]; return next; });
+                                if (column.key.startsWith("x_")) return { ...item, columns: item.columns.filter(c => c.key !== column.key), rows };
+                                return { ...item, hiddenColumns: [...new Set([...(item.hiddenColumns || []), column.key])], [column.key]: "", rows };
+                              }));
+                            }}>Remove</button>
+                          </th>
+                        ))}
+                        <th style={sapTh}></th>
                       </tr>
                     </thead>
                     <tbody>
                       {r.rows.map((row, rowIndex) => (
                         <tr key={`${r.key}-${rowIndex}`}>
-                          {["mt", "fr", "to", "st"].map((field, j) => (
-                            <td key={field} style={sapTd}>
+                          {[{ key: "mt", label: "Movement type" }, { key: "fr", label: "From location" }, { key: "to", label: "To location" }, { key: "st", label: "Stock type" }, ...(r.columns || [])].filter(column => !(r.hiddenColumns || []).includes(column.key)).map((column) => (
+                            <td key={column.key} style={sapTd}>
                               <textarea
                                 className="pro-input"
                                 rows={4}
                                 style={{ minWidth: 170 }}
-                                placeholder={["Movement type", "From location", "To location", "Stock type"][j]}
-                                value={row[field] || ""}
-                                onChange={(e) => setRuleRow(i, rowIndex, field, e.target.value)}
+                                placeholder={column.label}
+                                value={row[column.key] || ""}
+                                onChange={(e) => setRuleRow(i, rowIndex, column.key, e.target.value)}
                               />
                             </td>
                           ))}
@@ -846,6 +860,21 @@ function SapLogicPanel({ token, showAlert, askConfirm, normalMode = false }) {
                   </table>
                 </div>
                 <div style={{ ...sapRow, marginTop: 10 }}>
+                  {(r.hiddenColumns || []).map(key => ({ key, label: { mt: "Movement Type Name", fr: "From Location", to: "To Location", st: "Stock Type" }[key] })).filter(column => column.label).map(column => (
+                    <button key={column.key} className="pro-btn" onClick={() => setRules(rules.map((item, x) => x === i ? { ...item, hiddenColumns: (item.hiddenColumns || []).filter(field => field !== column.key), rows: item.rows.map(row => ({ ...row, [column.key]: "" })) } : item))}>+ Restore {column.label} Column</button>
+                  ))}
+                  <button className="pro-btn" onClick={() => {
+                    const label = window.prompt("Enter the exact SAP Excel header for this rule column:");
+                    if (!label?.trim()) return;
+                    const cleanLabel = label.trim();
+                    const keyBase = cleanLabel.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30) || "custom";
+                    if (["mt", "fr", "to", "st", "pc"].includes(keyBase) || r.columns.some(column => column.label.toLowerCase() === cleanLabel.toLowerCase())) return showAlert("That column already exists or uses a reserved field name.");
+                    const ruleSlug = r.key.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 14) || "rule";
+                    let key = `x_${ruleSlug}_${keyBase.slice(0, 20)}`;
+                    let suffix = 2;
+                    while (r.columns.some(column => column.key === key)) key = `x_${ruleSlug}_${keyBase.slice(0, 16)}_${suffix++}`;
+                    setRules(rules.map((item, x) => x === i ? { ...item, columns: [...(item.columns || []), { key, label: cleanLabel, custom: true }], rows: item.rows.map(row => ({ ...row, [key]: "" })) } : item));
+                  }}>+ Add Column</button>
                   <button className="pro-btn" onClick={() => setR(i, "rows", [...r.rows, { mt: "", fr: "", to: "", st: "", pc: "" }])}>+ Add New Row</button>
                   <button
                     className="pro-btn"

@@ -16,6 +16,7 @@ const SapMovementSchema = new mongoose.Schema(
     pc: { type: String, default: "" },
     fr: { type: String, default: "" },
     to: { type: String, default: "" },
+    x: { type: mongoose.Schema.Types.Mixed, default: {} }, // configured extra fields keyed by rule column id
     q: { type: Number, default: 0 },
     rk: { type: String, default: "" },
     dl: { type: Boolean, default: false },

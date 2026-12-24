@@ -38,6 +38,15 @@ const upload = multer({
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n) => String(n).padStart(2, "0");
 const norm = s => String(s ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const normalizeHeader = value => String(value ?? '').replace(/\u00a0/g, ' ').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const cleanRuleColumns = columns => (Array.isArray(columns) ? columns : [])
+  .map(column => ({ key: String(column?.key || '').trim(), label: String(column?.label || '').trim().slice(0, 80) }))
+  .filter(column => /^[a-z][a-z0-9_]{0,39}$/i.test(column.key) && column.label);
+const cleanHiddenColumns = columns => (Array.isArray(columns) ? columns : []).filter(key => ['mt', 'fr', 'to', 'st'].includes(key));
+const cleanRuleRows = (rows, columns = [], hidden = []) => (Array.isArray(rows) ? rows : []).map(row => ({
+  ...Object.fromEntries(['mt', 'fr', 'to', 'st', 'pc'].filter(key => !hidden.includes(key)).map(key => [key, String(row[key] || '')])),
+  ...Object.fromEntries(columns.map(column => [column.key, String(row[column.key] || '')])),
+}));
 
 // Posting Date -> "YYYY-MM-DD" (Excel serials, Date objects, DD-MM-YYYY, YYYY-MM-DD, DD-Mon-YYYY)
 function dkey(d) {
@@ -214,13 +223,17 @@ const dsOut = (d) => ({
 });
 
 // Streams the file into sap_movements in batches; if anything fails the half-loaded dataset is removed again.
-async function ingestFile({ file, ext, originalName, user, logicTemplateId }) {
+async function ingestFile({ file, ext, originalName, user, logicTemplateId, customColumns = [] }) {
   const it = readRows(file, ext, DEFAULT_SHEET)[Symbol.asyncIterator]();
   const first = await it.next();
   if (first.done) throw httpError(400, "No usable rows found (check Posting Date column)");
   if (!("Posting Date" in first.value.row) || !("Card Description" in first.value.row)) {
     throw httpError(400, "Required columns not found: Posting Date, Card Description");
   }
+  const customHeaderKeys = customColumns.map(column => {
+    const wanted = normalizeHeader(column.label);
+    return [column.key, Object.keys(first.value.row).find(header => normalizeHeader(header) === wanted) || ''];
+  });
 
   const dataset = await SapDataset.create({ fileName: originalName, uploadedBy: userName(user), logicTemplateId: logicTemplateId || null });
   const st = { total: 0, skipped: 0, min: null, max: null, sheet: "" };
@@ -246,6 +259,7 @@ async function ingestFile({ file, ext, originalName, user, logicTemplateId }) {
         mt: norm(row["Movement Type Name"]), st: norm(row["Stock Type"]),
         pc: norm(row["Product Category"] ?? row["Product Category Name"]),
         fr: norm(row["From Location"]), to: norm(row["To Location"]),
+        x: Object.fromEntries(customHeaderKeys.filter(([, header]) => header).map(([key, header]) => [key, norm(row[header])])),
         q: toQty(row["Transaction Qty"]),
         rk: String(row["Rack No"] ?? "").trim(),
         dl: String(row["Deletion Indicator"] ?? "").trim() !== "",
@@ -296,7 +310,8 @@ router.get("/logic/:id", ah(async (req, res) => {
     customized: !!template.ruleSet?.length,
     rules: rules.map(rule => ({
       key: rule.key, name: rule.name, mt: rule.mt || "", fr: rule.fr || "", to: rule.to || "", st: rule.st || "",
-      rows: rule.rows || [],
+      columns: cleanRuleColumns(rule.columns), hiddenColumns: cleanHiddenColumns(rule.hiddenColumns),
+      rows: cleanRuleRows(rule.rows, cleanRuleColumns(rule.columns), cleanHiddenColumns(rule.hiddenColumns)),
     })),
   });
 }));
@@ -312,9 +327,9 @@ router.put("/logic/:id", ah(async (req, res) => {
   const rules = req.body.rules.map((rule, order) => ({
     key: String(rule.key || "").trim(),
     name: String(rule.name || "").trim(),
-    rows: (Array.isArray(rule.rows) ? rule.rows : []).map(row => ({
-      mt: String(row.mt || ""), fr: String(row.fr || ""), to: String(row.to || ""), st: String(row.st || ""), pc: String(row.pc || ""),
-    })),
+    columns: cleanRuleColumns(rule.columns),
+    hiddenColumns: cleanHiddenColumns(rule.hiddenColumns),
+    rows: cleanRuleRows(rule.rows, cleanRuleColumns(rule.columns), cleanHiddenColumns(rule.hiddenColumns)),
     order,
   }));
 
@@ -325,14 +340,14 @@ router.put("/logic/:id", ah(async (req, res) => {
     throw httpError(400, "That rule key is reserved for report calculations");
   }
   if (new Set(rules.map(rule => rule.key)).size !== rules.length) throw httpError(400, "Rule keys must be unique");
-  if (rules.some(rule => !builtIn.has(rule.key.toLowerCase()) && !rule.rows.some(row => [row.mt, row.fr, row.to, row.st, row.pc].some(value => value.trim())))) {
+  if (rules.some(rule => !builtIn.has(rule.key.toLowerCase()) && !rule.rows.some(row => Object.values(row).some(value => value.trim())))) {
     throw httpError(400, "Each movement rule needs at least one matching value");
   }
 
   const stored = rules.map(rule => ({
     key: rule.key, name: rule.name,
     mt: rule.rows[0]?.mt || "", fr: rule.rows[0]?.fr || "", to: rule.rows[0]?.to || "", st: rule.rows[0]?.st || "",
-    rows: rule.rows,
+    columns: rule.columns, hiddenColumns: rule.hiddenColumns, rows: rule.rows,
   }));
   await SapTemplate.updateOne({ _id: template._id }, { $set: { ruleSet: stored, ruleSetAt: new Date() } });
   await SapAudit.create({
@@ -357,7 +372,10 @@ router.post("/datasets", upload.single("file"), ah(async (req, res) => {
       throw httpError(400, `Master Logic "${logicTemplate.name}" has no saved movement rules. Add its rules before uploading SAP data.`);
     }
     const logicTemplateId = req.body.logicTemplateId;
-    const dataset = await ingestFile({ file: req.file.path, ext, originalName: req.file.originalname, user: req.user, logicTemplateId });
+    const rules = logicTemplate.ruleSet?.length ? logicTemplate.ruleSet : await SapRule.find().sort({ order: 1 }).lean();
+    const customColumns = rules.flatMap(rule => cleanRuleColumns(rule.columns));
+    const uniqueColumns = [...new Map(customColumns.map(column => [column.key, column])).values()];
+    const dataset = await ingestFile({ file: req.file.path, ext, originalName: req.file.originalname, user: req.user, logicTemplateId, customColumns: uniqueColumns });
     res.json({ dataset });
   } finally {
     fs.unlink(req.file.path, () => {});
