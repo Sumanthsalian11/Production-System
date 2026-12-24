@@ -89,6 +89,7 @@ async function sendInhouseOrderMail(orders = [], planningLocation = "") {
           <td style="${td}">${esc(fmtDate(reqDate || o.expectedDeliveryDate))}</td>
           <td style="${td}">${esc(o.productCode)}</td>
           <td style="${td}">${esc(o.customerName)}</td>
+          <td style="${td}">${esc(o.grade)}</td>
           <td style="${td}">${esc(o.description)}</td>
           <td style="${td}">${esc(o.paperGroup)}</td>
           <td style="${td};text-align:right">${esc(qty)}</td>
@@ -127,7 +128,7 @@ async function sendInhouseOrderMail(orders = [], planningLocation = "") {
           const totalRow = `<tr>
           <td style="${tt}" colspan="8"><b>Total Qty</b></td>
           <td style="${tt};text-align:right"><b>${esc(sum)}</b>${wasteNote}</td>
-          <td style="${tt}" colspan="11"></td>
+          <td style="${tt}" colspan="12"></td>
         </tr>`;
 
           return splitRows + totalRow;
@@ -140,7 +141,7 @@ async function sendInhouseOrderMail(orders = [], planningLocation = "") {
       <table style="border-collapse:collapse;font-family:Arial,sans-serif">
         <thead><tr>
           <th style="${th}">Indent No</th><th style="${th}">Ticket Id</th><th style="${th}">Location</th><th style="${th}">Required date</th>
-          <th style="${th}">Product Code</th><th style="${th}">Customer Name</th><th style="${th}">Description</th><th style="${th}">Paper Group</th>
+          <th style="${th}">Product Code</th><th style="${th}">Customer Name</th><th style="${th}">Grade</th><th style="${th}">Description</th><th style="${th}">Paper Group</th>
           <th style="${th}">Quantity</th><th style="${th}">GSM</th><th style="${th}">Close size</th>
           <th style="${th}">Colour</th><th style="${th}">Lamination</th><th style="${th}">Finish</th>
           <th style="${th}">Specification</th><th style="${th}">Sample Type</th>
