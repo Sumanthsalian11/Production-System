@@ -1795,13 +1795,7 @@ Export Excel
   Import Outsource Excel
 </button>
 
-<button
-  type="button"
-  className="push-btn-3d push-btn-gray"
-  onClick={() => downloadTemplate(true)}
->
-  Outsource Template
-</button>
+
 
 
 
