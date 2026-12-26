@@ -269,14 +269,43 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     };
   }, [orderedQueues, flt]);
 
+  // Completed fulfilment list: QC complete, DC pending, and fulfilment recorded.
+  // Keep this separate from S.D so the dispatched matrix retains its existing logic.
+  const completedFulfilmentRows = useMemo(() => {
+    if (!engine || !rows) return [];
+    const q = flt.q.trim().toLowerCase();
+    return rows
+      .filter((r) => r.qc > 0 && engine.dc.includes(r.del.toLowerCase()) && r.ful > 0)
+      .map(engine.enr)
+      .filter((r) =>
+        (!flt.bank || r.cust === flt.bank) &&
+        (!flt.bk || String(r.bk) === flt.bk) &&
+        (flt.fu === "all" || (flt.fu === "Yes") === (r.ful > 0)) &&
+        (!flt.br || r.tt === "Breach") &&
+        (!q || (r.fn + r.pa + r.fa).toLowerCase().includes(q)))
+      .sort((a, b) => (a.pd ?? Infinity) - (b.pd ?? Infinity) || cmp(a.cust, b.cust) || cmp(a.pa, b.pa) || cmp(a.fa, b.fa));
+  }, [engine, rows, flt]);
+
   const summaryAggregates = useMemo(() => {
-    const stageLists = S ? { P: S.P, F: S.D.filter((r) => !(r.ful > 0)), D: S.D.filter((r) => r.ful > 0) } : null;
+    const dcPendingRows = view === "phy" && engine && rows
+      ? rows.filter((r) => r.qc > 0 && engine.dc.includes(r.del.toLowerCase()))
+      : null;
+    const stageLists = S ? view === "phy" && engine && dcPendingRows
+      ? {
+        P: S.P,
+        F: dcPendingRows.filter((r) => r.ful > 0).map(engine.enr),
+        D: S.D,
+      }
+      : { P: S.P, F: S.D.filter((r) => !(r.ful > 0)), D: S.D.filter((r) => r.ful > 0) }
+      : null;
     if (!stageLists || !rows) return { banks: [], stages: { P: null, F: null, D: null } };
     const makeStat = () => ({ parents: new Set(), cards: 0, oldest: null });
     const totals = { P: makeStat(), F: makeStat(), D: makeStat() };
     const banks = new Map();
     for (const key of ["P", "F", "D"]) {
-      const cardQty = (r) => key === "P" ? r.fq - r.qc : r.fq;
+      const cardQty = (r) => key === "P"
+        ? r.fq - r.qc
+        : view === "phy" && key === "F" ? r.ful : r.fq;
       for (const r of stageLists[key]) {
         let bank = banks.get(r.cust);
         if (!bank) { bank = { P: makeStat(), F: makeStat(), D: makeStat() }; banks.set(r.cust, bank); }
@@ -292,7 +321,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
       banks: [...banks.entries()].sort(([a], [b]) => cmp(a, b)).map(([name, stats]) => ({ name, stats: { P: finish(stats.P), F: finish(stats.F), D: finish(stats.D) } })),
       stages: { P: finish(totals.P), F: finish(totals.F), D: finish(totals.D) },
     };
-  }, [S, rows]);
+  }, [S, rows, engine, view]);
 
   const dispatchAggregates = useMemo(() => {
     if (!S || !engine || !cfg) return { dates: [], keys: [], rows: [], totals: {}, total: 0 };
@@ -539,7 +568,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
   const tabCountFor = (k) => {
     if (!S) return null;
     if (k === "pro") return S.P.length;
-    if (k === "ful") return S.D.length;
+    if (k === "ful") return view === "phy" ? completedFulfilmentRows.length : S.D.length;
     return null;
   };
 
@@ -555,7 +584,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           return (
             <button key={k} type="button" role="tab" aria-selected={active} className={active ? "on" : ""} onClick={() => setTab(k)}>
               <Icon size={15} aria-hidden="true" />
-              <span>{view === "phy" && k === "ful" ? "Dispatched Files" : view === "phy" && k === "dis" ? "Dispatched Matrix" : l}</span>
+              <span>{view === "phy" && k === "ful" ? "Completed Fulfilment" : view === "phy" && k === "dis" ? "Dispatched Matrix" : l}</span>
               {cnt != null && <span className="ct-tab-count">{fmt(cnt)}</span>}
             </button>
           );
@@ -949,7 +978,8 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
 
   /* ---------- Production / Fulfilment pending ---------- */
   const queueRows = (kind) => {
-    return kind === "pro" ? filteredQueues.P : filteredQueues.D;
+    if (kind === "pro") return filteredQueues.P;
+    return view === "phy" ? completedFulfilmentRows : filteredQueues.D;
   };
 
   const exportXlsx = (kind) => {
@@ -968,7 +998,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const K = kind === "pro";
     const banks = bankNames;
     const L = queueRows(kind);
-    const totalInQueue = K ? S.P.length : S.D.length;
+    const totalInQueue = K ? S.P.length : view === "phy" ? completedFulfilmentRows.length : S.D.length;
     const pageCount = Math.max(1, Math.ceil(L.length / QUEUE_PAGE_SIZE));
     const shown = L.slice(queuePage * QUEUE_PAGE_SIZE, (queuePage + 1) * QUEUE_PAGE_SIZE);
     const printRowsByPa = new Map();
@@ -985,7 +1015,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const printLeftRows = printRows.slice(0, printSplitIndex);
     const printRightRows = printRows.slice(printSplitIndex);
     const printRowCount = Math.max(printLeftRows.length, printRightRows.length);
-    const stx = (r) => (!K && view === "phy" ? "Dispatched" : K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
+    const stx = (r) => (!K && view === "phy" ? "Fulfilment complete · DC pending" : K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
     const stxTone = (r) => (!K && view === "phy" ? "ok" : K ? (r.qc === 0 ? "wr" : "am") : (r.ful > 0 ? "ok" : "am"));
 
     const body = [];
@@ -1130,7 +1160,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               {K ? <Factory size={16} aria-hidden="true" /> : <PackageCheck size={16} aria-hidden="true" />}
             </span>
             <div>
-              <h3>{K ? "Production Pending Queue" : view === "phy" ? "Dispatched Files" : "Fulfilment Pending Queue"}</h3>
+              <h3>{K ? "Production Pending Queue" : view === "phy" ? "Completed Fulfilment" : "Fulfilment Pending Queue"}</h3>
               <p className="ct-card-sub">Sorted by {K ? "qty bucket, oldest process date & customer" : "oldest process date & customer"} · SLA breaches highlighted</p>
             </div>
           </div>
@@ -1227,11 +1257,11 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
 
 /* ---------- Stage Summary ---------- */
   const vSummary = () => {
-    const nm = { P: "Production pending", F: "Fulfilment pending", D: view === "phy" ? "Dispatched" : "Dispatch pending" };
+    const nm = { P: "Production pending", F: view === "phy" ? "Completed Fulfilment" : "Fulfilment pending", D: view === "phy" ? "Dispatched" : "Dispatch pending" };
     const stageMeta = {
       P: { step: "01", tone: "am", tag: "Stage 1 · QC Queue", Icon: Factory, targetTab: "pro", cta: "Open production queue" },
-      F: { step: "02", tone: "info", tag: "Stage 2 · Fulfilment", Icon: PackageCheck, targetTab: "ful", cta: "Open fulfilment queue" },
-      D: { step: "03", tone: "ok", tag: view === "phy" ? "Stage 3 · Completed" : "Stage 3 · Ready for DC", Icon: Truck, targetTab: "dis", cta: view === "phy" ? "Open dispatched matrix" : "Open dispatch matrix" },
+      F: { step: "02", tone: "info", tag: view === "phy" ? "Stage 2 · Completed" : "Stage 2 · Fulfilment", Icon: PackageCheck, targetTab: "ful", cta: view === "phy" ? "Open completed fulfilment" : "Open fulfilment queue" },
+      D: { step: "03", tone: "ok", tag: view === "phy" ? "Stage 3 · Dispatched" : "Stage 3 · Ready for DC", Icon: Truck, targetTab: "dis", cta: view === "phy" ? "Open dispatched matrix" : "Open dispatch matrix" },
     };
     const totalPipelineCards = (summaryAggregates.stages.P?.c || 0) + (summaryAggregates.stages.F?.c || 0) + (summaryAggregates.stages.D?.c || 0);
     const lines = [];
@@ -1274,11 +1304,11 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               </div>
               <div className="ct-stage-kpis">
                 <div className="ct-mini-kpi">
-                  <div className="kl">{view === "phy" && k === "D" ? "Dispatched parent sheets" : "Pending parent sheets"}</div>
+                  <div className="kl">{view === "phy" && k === "F" ? "Completed fulfilment parent sheets" : view === "phy" && k === "D" ? "Dispatched parent sheets" : "Pending parent sheets"}</div>
                   <div className="kv">{fmt(s.pa)}</div>
                 </div>
                 <div className="ct-mini-kpi">
-                  <div className="kl">{view === "phy" && k === "D" ? "Dispatched cards" : "Pending cards"}</div>
+                  <div className="kl">{view === "phy" && k === "F" ? "Completed fulfilment cards" : view === "phy" && k === "D" ? "Dispatched cards" : "Pending cards"}</div>
                   <div className="kv">{fmt(s.c)}</div>
                 </div>
                 <div className="ct-mini-kpi">
@@ -1304,7 +1334,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
       <div className="ct-info-strip">
         <Info size={15} className="ct-info-ico" aria-hidden="true" />
         <span>
-          Completed items removed. <b>Production</b> = QC Qty is 0 or below File Qty. <b>Fulfilment</b> = QC done, DC pending, fulfilment not confirmed. {view === "phy" ? <><b>Dispatched</b> = {engine.dpText}.</> : <><b>Dispatch</b> = QC done, DC pending, fulfilment confirmed.</>}
+          Completed items removed. <b>Production</b> = QC Qty is 0 or below File Qty. {view === "phy" ? <><b>Completed fulfilment</b> = QC done, DC pending, fulfilment confirmed. <b>Dispatched</b> = {engine.dpText}.</> : <><b>Fulfilment</b> = QC done, DC pending, fulfilment not confirmed. <b>Dispatch</b> = QC done, DC pending, fulfilment confirmed.</>}
         </span>
       </div>
 
@@ -1325,7 +1355,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               <tr>
                 <th rowSpan={2} className="ct-bank-col ct-sticky-col">Bank</th>
                 <th colSpan={3} className="ct-grp-th ct-grp-am ct-grp-start">Production</th>
-                <th colSpan={3} className="ct-grp-th ct-grp-info ct-grp-start">Fulfilment</th>
+                <th colSpan={3} className="ct-grp-th ct-grp-info ct-grp-start">{view === "phy" ? "Completed Fulfilment" : "Fulfilment"}</th>
                 <th colSpan={3} className="ct-grp-th ct-grp-ok ct-grp-start">{view === "phy" ? "Dispatched" : "Dispatch"}</th>
               </tr>
               <tr>{[0, 1, 2].flatMap((i) => [
