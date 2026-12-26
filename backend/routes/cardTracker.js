@@ -38,10 +38,10 @@ const upload = multer({
    CONFIGURATION (validated; stored in MongoDB; empty until the admin fills it in)
    ===================================================================== */
 // Logical fields the tracker logic uses (their Excel headers + labels are configurable)
-const FIELD_TYPES = { cust: "text", fa: "text", pa: "text", fn: "text", fq: "number", qc: "number", ful: "number", del: "text", pd: "date", pt: "time" };
+const FIELD_TYPES = { cust: "text", fa: "text", pa: "text", fn: "text", fq: "number", qc: "number", ful: "number", del: "text", pd: "date", pt: "time", courier: "number" };
 const FIELD_LABELS = {
   cust: "Customer name", fa: "File Audit Sheet No", pa: "Perso Audit Sheet No", fn: "File name", fq: "File Qty",
-  qc: "QC Completed Qty", ful: "Fulfilment Confirmed Qty", del: "Delivery Status", pd: "Process Date", pt: "Process Time",
+  qc: "QC Completed Qty", ful: "Fulfilment Confirmed Qty", del: "Delivery Status", pd: "Process Date", pt: "Process Time", courier: "Courier Assigned Qty",
 };
 const REQUIRED = ["cust", "fq", "qc", "ful", "del", "pd"];
 
@@ -66,6 +66,7 @@ const DEFAULT_HEADERS = {
   del: ["Delivery Status"],
   pd: ["Process Date"],
   pt: ["Process Time"],
+  courier: ["Courier Assigned Qty"],
 };
 
 function clean(raw) {
@@ -82,6 +83,8 @@ function clean(raw) {
     threshold: Number(r.threshold) > 0 ? Number(r.threshold) : 0,
     dcStatuses: str(r.dcStatuses),
     top6: !!r.top6,
+    dispatchedBy: r.dispatchedBy === "courier" ? "courier" : "status",
+    dispatchedStatuses: str(r.dispatchedStatuses),
   };
 
   const o = raw.orderTypes || {};
@@ -191,7 +194,7 @@ function parseRow(row, map) {
   return {
     recv,
     ts: recv ? Date.parse(recv) + toSecs(g("pt")) * 1000 : null,
-    f: { cust: text("cust"), fa: text("fa"), pa: text("pa"), fn: text("fn"), fq, qc: toNum(g("qc")), ful: toNum(g("ful")), del: text("del") },
+    f: { cust: text("cust"), fa: text("fa"), pa: text("pa"), fn: text("fn"), fq, qc: toNum(g("qc")), ful: toNum(g("ful")), courier: toNum(g("courier")), del: text("del") },
   };
 }
 
@@ -388,7 +391,7 @@ router.get("/datasets/:id", ah(async (req, res) => {
       batch.push({
         i: job.rowNo,
         cust: str(f.cust), fa: str(f.fa), pa: str(f.pa), fn: str(f.fn),
-        fq: Number(f.fq) || 0, qc: Number(f.qc) || 0, ful: Number(f.ful) || 0, del: str(f.del),
+        fq: Number(f.fq) || 0, qc: Number(f.qc) || 0, ful: Number(f.ful) || 0, courier: Number(f.courier) || 0, del: str(f.del),
         pd: job.recv ? Date.parse(job.recv) : null,
         ts: job.recv && job.ts != null ? Number(job.ts) : null,
       });

@@ -112,6 +112,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [adminMasterTab, setAdminMasterTab] = useState("tracker");
   const [dragOn, setDragOn] = useState(false);
   const [tab, setTab] = useState("sum");
   const [asOn, setAsOn] = useState(nowLocal);
@@ -119,6 +120,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
   const [searchDraft, setSearchDraft] = useState("");
   const [queuePage, setQueuePage] = useState(0);
   const [top6, setTop6] = useState(false);
+  const [view, setView] = useState("sap");   // "sap" = as per SAP entries, "phy" = as per physical dispatch
   const [cfg, setCfg] = useState(null);       // working copy of the configuration (Admin Master edits it live)
   const [customerToAdd, setCustomerToAdd] = useState("");
   const [savedJson, setSavedJson] = useState("");
@@ -159,7 +161,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     return () => clearTimeout(timer);
   }, [searchDraft]);
 
-  useEffect(() => { setQueuePage(0); }, [tab, flt, datasetId]);
+  useEffect(() => { setQueuePage(0); }, [tab, flt, datasetId, view]);
 
   const rows = data?.rows;
   const bankNames = useMemo(() => [...new Set((rows || []).map((r) => r.cust))].sort(), [rows]);
@@ -172,6 +174,11 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     if (!cfg) return null;
     const thr = Number(cfg.rules.threshold) || 0;
     const dc = splitList(cfg.rules.dcStatuses).map((s) => s.toLowerCase());
+    const byCourier = cfg.rules.dispatchedBy === "courier";
+    const dpList = splitList(cfg.rules.dispatchedStatuses || "Matched");
+    const dp = dpList.map((s) => s.toLowerCase());
+    const isDispatched = (r) => (byCourier ? (r.courier || 0) >= r.fq : dp.includes(r.del.trim().toLowerCase()));
+    const dpText = byCourier ? "Courier Assigned Qty covers File Qty" : `Delivery Status ${dpList.join(", ")}`;
     const mapIdx = new Map(cfg.map.map((m) => [m[0], [m[1], m[2]]]));
     let ren = null;
     try { if (cfg.orderTypes.renewalPattern) ren = new RegExp(cfg.orderTypes.renewalPattern, "i"); } catch { ren = null; }
@@ -211,17 +218,23 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     };
 
     const prio = cfg.priorities.map(([label, pat]) => { let re = null; try { re = new RegExp(pat, "i"); } catch { re = null; } return [label, re]; });
-    return { thr, dc, enr, prio };
+    return { thr, dc, enr, prio, isDispatched, dpText };
   }, [cfg, AO]);
 
   // P = QC completed is 0 or below file qty; D = QC started and delivery status is one of the "DC pending" statuses
   const S = useMemo(() => {
     if (!engine || !rows) return null;
+    // Physical view (Fulfilment + Dispatch only) lists dispatched rows, as set in Card Tracker Master
+    const base = view === "phy" ? rows.filter(engine.isDispatched) : rows;
     return {
-      P: rows.filter((r) => r.qc < r.fq).map(engine.enr),
-      D: rows.filter((r) => r.qc > 0 && engine.dc.includes(r.del.toLowerCase())).map(engine.enr),
+      P: rows.filter((r) => r.qc < r.fq).map(engine.enr), // Production always follows SAP entries
+      D: base.filter((r) => r.qc > 0 && (view === "phy" || engine.dc.includes(r.del.toLowerCase()))).map(engine.enr),
     };
-  }, [engine, rows]);
+  }, [engine, rows, view]);
+
+  // Dispatched, but QC or fulfilment entry still pending in SAP
+  const missed = useMemo(() => (!engine || !rows ? [] : rows.filter((r) =>
+    engine.isDispatched(r) && (r.qc < r.fq || !(r.ful > 0)))), [engine, rows]);
 
   const orderedQueues = useMemo(() => {
     if (!S) return { P: [], D: [] };
@@ -281,7 +294,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     };
     S.D.forEach((row) => {
       if (row.pd == null) return;
-      const key = top6 ? row.cust : labelFor(row);
+      const key = top6 || !cfg.priorities.length ? row.cust : labelFor(row); // no priority rules: one line per customer
       const group = (groups[key] = groups[key] || { total: 0, byDate: {} });
       group.byDate[row.pd] = (group.byDate[row.pd] || 0) + row.fq;
       group.total += row.fq;
@@ -289,7 +302,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     });
     const keys = top6
       ? Object.keys(groups).sort((a, b) => groups[b].total - groups[a].total).slice(0, 6)
-      : cfg.priorities.map((priority) => priority[0]).concat(groups.OTHERS ? ["OTHERS"] : []);
+      : cfg.priorities.length ? cfg.priorities.map((priority) => priority[0]).concat(groups.OTHERS ? ["OTHERS"] : []) : Object.keys(groups).sort(cmp);
     const totals = {};
     let total = 0;
     const resultRows = keys.map((key) => {
@@ -524,13 +537,43 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           return (
             <button key={k} type="button" role="tab" aria-selected={active} className={active ? "on" : ""} onClick={() => setTab(k)}>
               <Icon size={15} aria-hidden="true" />
-              <span>{l}</span>
+              <span>{view === "phy" && k === "ful" ? "Dispatched Files" : view === "phy" && k === "dis" ? "Dispatched Matrix" : l}</span>
               {cnt != null && <span className="ct-tab-count">{fmt(cnt)}</span>}
             </button>
           );
         })}
       </div>
     </div>
+  );
+
+  /* ---------- Dispatched Logic Master ---------- */
+  const vDispatchedMaster = () => (
+      <div className="ck-card">
+        <div className="ct-card-head">
+          <div className="ct-card-title">
+            <span className="ct-icon-box ok"><Truck size={16} aria-hidden="true" /></span>
+            <div>
+              <h3>Dispatched Logic</h3>
+              <p className="ct-card-sub">Used only by the Dispatched view. Dispatch pending uses Card Tracker Master.</p>
+            </div>
+          </div>
+          <button className="sm pri" disabled={!dirty || saving} onClick={saveCfg}>
+            <Save size={14} aria-hidden="true" />
+            <span>{saving ? "Saving…" : "Save settings"}</span>
+          </button>
+        </div>
+          <label>Dispatched is decided by
+            <select value={cfg.rules.dispatchedBy || "status"} onChange={(e) => upd((c) => { c.rules.dispatchedBy = e.target.value; })}>
+              <option value="status">Delivery Status</option>
+              <option value="courier">Courier Assigned Qty (equal to or above File Qty)</option>
+            </select>
+          </label>
+          {cfg.rules.dispatchedBy !== "courier" && (
+            <label>Delivery Status treated as "Dispatched" (comma separated)
+              <input value={cfg.rules.dispatchedStatuses || ""} placeholder="Matched" onChange={(e) => upd((c) => { c.rules.dispatchedStatuses = e.target.value; })} />
+            </label>
+          )}
+      </div>
   );
 
   /* ---------- Admin Master (works without data too) ---------- */
@@ -771,7 +814,17 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     </>;
   };
 
-  if (adminMasterOnly) return vAdmin();
+  if (adminMasterOnly) return (
+    <>
+      <div className="ct-tabs-bar">
+        <div className="tabs" role="tablist" aria-label="Card Tracker Master sections">
+          <button type="button" role="tab" aria-selected={adminMasterTab === "tracker"} className={adminMasterTab === "tracker" ? "on" : ""} onClick={() => setAdminMasterTab("tracker")}>Card Tracker</button>
+          <button type="button" role="tab" aria-selected={adminMasterTab === "dispatch"} className={adminMasterTab === "dispatch" ? "on" : ""} onClick={() => setAdminMasterTab("dispatch")}>Dispatch Logic</button>
+        </div>
+      </div>
+      {adminMasterTab === "dispatch" ? vDispatchedMaster() : vAdmin()}
+    </>
+  );
 
 
   /* ---------- data gates ---------- */
@@ -819,7 +872,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(o), "Checklist");
-    XLSX.writeFile(wb, `Tracker_${kind === "pro" ? "Production" : "Fulfilment"}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `Tracker_${view === "phy" && kind !== "pro" ? "Physical" : "SAP"}_${kind === "pro" ? "Production" : "Fulfilment"}_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const vQueue = (kind) => {
@@ -842,8 +895,8 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const printLeftRows = printRows.slice(0, printSplitIndex);
     const printRightRows = printRows.slice(printSplitIndex);
     const printRowCount = Math.max(printLeftRows.length, printRightRows.length);
-    const stx = (r) => (K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
-    const stxTone = (r) => (K ? (r.qc === 0 ? "wr" : "am") : (r.ful > 0 ? "ok" : "am"));
+    const stx = (r) => (!K && view === "phy" ? "Dispatched" : K ? (r.qc === 0 ? "QC Pending" : "Partial QC") : (r.ful > 0 ? "Fulfilled - DC pending" : "Fulfilment pending"));
+    const stxTone = (r) => (!K && view === "phy" ? "ok" : K ? (r.qc === 0 ? "wr" : "am") : (r.ful > 0 ? "ok" : "am"));
 
     const body = [];
     let g = [];
@@ -937,7 +990,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <div className="kv">{fmt(L.length)}</div>
         </div>
         <div className="kpi info">
-          <div className="kpi-header"><span className="kl">Pending cards</span><span className="kpi-ico info"><CreditCard size={16} aria-hidden="true" /></span></div>
+          <div className="kpi-header"><span className="kl">{!K && view === "phy" ? "Dispatched cards" : "Pending cards"}</span><span className="kpi-ico info"><CreditCard size={16} aria-hidden="true" /></span></div>
           <div className="kv">{fmt(sumBy(L, (r) => (K ? r.fq - r.qc : r.fq)))}</div>
         </div>
         <div className="kpi am">
@@ -991,13 +1044,40 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     </>;
   };
 
-  /* ---------- Stage Summary ---------- */
+  /* ---------- View switch ---------- */
+  const exportMissed = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(missed.map((r) => ({
+      "Process Date": fd(r.pd), "Bank name": r.cust, "File name": r.fn, "Perso Audit Sheet No": r.pa,
+      "File Audit Sheet No": r.fa, Qty: r.fq, "QC Qty": r.qc, "Fulfilment Qty": r.ful, "Courier Qty": r.courier, "Delivery Status": r.del,
+    }))), "SAP pending");
+    XLSX.writeFile(wb, `Tracker_SAP_Entry_Pending_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const viewBar = <>
+    <div className="ct-tabs-bar no-print">
+      <div className="tabs" role="group" aria-label="Tracker view">
+        {[["sap", "Dispatch pending"], ["phy", "Dispatched"]].map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>
+        ))}
+      </div>
+    </div>
+    {view === "phy" && missed.length > 0 && (
+      <div className="ct-info-strip no-print">
+        <Info size={15} className="ct-info-ico" aria-hidden="true" />
+        <span>{fmt(missed.length)} dispatched file(s) still have SAP entries pending. They are left out of this view.</span>
+        <button className="sm" onClick={exportMissed}><Download size={14} aria-hidden="true" /><span>Export list</span></button>
+      </div>
+    )}
+  </>;
+
+/* ---------- Stage Summary ---------- */
   const vSummary = () => {
-    const nm = { P: "Production pending", F: "Fulfilment pending", D: "Dispatch pending" };
+    const nm = { P: "Production pending", F: "Fulfilment pending", D: view === "phy" ? "Dispatched" : "Dispatch pending" };
     const stageMeta = {
       P: { tone: "am", tag: "Stage 1 · QC Queue", Icon: Factory },
       F: { tone: "info", tag: "Stage 2 · Fulfilment", Icon: PackageCheck },
-      D: { tone: "ok", tag: "Stage 3 · Ready for DC", Icon: Truck },
+      D: { tone: "ok", tag: view === "phy" ? "Stage 3 · Completed" : "Stage 3 · Ready for DC", Icon: Truck },
     };
     const lines = [];
     summaryAggregates.banks.forEach(({ name, stats }) => {
@@ -1037,11 +1117,11 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               </div>
               <div className="ct-stage-kpis">
                 <div className="ct-mini-kpi">
-                  <div className="kl">Pending parent sheets</div>
+                  <div className="kl">{view === "phy" && k === "D" ? "Dispatched parent sheets" : "Pending parent sheets"}</div>
                   <div className="kv">{fmt(s.pa)}</div>
                 </div>
                 <div className="ct-mini-kpi">
-                  <div className="kl">Pending cards</div>
+                  <div className="kl">{view === "phy" && k === "D" ? "Dispatched cards" : "Pending cards"}</div>
                   <div className="kv">{fmt(s.c)}</div>
                 </div>
                 <div className="ct-mini-kpi">
@@ -1057,7 +1137,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
       <div className="ct-info-strip">
         <Info size={15} className="ct-info-ico" aria-hidden="true" />
         <span>
-          Completed items removed. <b>Production</b> = QC Qty is 0 or below File Qty. <b>Fulfilment</b> = QC done, DC pending, fulfilment not confirmed. <b>Dispatch</b> = QC done, DC pending, fulfilment confirmed.
+          Completed items removed. <b>Production</b> = QC Qty is 0 or below File Qty. <b>Fulfilment</b> = QC done, DC pending, fulfilment not confirmed. {view === "phy" ? <><b>Dispatched</b> = {engine.dpText}.</> : <><b>Dispatch</b> = QC done, DC pending, fulfilment confirmed.</>}
         </span>
       </div>
 
@@ -1068,7 +1148,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               <th rowSpan={2} className="ct-bank-col">Bank</th>
               <th colSpan={3} className="ct-grp-th ct-grp-am ct-grp-start">Production</th>
               <th colSpan={3} className="ct-grp-th ct-grp-info ct-grp-start">Fulfilment</th>
-              <th colSpan={3} className="ct-grp-th ct-grp-ok ct-grp-start">Dispatch</th>
+              <th colSpan={3} className="ct-grp-th ct-grp-ok ct-grp-start">{view === "phy" ? "Dispatched" : "Dispatch"}</th>
             </tr>
             <tr>{[0, 1, 2].flatMap((i) => [
               <th key={`p${i}`} className="ct-num ct-grp-start">Parent sheets</th>,
@@ -1102,7 +1182,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           </label>
           <div className="ct-inline-info">
             <Info size={14} aria-hidden="true" />
-            <span>Dispatch pending = QC done and DC pending ({cfg.rules.dcStatuses}). Sum of File Qty by Process Date.</span>
+            <span>{view === "phy" ? `Dispatched = ${engine.dpText}.` : `Dispatch pending = QC done and DC pending (${cfg.rules.dcStatuses}).`} Sum of File Qty by Process Date.</span>
           </div>
         </div>
       </div>
@@ -1112,8 +1192,8 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <div className="ct-card-title">
             <span className="ct-icon-box ok"><Truck size={16} aria-hidden="true" /></span>
             <div>
-              <h3>Dispatch Pending Matrix</h3>
-              <p className="ct-card-sub">{top6 ? "Top 6 customers ranked by pending dispatch quantity" : "Grouped by configured Priority Customers"}</p>
+              <h3>{view === "phy" ? "Dispatched Matrix" : "Dispatch Pending Matrix"}</h3>
+              <p className="ct-card-sub">{top6 ? "Top 6 customers ranked by pending dispatch quantity" : cfg.priorities.length ? "Grouped by configured Priority Customers" : "By customer name"}</p>
             </div>
           </div>
           <span className="ct-meta-pill">{fmt(tt)} total cards</span>
@@ -1145,6 +1225,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     {toolbar}
     {tabBar}
     {setupBanner}
+    {tab !== "pro" && viewBar}
     {tab === "sum" ? vSummary() : tab === "dis" ? vDispatch() : vQueue(tab === "ful" ? "ful" : "pro")}
   </>;
 }
@@ -1651,6 +1732,7 @@ const CSS = `
   background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
   box-shadow: var(--sh-sm);
   overflow: hidden;
+  overflow: clip; /* stops the corner circle making the card scroll sideways */
   transition: transform var(--trans), box-shadow var(--trans), border-color var(--trans);
 }
 .ctk-root .kpi::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--kpi-accent); }
@@ -1947,6 +2029,16 @@ export default function CardTracker() {
     <div className="ctk-root">
       <style>{CSS}</style>
       <CardTrackerInner user={user} />
+    </div>
+  );
+}
+
+export function CardTrackerDispatchedMaster() {
+  const user = useMemo(() => ({ is_admin: true }), []);
+  return (
+    <div className="ctk-root">
+      <style>{CSS}</style>
+      <CardTrackerInner user={user} adminMasterOnly="dispatched" />
     </div>
   );
 }

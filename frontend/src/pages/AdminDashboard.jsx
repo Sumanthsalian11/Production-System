@@ -3710,7 +3710,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
         const MetaIcon = meta ? meta.icon : Layers;
         return (
       <div className="ad-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSection(); }}>
-        <div className={`ad-modal ${["cardTrackerMaster"].includes(activeSection) ? "ad-modal-wide" : ""}`}>
+        <div className={`ad-modal ${activeSection === "cardTrackerMaster" ? "ad-modal-wide" : ""}`}>
 
           {/* LEFT: brand panel */}
           <div className="ad-left">
