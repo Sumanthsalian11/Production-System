@@ -2,6 +2,19 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import axios from "axios";
 import toastLib from "react-hot-toast";
 import { jwtDecode } from "jwt-decode";
+import {
+  AlertOctagon,
+  ArrowRight,
+  CheckCircle2,
+  Database,
+  FileSpreadsheet,
+  Layers,
+  Search,
+  Sliders,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import BASE_URL from "../config/api";
 
 /* ---------- API (same token / BASE_URL as the rest of the app) ---------- */
@@ -35,10 +48,10 @@ const formatDate = value => {
 };
 
 const SAP_UPLOAD_TABS = [
-  { id: 'upload', label: 'Upload SAP export' },
-  { id: 'spLogic', label: 'Stock: Logic & Threshold' },
-  { id: 'spMaps', label: 'Stock: Variant Maps' },
-  { id: 'spTemplates', label: 'Stock: Report Templates' },
+  { id: 'upload', label: 'Upload SAP export', Icon: UploadCloud },
+  { id: 'spLogic', label: 'Stock: Logic & Threshold', Icon: Sliders },
+  { id: 'spMaps', label: 'Stock: Variant Maps', Icon: Layers },
+  { id: 'spTemplates', label: 'Stock: Report Templates', Icon: FileSpreadsheet },
 ];
 
 function SapUploadInner({ user, boot, reloadBoot }) {
@@ -48,6 +61,7 @@ function SapUploadInner({ user, boot, reloadBoot }) {
   const [activeTab, setActiveTab] = useState('upload');
   const [uploading, setUploading] = useState(false);
   const [dragOn, setDragOn] = useState(false);
+  const [dsQuery, setDsQuery] = useState('');
 
   const selectTab = id => {
     if (id === activeTab) return;
@@ -97,12 +111,19 @@ function SapUploadInner({ user, boot, reloadBoot }) {
 
   const active = datasets[0];
   const visibleTabs = SAP_UPLOAD_TABS;
+  const selectedLogicName = boot.templates?.find(t => String(t.id) === String(logicTemplateId))?.name || '';
+  const dsQ = dsQuery.trim().toLowerCase();
+  const filteredDatasets = datasets.filter(d => {
+    if (!dsQ) return true;
+    const tplName = boot.templates?.find(t => String(t.id) === String(d.logic_template_id))?.name || 'Default logic';
+    return `${d.file_name} ${tplName} ${d.sheet_name || ''}`.toLowerCase().includes(dsQ);
+  });
 
   return <>
     {visibleTabs.length > 1 && (
-      <div className="sp-card sup-tabs-card no-print">
+      <div className="sup-nav-shell no-print">
         <div className="sup-tabs" role="tablist" aria-label="SAP Data Upload sections">
-          {visibleTabs.map(({ id, label }) => {
+          {visibleTabs.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
               <button
@@ -115,7 +136,9 @@ function SapUploadInner({ user, boot, reloadBoot }) {
                 className={`sup-tab${isActive ? ' active' : ''}`}
                 onClick={() => selectTab(id)}
               >
-                {label}
+                <Icon size={15} aria-hidden="true" />
+                <span>{label}</span>
+                {id === 'upload' && <span className="sup-tab-count">{datasets.length}</span>}
               </button>
             );
           })}
@@ -132,25 +155,38 @@ function SapUploadInner({ user, boot, reloadBoot }) {
       >
         <div className="sp-card upload-control-card">
           <div className="card-h">
-            <h3><span className="sp-badge ac" style={{ padding: '3px 8px', fontSize: 11 }}>1</span> Upload SAP export</h3>
+            <div className="sup-card-title">
+              <span className="sp-badge ac" style={{ padding: '3px 8px', fontSize: 11 }}>1</span>
+              <div>
+                <h3>Upload SAP export</h3>
+                <p className="sup-card-sub">Link a Master Logic template and ingest your SAP movement workbook</p>
+              </div>
+            </div>
             {active && <div className="status-pill" style={{ background: 'var(--sf)', borderColor: 'var(--bd2)', color: 'var(--tx)', padding: '6px 14px' }}>
               <span style={{ color: 'var(--ok)', fontWeight: 700 }}>Active:</span>
               <span>{active.file_name}</span>
-              <span className="sp-badge sm ac" style={{ marginLeft: 4 }}>{active.row_count.toLocaleString('en-IN')} rows</span>
+              <span className="sp-badge ac" style={{ marginLeft: 4 }}>{active.row_count.toLocaleString('en-IN')} rows</span>
             </div>}
           </div>
 
-          {boot.templates?.length > 0 && <label style={{ marginBottom: 14 }}>
-            Master Logic (required for this upload)
+          {boot.templates?.length > 0 && <label style={{ marginBottom: 16 }}>
+            <div className="sup-logic-head">
+              <span>Master Logic (required for this upload)</span>
+              {logicTemplateId ? (
+                <span className="sp-badge ok"><CheckCircle2 size={12} aria-hidden="true" /> Ready: {selectedLogicName}</span>
+              ) : (
+                <span className="sp-badge am">Select logic before dropping file</span>
+              )}
+            </div>
             <select value={logicTemplateId} onChange={e => setLogicTemplateId(e.target.value)} disabled={uploading}>
               <option value="">Select the logic for this dataset</option>
               {boot.templates.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}
             </select>
-            <small style={{ color: 'var(--mt)' }}>The selected master logic will be linked to this SAP dataset and used when generating its report.</small>
+            <small>The selected master logic will be linked to this SAP dataset and used when generating its report.</small>
           </label>}
 
           <div
-            className={`upload-dropzone ${dragOn ? 'dragging' : ''}`}
+            className={`upload-dropzone ${dragOn ? 'dragging' : ''} ${uploading ? 'uploading' : ''}`}
             role="button"
             tabIndex={0}
             onClick={() => !uploading && fileRef.current?.click()}
@@ -161,51 +197,113 @@ function SapUploadInner({ user, boot, reloadBoot }) {
           >
             <div className="upload-dropzone-icon" aria-hidden="true">
               {uploading ? (
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
-                  <line x1="12" y1="2" x2="12" y2="6" />
-                  <line x1="12" y1="18" x2="12" y2="22" />
-                  <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
-                  <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
-                </svg>
+                <span className="sup-spin-ring" />
               ) : (
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
+                <UploadCloud size={26} strokeWidth={2.1} />
               )}
             </div>
             <strong>{uploading ? 'Uploading and analyzing SAP dataset…' : 'Drop your SAP movement export here, or click to browse'}</strong>
             <span>Supports .xlsx, .xlsm, .xls, and .csv workbooks</span>
+            <div className="sup-drop-formats">
+              <span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span>
+            </div>
+            <div className="sup-drop-steps" aria-hidden="true">
+              <span><b>1.</b> Select Master Logic</span>
+              <ArrowRight size={13} />
+              <span><b>2.</b> Upload SAP file</span>
+              <ArrowRight size={13} />
+              <span><b>3.</b> Reconcile in Stock Reports</span>
+            </div>
             <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={onFile} disabled={uploading} hidden aria-label="Upload SAP movement export" />
           </div>
         </div>
 
-        <div className="sp-card">
+        <div className="sp-card" style={{ marginBottom: 0 }}>
           <div className="card-h">
-            <h3>Uploaded datasets</h3>
-            <span className="sp-badge ac">{datasets.length} files</span>
+            <div className="sup-card-title">
+              <span className="sup-icon-box ac"><Database size={16} aria-hidden="true" /></span>
+              <div>
+                <h3>Uploaded datasets</h3>
+                <p className="sup-card-sub">Stored SAP movement workbooks available for report generation</p>
+              </div>
+            </div>
+            <div className="sup-ds-actions">
+              {datasets.length > 0 && (
+                <div className="sup-search-box">
+                  <Search size={14} className="sup-search-ico" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={dsQuery}
+                    placeholder="Filter files or logic…"
+                    onChange={e => setDsQuery(e.target.value)}
+                    aria-label="Filter uploaded datasets"
+                  />
+                  {dsQuery && (
+                    <button type="button" className="sup-search-clear" aria-label="Clear dataset filter" onClick={() => setDsQuery('')}>
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              )}
+              <span className="sp-badge ac">{datasets.length} files</span>
+            </div>
           </div>
           {datasets.length ? <div className="scroll" style={{ maxHeight: 460 }}><table>
-            <thead><tr><th>File</th><th>Bank / Product Logic</th><th>Rows</th><th>Posting date span</th><th>Sheet</th>{user.is_admin && <th style={{ textAlign: 'right' }}>Action</th>}</tr></thead>
-            <tbody>{datasets.map((dataset, idx) => <tr key={dataset.id}>
-              <td>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <strong style={{ fontWeight: 650 }}>{dataset.file_name}</strong>
-                  {idx === 0 && <span className="sp-badge ok">Latest</span>}
-                </div>
-              </td>
-              <td>{boot.templates?.find(t => String(t.id) === String(dataset.logic_template_id))?.name || 'Default logic'}</td>
-              <td className="n"><span className="sp-badge ac">{dataset.row_count.toLocaleString('en-IN')}</span></td>
-              <td>{formatDate(dataset.min_date)} – {formatDate(dataset.max_date)}</td>
-              <td><span className="sp-badge">{dataset.sheet_name || '—'}</span></td>
-              {user.is_admin && <td style={{ textAlign: 'right' }}><button className="sm dg" onClick={() => removeDataset(dataset)}>Delete</button></td>}
-            </tr>)}</tbody>
-          </table></div> : <p className="mt">No SAP movement data has been uploaded yet.</p>}
+            <thead><tr><th>File</th><th>Bank / Product Logic</th><th className="n">Rows</th><th>Posting date span</th><th>Sheet</th>{user.is_admin && <th style={{ textAlign: 'right' }}>Action</th>}</tr></thead>
+            <tbody>
+              {filteredDatasets.map((dataset) => {
+                const isLatest = active && dataset.id === active.id;
+                const tplName = boot.templates?.find(t => String(t.id) === String(dataset.logic_template_id))?.name || 'Default logic';
+                return (
+                  <tr key={dataset.id}>
+                    <td>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <FileSpreadsheet size={15} style={{ color: 'var(--ac)', flexShrink: 0 }} aria-hidden="true" />
+                        <strong style={{ fontWeight: 650 }}>{dataset.file_name}</strong>
+                        {isLatest && <span className="sp-badge ok">Latest</span>}
+                      </div>
+                    </td>
+                    <td>{tplName}</td>
+                    <td className="n"><span className="sp-badge ac">{dataset.row_count.toLocaleString('en-IN')}</span></td>
+                    <td className="sup-mono">{formatDate(dataset.min_date)} – {formatDate(dataset.max_date)}</td>
+                    <td><span className="sp-badge">{dataset.sheet_name || '—'}</span></td>
+                    {user.is_admin && (
+                      <td style={{ textAlign: 'right' }}>
+                        <button className="sm dg" onClick={() => removeDataset(dataset)}>
+                          <Trash2 size={13} aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+              {filteredDatasets.length === 0 && (
+                <tr>
+                  <td colSpan={user.is_admin ? 6 : 5} className="sup-empty-row">
+                    No datasets match &ldquo;{dsQuery}&rdquo;.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table></div> : (
+            <div className="sup-empty-box">
+              <Database size={24} aria-hidden="true" />
+              <p className="mt" style={{ margin: 0 }}>No SAP movement data has been uploaded yet.</p>
+            </div>
+          )}
         </div>
       </div>
     ) : (
-      <Suspense fallback={<div className="sp-card"><p className="mt">Loading stock settings...</p></div>}>
+      <Suspense fallback={
+        <div className="sp-card sup-loading-card">
+          <div className="sup-loading-spinner" aria-hidden="true" />
+          <div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 750, fontSize: 15 }}>Loading stock settings…</div>
+            <p className="mt" style={{ margin: 0 }}>Preparing administration panel.</p>
+          </div>
+        </div>
+      }>
         <div
           id={`sap-tabpanel-${activeTab}`}
           role="tabpanel"
@@ -720,6 +818,141 @@ const CSS = `
 .sup-upload-panel tbody tr:where(:nth-child(even)) td { background: var(--zebra); }
 .sup-upload-panel tbody tr { transition: background-color 0.12s ease; }
 .sup-upload-panel tbody tr:last-child td { border-bottom: 0; }
+.sup-root .sup-card-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sup-root .sup-card-sub { margin: 2px 0 0; font-size: 12px; color: var(--mt); font-weight: 500; }
+.sup-root .sup-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+.sup-root .sup-icon-box.ac { background: var(--ac2); color: var(--ac); border-color: var(--ac-bd); }
+.sup-root .sup-logic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sup-root .sup-mono { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sup-root .sup-ds-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sup-root .sup-search-box { position: relative; min-width: 210px; }
+.sup-root .sup-search-box input[type="search"] {
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 5px 28px 5px 30px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-full);
+  background: var(--sf2);
+  color: var(--tx);
+  font-size: 12.5px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color var(--trans), box-shadow var(--trans), background-color var(--trans);
+}
+.sup-root .sup-search-box input[type="search"]:focus {
+  border-color: var(--ac);
+  background: var(--sf);
+  box-shadow: 0 0 0 3px var(--ac-ring);
+}
+.sup-root .sup-search-ico {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--mt-light);
+  pointer-events: none;
+}
+.sup-root .sup-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bd2);
+  color: var(--mt);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.sup-root .sup-search-clear:hover { background: var(--bd); color: var(--tx); }
+.sup-root .sup-empty-row { text-align: center; padding: 28px !important; color: var(--mt); font-weight: 600; }
+.sup-root .sup-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: var(--mt);
+  text-align: center;
+}
+.sup-root .sup-loading-card { display: flex; align-items: center; gap: 14px; padding: 22px 24px; }
+.sup-root .sup-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid var(--ac-bd);
+  border-top-color: var(--ac);
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+.sup-root .sup-spin-ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+.sup-root .sup-drop-formats { display: flex; gap: 6px; margin-top: 2px; }
+.sup-root .sup-drop-formats span {
+  padding: 2px 9px;
+  border-radius: var(--rad-full);
+  background: var(--sf);
+  border: 1px solid var(--bd2);
+  color: var(--mt);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.sup-root .sup-drop-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+  padding: 6px 14px;
+  border-radius: var(--rad-full);
+  background: var(--sf);
+  border: 1px solid var(--bd2);
+  color: var(--tx-muted);
+  font-size: 12px;
+}
+.sup-root .sup-drop-steps svg { color: var(--ac); }
+.sup-root .sup-alert-err {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--wb-bd);
+  border-left: 4px solid var(--wr);
+  border-radius: var(--rad-md);
+  background: var(--wb);
+  color: var(--wr);
+  font-size: 13px;
+}
 .sup-root .upload-control-card {
   padding: 20px 24px;
 }
@@ -727,56 +960,76 @@ const CSS = `
   margin-bottom: 16px;
   padding-bottom: 12px;
 }
-.sup-root .sup-tabs-card {
+.sup-root .sup-nav-shell {
   margin-bottom: 16px;
-  padding: 10px;
-  border: 1px solid var(--bd2);
-  background: var(--sf);
 }
 .sup-root .sup-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-lg);
+  background: var(--sf);
+  box-shadow: var(--sh-sm);
 }
 .sup-root .sup-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid #cbd9dd;
+  min-height: 38px;
+  padding: 7px 15px;
+  border: 0;
   border-radius: var(--rad-md);
-  background: #f8fbfb;
+  background: transparent;
   color: var(--tx-muted);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 650;
   line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--trans), border-color var(--trans), color var(--trans), box-shadow var(--trans);
+  transition: background-color var(--trans), color var(--trans), box-shadow var(--trans);
 }
 .sup-root .sup-tab:hover {
   background: var(--ac2);
-  border-color: var(--ac);
   color: var(--ac-h);
 }
 .sup-root .sup-tab.active {
   background: var(--ac-gradient);
   color: var(--on-ac);
-  border-color: var(--ac-h);
-  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: var(--ac-glow);
+  font-weight: 700;
 }
 .sup-root .sup-tab.active:hover {
   background: var(--ac-gradient-hover);
   color: var(--on-ac);
-  border-color: var(--ac-h);
+}
+.sup-root .sup-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--rad-full);
+  background: var(--sf2);
+  border: 1px solid var(--bd2);
+  color: var(--tx-muted);
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.sup-root .sup-tab.active .sup-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: var(--on-ac);
 }
 .sup-root .stock-admin-panel { margin: 0 0 14px; }
 
 @media (max-width: 900px) {
-  .sup-root .sup-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sup-root .sup-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
   .sup-root { padding: 10px 10px 18px; }
@@ -807,8 +1060,21 @@ export default function SapUpload() {
       <style>{CSS}</style>
       {boot ? (
         <SapUploadInner user={user} boot={boot} reloadBoot={loadBoot} />
+      ) : error ? (
+        <div className="sp-card">
+          <div className="sup-alert-err">
+            <AlertOctagon size={19} style={{ flexShrink: 0 }} aria-hidden="true" />
+            <div><strong>Could not load SAP Data Upload:</strong> {error}</div>
+          </div>
+        </div>
       ) : (
-        <div className="sp-card"><p className="mt">{error || "Loading…"}</p></div>
+        <div className="sp-card sup-loading-card">
+          <div className="sup-loading-spinner" aria-hidden="true" />
+          <div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 750, fontSize: 15 }}>Loading SAP Data Upload</div>
+            <p className="mt" style={{ margin: 0 }}>Fetching uploaded datasets and master logic templates…</p>
+          </div>
+        </div>
       )}
     </div>
   );

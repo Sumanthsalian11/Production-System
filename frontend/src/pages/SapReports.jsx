@@ -2,6 +2,30 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } fr
 import axios from "axios";
 import toastLib from "react-hot-toast";
 import { jwtDecode } from "jwt-decode";
+import {
+  AlertOctagon,
+  AlertTriangle,
+  ArrowDownToLine,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Database,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Filter,
+  Layers,
+  Lock,
+  Package,
+  Printer,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  TrendingUp,
+  Truck,
+  X,
+} from "lucide-react";
 import BASE_URL from "../config/api";
 
 /* ---------- API (same token / BASE_URL as the rest of the app) ---------- */
@@ -135,14 +159,34 @@ function SheetTable({ s, q, onlyAnom, maxW, showAll = false }) {
 
   return <>
     <div className="scroll">
-      <table><tbody>{trs}</tbody></table>
+      <table><tbody>
+        {trs}
+        {rows.length === 0 && (
+          <tr>
+            <td colSpan={99} className="srp-empty-row">
+              <div className="srp-empty-box">
+                <Search size={20} aria-hidden="true" />
+                <span>No variants match the current filter.</span>
+              </div>
+            </td>
+          </tr>
+        )}
+      </tbody></table>
     </div>
-    {rows.length > PAGE_SIZE && <div className="sp-row no-print" style={{ justifyContent: 'space-between', padding: '10px 2px' }}>
-      <span className="mt">Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, rows.length)} of {rows.length.toLocaleString('en-IN')} rows</span>
+    {rows.length > PAGE_SIZE && <div className="srp-pager no-print">
+      <span className="srp-pager-info">
+        Showing <b>{safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, rows.length)}</b> of <b>{rows.length.toLocaleString('en-IN')}</b> rows
+      </span>
       <div className="sp-row">
-        <button disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Previous</button>
-        <span className="mt">Page {safePage + 1} of {pageCount}</span>
-        <button disabled={safePage + 1 >= pageCount} onClick={() => setPage(safePage + 1)}>Next</button>
+        <button className="sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+          <ChevronLeft size={14} aria-hidden="true" />
+          <span>Previous</span>
+        </button>
+        <span className="srp-pager-page">Page {safePage + 1} of {pageCount}</span>
+        <button className="sm" disabled={safePage + 1 >= pageCount} onClick={() => setPage(safePage + 1)}>
+          <span>Next</span>
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
       </div>
     </div>}
   </>;
@@ -191,41 +235,39 @@ function Report({ out, user, regenerate }) {
     });
   };
 
+  const warnParts = [
+    k.unSkuCount ? `${k.unSkuCount} unmapped SAP SKU(s)` : '',
+    k.unMovCount ? `${k.unMovCount} unmapped movement(s)` : '',
+    k.highWCount ? `${k.highWCount} high-wastage variant(s)` : '',
+  ].filter(Boolean);
+
   return (
     <div className="sp-card" id="out">
       <div className="card-h">
-        <h3 style={{ gap: 10 }}>
+        <div className="srp-card-title">
           <span className="sp-badge ac" style={{ padding: '3px 8px', fontSize: 11 }}>3</span>
-          <span>Executive Snapshot & Report Preview</span>
-          <span className={`sp-badge ${statusCls}`} style={{ marginLeft: 6 }}>
-            {statusTxt}
-          </span>
-        </h3>
+          <div>
+            <div className="srp-title-row">
+              <h3>Executive Snapshot &amp; Report Preview</h3>
+              <span className={`sp-badge ${statusCls}`}>{statusTxt}</span>
+            </div>
+            <p className="srp-card-sub">
+              {out.tpl.name} · {fd(out.from)} → {fd(out.to)} · {S.length} worksheet(s)
+            </p>
+          </div>
+        </div>
         <div className="sp-row no-print">
           <button className="pri" onClick={() => download('xlsx')}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            Download Excel (.xlsx · {S.length} sheets)
+            <Download size={15} aria-hidden="true" />
+            <span>Download Excel (.xlsx · {S.length} sheets)</span>
           </button>
           <button onClick={() => download('csv')}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="8" y1="13" x2="16" y2="13"></line>
-              <line x1="8" y1="17" x2="16" y2="17"></line>
-            </svg>
-            Download Sheet (.csv)
+            <FileText size={14} aria-hidden="true" />
+            <span>Download Sheet (.csv)</span>
           </button>
           <button onClick={print}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 6 2 18 2 18 9"></polyline>
-              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-              <rect x="6" y="14" width="12" height="8"></rect>
-            </svg>
-            Print / PDF
+            <Printer size={14} aria-hidden="true" />
+            <span>Print / PDF</span>
           </button>
         </div>
       </div>
@@ -234,36 +276,25 @@ function Report({ out, user, regenerate }) {
         <div className="kpi">
           <div className="kpi-header">
             <span className="kl">Opening Stock</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.65 }}>
-              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-            </svg>
+            <Package size={16} aria-hidden="true" />
           </div>
           <div className="kv">{num(k.open)}</div>
           <div className="ks">Baseline as on {fd(out.from)}</div>
         </div>
 
-        <div className="kpi">
+        <div className="kpi ok">
           <div className="kpi-header">
             <span className="kl">Receipts (Inward)</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ok)' }}>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            </svg>
+            <ArrowDownToLine size={16} style={{ color: 'var(--ok)' }} aria-hidden="true" />
           </div>
           <div className="kv">{num(k.rc)}</div>
-          <div className="ks">From Stores & Plants</div>
+          <div className="ks">From Stores &amp; Plants</div>
         </div>
 
         <div className="kpi">
           <div className="kpi-header">
             <span className="kl">Net Dispatch</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ac)' }}>
-              <polyline points="17 14 12 9 7 14"></polyline>
-              <line x1="12" y1="9" x2="12" y2="21"></line>
-              <path d="M5 9V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4"></path>
-            </svg>
+            <Truck size={16} style={{ color: 'var(--ac)' }} aria-hidden="true" />
           </div>
           <div className="kv">{num(k.disp)}</div>
           <div className="ks">Gross dispatch: {num(k.dg)}</div>
@@ -271,11 +302,8 @@ function Report({ out, user, regenerate }) {
 
         <div className={`kpi ${k.wastePct > maxW ? 'am' : 'ok'}`}>
           <div className="kpi-header">
-            <span className="kl">Wastage & Rate</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: k.wastePct > maxW ? 'var(--am)' : 'var(--ok)' }}>
-              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-              <polyline points="17 6 23 6 23 12"></polyline>
-            </svg>
+            <span className="kl">Wastage &amp; Rate</span>
+            <TrendingUp size={16} style={{ color: k.wastePct > maxW ? 'var(--am)' : 'var(--ok)' }} aria-hidden="true" />
           </div>
           <div className="kv">
             {num(k.wa)} <span style={{ fontSize: 13, fontWeight: 700 }}>({k.wastePct.toFixed(2)}%)</span>
@@ -286,10 +314,7 @@ function Report({ out, user, regenerate }) {
         <div className={`kpi ${k.negCount ? 'wr' : ''}`}>
           <div className="kpi-header">
             <span className="kl">Closing Stock</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: k.negCount ? 'var(--wr)' : 'var(--tx)' }}>
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
+            <Lock size={16} style={{ color: k.negCount ? 'var(--wr)' : 'var(--tx)' }} aria-hidden="true" />
           </div>
           <div className="kv">{num(k.close)}</div>
           <div className="ks">Balance as on {fd(out.to)}</div>
@@ -298,11 +323,7 @@ function Report({ out, user, regenerate }) {
 
       {(k.negCount > 0 || k.chkCount > 0) && (
         <div className="sp-alert wr">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 2 }}>
-            <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
+          <AlertOctagon size={19} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
           <div style={{ flex: 1 }}>
             <strong>Control Failure:</strong>{' '}
             {k.negCount ? `${k.negCount} variant(s) have negative closing stock. ` : ''}
@@ -312,47 +333,72 @@ function Report({ out, user, regenerate }) {
         </div>
       )}
 
+      {!hasCritical && hasWarn && (
+        <div className="sp-alert am">
+          <AlertTriangle size={19} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+          <div style={{ flex: 1 }}>
+            <strong>Governance Warnings:</strong> {warnParts.join(' · ')}. Review highlighted rows before release.
+          </div>
+        </div>
+      )}
+
       {!hasCritical && !hasWarn && (
         <div className="sp-alert ok">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 2 }}>
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-            <polyline points="22 4 12 14.01 9 11.01"></polyline>
-          </svg>
+          <CheckCircle2 size={19} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
           <div style={{ flex: 1 }}>
             <strong>Pre-Release Governance Check Passed:</strong> Zero negative balances, zero reconciliation variances, zero unmapped SKUs, and wastage within {maxW}% SLA.
           </div>
         </div>
       )}
 
-      <div className="chips no-print">
-        {S.map((x, i) => (
-          <button
-            key={i}
-            className={i === cur ? 'on' : ''}
-            onClick={() => setCur(i)}
-            aria-selected={i === cur}
-          >
-            {x.n}
-          </button>
-        ))}
+      <div className="srp-sheets-wrap no-print">
+        <div className="srp-sheets-head">
+          <span className="srp-sheets-lbl"><FileSpreadsheet size={13} aria-hidden="true" /> Worksheets ({S.length})</span>
+          <span className="srp-sheets-cur">Active: <b>{s?.n}</b></span>
+        </div>
+        <div className="chips">
+          {S.map((x, i) => (
+            <button
+              key={i}
+              className={i === cur ? 'on' : ''}
+              onClick={() => setCur(i)}
+              aria-selected={i === cur}
+            >
+              {x.n}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="pill-bar no-print">
-        <input
-          type="search"
-          placeholder="Filter variant / SAP / rack…"
-          value={q}
-          onChange={e => { setQ(e.target.value); }}
-          aria-label="Filter sheet variants"
-        />
-        <label className="ck">
+        <div className="srp-search-box">
+          <Search size={15} className="srp-search-ico" aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Filter variant / SAP / rack…"
+            value={q}
+            onChange={e => { setQ(e.target.value); }}
+            aria-label="Filter sheet variants"
+          />
+          {q && (
+            <button type="button" className="srp-search-clear" aria-label="Clear filter" onClick={() => setQ('')}>
+              <X size={13} />
+            </button>
+          )}
+        </div>
+        <label className={`srp-anom-pill ${onlyAnom ? 'active' : ''}`}>
           <input
             type="checkbox"
             checked={onlyAnom}
             onChange={e => setOnlyAnom(e.target.checked)}
           />
-          Show anomalies only
+          <Filter size={13} aria-hidden="true" />
+          <span>Show anomalies only</span>
         </label>
+        <div className="srp-legend">
+          <span className="srp-legend-item"><span className="srp-dot wr" /> Negative / Check variance</span>
+          <span className="srp-legend-item"><span className="srp-dot am" /> High wastage / Other</span>
+        </div>
         <span className="mt">
           Viewing: <strong>{s?.n}</strong>{out.tpl.internal ? ' · Internal Control Copy' : ''}
         </span>
@@ -419,11 +465,7 @@ function Generate({ user, boot }) {
   if (!boot.templates.length) {
     return (
       <div className="sp-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--am)', marginBottom: 14 }}>
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="12"></line>
-          <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
+        <AlertTriangle size={38} style={{ color: 'var(--am)', marginBottom: 14 }} aria-hidden="true" />
         <h3 style={{ justifyContent: 'center', fontSize: 18 }}>No Report Templates Assigned</h3>
         <p className="mt" style={{ maxWidth: '52ch', margin: '8px auto', fontSize: 13.5 }}>
           No report templates are assigned to your user account. Please contact your Plant Administrator to assign customer templates.
@@ -432,35 +474,16 @@ function Generate({ user, boot }) {
     );
   }
 
+  const canResetSpan = !!(ds && (G.from !== ds.min_date || G.to !== ds.max_date));
+
   return (
     <>
-      {/* 2-Column Dashboard Control Panel */}
-      <div
-        className="no-print"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))',
-          gap: 20,
-          marginBottom: 22
-        }}
-      >
-        {/* Step 2: Template & Reporting Period */}
+      {/* Dashboard Control Panel */}
+      <div className="no-print" style={{ marginBottom: 20 }}>
         <div className="sp-card report-scope-card" style={{ margin: 0 }}>
-          <div className="card-h">
-            <h3>
-              <span className="sp-badge ac" style={{ padding: '3px 8px', fontSize: 11 }}>2</span>
-              Template & Reporting Scope
-            </h3>
-            {ds && (
-              <span className="sp-badge ok" style={{ fontSize: 11 }}>
-                Span: {fd(ds.min_date)} → {fd(ds.max_date)}
-              </span>
-            )}
-          </div>
-
           <div className="g report-scope-grid">
             {datasets.length > 0 && <label>
-              Active dataset source
+              <span className="srp-lbl"><Database size={12} aria-hidden="true" /> Active dataset source</span>
               <select value={dsId} onChange={e => pickDataset(e.target.value)}>
                 {datasets.map(d => <option key={d.id} value={d.id}>
                   {d.file_name} · {d.row_count.toLocaleString('en-IN')} rows ({fd(d.min_date)} to {fd(d.max_date)})
@@ -468,7 +491,7 @@ function Generate({ user, boot }) {
               </select>
             </label>}
             <label>
-              Report Template
+              <span className="srp-lbl"><FileText size={12} aria-hidden="true" /> Report Template</span>
               <select value={G.t} onChange={e => { set('t', e.target.value); setOut(null); }}>
                 {boot.templates.map(t => (
                   <option key={t.id} value={t.id}>
@@ -478,45 +501,53 @@ function Generate({ user, boot }) {
               </select>
             </label>
             <label>
-              Sheet Granularity
+              <span className="srp-lbl"><Layers size={12} aria-hidden="true" /> Sheet Granularity</span>
               <select value={G.gran} onChange={e => set('gran', e.target.value)}>
                 <option value="daily">One sheet per day (Daily detail)</option>
                 <option value="monthly">One sheet per month (Monthly rollup)</option>
               </select>
             </label>
             <label>
-              From Date
+              <span className="srp-lbl"><Calendar size={12} aria-hidden="true" /> From Date</span>
               <input type="date" value={G.from} onChange={e => set('from', e.target.value)} />
             </label>
             <label>
-              To Date
+              <span className="srp-lbl"><Calendar size={12} aria-hidden="true" /> To Date</span>
               <input type="date" value={G.to} onChange={e => set('to', e.target.value)} />
             </label>
           </div>
 
           <div className="report-scope-actions">
+            <div className="srp-scope-meta">
+              {G.from && G.to && (
+                <span className="sp-badge">{G.gran === 'daily' ? 'Daily sheets' : 'Monthly rollup'} · {fd(G.from)} → {fd(G.to)}</span>
+              )}
+              {canResetSpan && (
+                <button
+                  type="button"
+                  className="sm"
+                  onClick={() => setG(g => ({ ...g, from: ds.min_date, to: ds.max_date }))}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>Reset to dataset span</span>
+                </button>
+              )}
+            </div>
             <button
               className="pri"
               onClick={generate}
               disabled={busy}
-              style={{ minWidth: 160, minHeight: 40 }}
+              style={{ minWidth: 170, minHeight: 40 }}
             >
               {busy ? (
                 <>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
-                    <line x1="12" y1="2" x2="12" y2="6"></line>
-                    <line x1="12" y1="18" x2="12" y2="22"></line>
-                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
-                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
-                  </svg>
-                  Reconciling…
+                  <span className="srp-btn-spinner" aria-hidden="true" />
+                  <span>Reconciling…</span>
                 </>
               ) : (
                 <>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                  Generate Report
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  <span>Generate Report</span>
                 </>
               )}
             </button>
@@ -526,24 +557,9 @@ function Generate({ user, boot }) {
 
       {/* If No Report Generated Yet: Professional Dashboard Ready State */}
       {!out && (
-        <div className="sp-card no-print" style={{ textAlign: 'center', padding: '44px 24px', background: 'var(--sf)', borderColor: 'var(--bd2)' }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: 60,
-            height: 60,
-            borderRadius: 'var(--rad-lg)',
-            background: 'var(--ac-gradient)',
-            color: 'var(--on-ac)',
-            marginBottom: 16,
-            boxShadow: 'var(--ac-glow)'
-          }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-            </svg>
+        <div className="sp-card srp-ready-card no-print">
+          <div className="srp-ready-ico" aria-hidden="true">
+            <FileSpreadsheet size={28} />
           </div>
           <h3 style={{ justifyContent: 'center', fontSize: 19, marginBottom: 8 }}>Ready for Stock Reconciliation</h3>
           <p className="mt" style={{ maxWidth: '58ch', margin: '0 auto 26px', fontSize: 13.5 }}>
@@ -554,7 +570,7 @@ function Generate({ user, boot }) {
             <div className="feature-tile">
               <div className="feature-tile-head">
                 <span className="feature-tile-icon ok" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <CheckCircle2 size={16} />
                 </span>
                 Equation Validation
               </div>
@@ -566,7 +582,7 @@ function Generate({ user, boot }) {
             <div className="feature-tile">
               <div className="feature-tile-head">
                 <span className="feature-tile-icon am" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+                  <ShieldCheck size={16} />
                 </span>
                 Exception Guardrails
               </div>
@@ -578,7 +594,7 @@ function Generate({ user, boot }) {
             <div className="feature-tile">
               <div className="feature-tile-head">
                 <span className="feature-tile-icon ac" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                  <Download size={16} />
                 </span>
                 Multi-Sheet Excel
               </div>
@@ -1145,21 +1161,100 @@ const CSS = `
 .srp-root .sp-alert.am { background: var(--am-bg); color: var(--am); border-color: var(--am-bd); border-left-color: var(--am); }
 .srp-root .sp-alert.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); border-left-color: var(--ok); }
 .srp-root .sp-alert strong { font-weight: 750; letter-spacing: -0.01em; }
+.srp-root .srp-card-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.srp-root .srp-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.srp-root .srp-card-sub { margin-top: 2px; font-size: 12px; color: var(--mt); font-weight: 500; }
+.srp-root .srp-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tx-muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.srp-root .srp-ready-card {
+  text-align: center;
+  padding: 44px 24px;
+  background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
+  border-color: var(--bd2);
+}
+.srp-root .srp-ready-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--rad-lg);
+  background: var(--ac-gradient);
+  color: var(--on-ac);
+  margin-bottom: 16px;
+  box-shadow: var(--ac-glow);
+}
+.srp-root .srp-btn-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: spin 0.75s linear infinite;
+}
+.srp-root .srp-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 24px;
+}
+.srp-root .srp-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid var(--ac-bd);
+  border-top-color: var(--ac);
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+.srp-root .srp-sheets-wrap { margin: 16px 0 14px; }
+.srp-root .srp-sheets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--mt);
+}
+.srp-root .srp-sheets-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+  color: var(--tx-muted);
+}
+.srp-root .srp-sheets-lbl svg { color: var(--ac); }
+.srp-root .srp-sheets-cur b { color: var(--tx); }
 .srp-root .chips {
   display: flex;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
   max-height: 124px;
   overflow-y: auto;
-  margin: 18px 0;
-  padding: 4px 2px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-md);
+  background: var(--sf2);
 }
 .srp-root .chips button {
   min-height: 32px;
-  padding: 5px 14px;
+  padding: 5px 13px;
   border: 1px solid var(--bd2);
   border-radius: var(--rad-full);
-  background: var(--sf2);
+  background: var(--sf);
   color: var(--tx-muted);
   font-size: 12px;
   font-weight: 600;
@@ -1176,28 +1271,90 @@ const CSS = `
 .srp-root .pill-bar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
-  margin: 14px 0 18px;
+  margin: 14px 0 16px;
   padding: 12px 16px;
   border: 1px solid var(--bd2);
   border-radius: var(--rad-lg);
   background: var(--sf2);
 }
-.srp-root .pill-bar input[type="search"] {
+.srp-root .srp-search-box {
+  position: relative;
+  flex: 1 1 240px;
   max-width: 340px;
-  min-height: 40px;
+}
+.srp-root .srp-search-box input[type="search"] {
+  width: 100%;
+  min-height: 38px;
   margin: 0;
   background-color: var(--sf);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2362718d' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: 12px center;
-  background-size: 16px;
-  padding-left: 38px;
+  padding: 6px 32px 6px 36px;
   border-radius: var(--rad-full);
 }
-.srp-root .pill-bar .ck { margin: 0; }
+.srp-root .srp-search-ico {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--mt-light);
+  pointer-events: none;
+}
+.srp-root .srp-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sf2);
+  color: var(--mt);
+  box-shadow: none;
+}
+.srp-root .srp-search-clear:hover { background: var(--bd2); color: var(--tx); transform: translateY(-50%); box-shadow: none; }
+.srp-root .srp-anom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--bd);
+  border-radius: var(--rad-full);
+  background: var(--sf);
+  color: var(--tx-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  user-select: none;
+  transition: all var(--trans);
+}
+.srp-root .srp-anom-pill:hover { border-color: var(--ac-bd); color: var(--tx); }
+.srp-root .srp-anom-pill.active { background: var(--wb); border-color: var(--wr); color: var(--wr); }
+.srp-root .srp-legend { display: inline-flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 600; color: var(--mt); }
+.srp-root .srp-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.srp-root .srp-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.srp-root .srp-dot.wr { background: var(--wr); box-shadow: 0 0 0 3px var(--wb); }
+.srp-root .srp-dot.am { background: var(--am); box-shadow: 0 0 0 3px var(--am-bg); }
 .srp-root .pill-bar .mt { margin-left: auto; font-weight: 550; font-size: 12.5px; }
+.srp-root .srp-empty-row { text-align: center; padding: 30px 16px !important; color: var(--mt); font-weight: 600; }
+.srp-root .srp-empty-box { display: inline-flex; align-items: center; gap: 8px; color: var(--mt); }
+.srp-root .srp-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bd2);
+}
+.srp-root .srp-pager-info { font-size: 12.5px; color: var(--mt); }
+.srp-root .srp-pager-info b { color: var(--tx); }
+.srp-root .srp-pager-page { font-family: var(--font-mono); font-size: 12px; font-weight: 650; color: var(--tx-muted); padding: 0 4px; }
 .srp-root .scroll {
   overflow: auto;
   max-height: 600px;
@@ -1237,10 +1394,21 @@ const CSS = `
   font-size: 12.5px;
 }
 .srp-root td.n { font-family: var(--font-mono); font-size: 12px; }
+.srp-root th:first-child,
+.srp-root tbody td:first-child:not([colspan]) {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--sf);
+  border-right: 1px solid var(--bd2);
+}
+.srp-root th:first-child { z-index: 6; background: var(--th-bg); }
 .srp-root tbody tr:where(:nth-child(even)) td { background: var(--zebra); }
+.srp-root tbody tr:where(:nth-child(even)) td:first-child:not([colspan]) { background: var(--zebra); }
 .srp-root tbody tr { transition: background-color 0.12s ease; }
 .srp-root tbody tr:last-child td { border-bottom: 0; }
 .srp-root tbody tr:not(.tot):not(.row-wr):not(.row-am):hover td { background: var(--sf-hover); }
+.srp-root tbody tr:not(.tot):not(.row-wr):not(.row-am):hover td:first-child:not([colspan]) { background: var(--sf-hover); }
 .srp-root tr.tot td {
   position: sticky;
   bottom: 0;
@@ -1252,8 +1420,11 @@ const CSS = `
   font-weight: 800;
   font-size: 13px;
 }
+.srp-root tr.tot td:first-child:not([colspan]) { z-index: 7; background: var(--ac2); }
 .srp-root tr.row-wr td { background: color-mix(in srgb, var(--wb) 70%, var(--sf)); }
+.srp-root tr.row-wr td:first-child:not([colspan]) { background: color-mix(in srgb, var(--wb) 70%, var(--sf)); box-shadow: inset 3px 0 0 var(--wr); }
 .srp-root tr.row-am td { background: color-mix(in srgb, var(--am-bg) 70%, var(--sf)); }
+.srp-root tr.row-am td:first-child:not([colspan]) { background: color-mix(in srgb, var(--am-bg) 70%, var(--sf)); box-shadow: inset 3px 0 0 var(--am); }
 .srp-root td.cell-wr {
   color: var(--wr);
   font-weight: 800;
@@ -1299,11 +1470,18 @@ const CSS = `
 .srp-root .report-scope-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 14px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--bd2);
+}
+.srp-root .srp-scope-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 @media (max-width: 1100px) {
 .srp-root .report-scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1337,7 +1515,22 @@ export default function SapReports() {
   return (
     <div className="srp-root">
       <style>{CSS}</style>
-      {boot ? <Generate user={user} boot={boot} /> : <div className="sp-card"><p className="mt">{error || "Loading…"}</p></div>}
+      {boot ? <Generate user={user} boot={boot} /> : error ? (
+        <div className="sp-card">
+          <div className="sp-alert wr" style={{ margin: 0 }}>
+            <AlertOctagon size={19} style={{ flexShrink: 0 }} aria-hidden="true" />
+            <div><strong>Could not load Stock Reports:</strong> {error}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="sp-card srp-loading-card">
+          <div className="srp-loading-spinner" aria-hidden="true" />
+          <div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 750, fontSize: 15 }}>Loading Stock Reconciliation Reports</div>
+            <p className="mt">Fetching available datasets and customer report templates…</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

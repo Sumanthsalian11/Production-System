@@ -465,32 +465,40 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     setSearchDraft("");
   };
 
-  const heroHeader = (
-    <header className="ct-hero no-print">
-      <div className="ct-hero-brand">
-        <div className="ct-hero-emblem" aria-hidden="true">
-          <CreditCard size={22} strokeWidth={2.2} />
-        </div>
-        <div>
-          <div className="ct-hero-title-row">
-            <h1>Card Job Tracker</h1>
-            {activeDs && (
-              <span className="ct-live-pill" title="Active File Track dataset loaded">
-                <span className="ct-live-dot" aria-hidden="true" />
-                <span>Live Dataset</span>
+  const toolbar = (
+    <div className="ct-toolbar no-print">
+      <div className="ct-toolbar-controls">
+        {boot.datasets.length > 0 && (
+          <label className="ct-field-dataset">
+            <span className="ct-lbl"><Database size={13} aria-hidden="true" /> Dataset</span>
+            <select value={datasetId ?? ""} onChange={(e) => setDatasetId(e.target.value)}>
+              {boot.datasets.map((d) => <option key={d.id} value={d.id}>{d.file_name} | {fmt(d.row_count)} rows</option>)}
+            </select>
+          </label>
+        )}
+        <label className="ct-field-ason">
+          <span className="ct-lbl"><CalendarClock size={13} aria-hidden="true" /> As on</span>
+          <input type="datetime-local" value={asOn} onChange={(e) => e.target.value && setAsOn(e.target.value)} />
+        </label>
+        {activeDs && (
+          <div className="ct-ds-meta" title={`Sheet: ${activeDs.sheet_name || "-"}`}>
+            <span className="ct-meta-pill"><FileSpreadsheet size={12} aria-hidden="true" /> {fmt(activeDs.row_count)} rows</span>
+            {activeDs.min_date && activeDs.max_date && (
+              <span className="ct-meta-pill subtle">{activeDs.min_date} → {activeDs.max_date}</span>
+            )}
+            {activeDs.sheet_name && (
+              <span className="ct-meta-pill subtle">Sheet: {activeDs.sheet_name}</span>
+            )}
+            {activeDs.previous_file_name && (
+              <span className="ct-meta-pill subtle" title={`Previous snapshot: ${activeDs.previous_file_name}`}>
+                Previous: {activeDs.previous_file_name}
               </span>
             )}
-            {isAdmin && dirty && (
-              <span className="ct-chip t-am">Unsaved config</span>
-            )}
           </div>
-          <p className="ct-hero-sub">
-            File Track SLA monitor across Production QC, Fulfilment &amp; Dispatch pipelines
-          </p>
-        </div>
+        )}
       </div>
 
-      <div className="ct-hero-actions">
+      <div className="ct-toolbar-actions">
         {isAdmin && dirty && (
           <button className="pri" disabled={saving} onClick={saveCfg}>
             <Save size={15} aria-hidden="true" />
@@ -509,45 +517,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         </button>
         <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={(e) => upload(e.target.files?.[0])} />
       </div>
-    </header>
-  );
-
-  const toolbar = (
-    <>
-      {heroHeader}
-      <div className="ct-toolbar no-print">
-        <div className="ct-toolbar-controls">
-          {boot.datasets.length > 0 && (
-            <label className="ct-field-dataset">
-              <span className="ct-lbl"><Database size={13} aria-hidden="true" /> Dataset</span>
-              <select value={datasetId ?? ""} onChange={(e) => setDatasetId(e.target.value)}>
-                {boot.datasets.map((d) => <option key={d.id} value={d.id}>{d.file_name} | {fmt(d.row_count)} rows</option>)}
-              </select>
-            </label>
-          )}
-          <label className="ct-field-ason">
-            <span className="ct-lbl"><CalendarClock size={13} aria-hidden="true" /> As on</span>
-            <input type="datetime-local" value={asOn} onChange={(e) => e.target.value && setAsOn(e.target.value)} />
-          </label>
-          {activeDs && (
-            <div className="ct-ds-meta" title={`Sheet: ${activeDs.sheet_name || "-"}`}>
-              <span className="ct-meta-pill"><FileSpreadsheet size={12} aria-hidden="true" /> {fmt(activeDs.row_count)} rows</span>
-              {activeDs.min_date && activeDs.max_date && (
-                <span className="ct-meta-pill subtle">{activeDs.min_date} → {activeDs.max_date}</span>
-              )}
-              {activeDs.sheet_name && (
-                <span className="ct-meta-pill subtle">Sheet: {activeDs.sheet_name}</span>
-              )}
-              {activeDs.previous_file_name && (
-                <span className="ct-meta-pill subtle" title={`Previous snapshot: ${activeDs.previous_file_name}`}>
-                  Previous: {activeDs.previous_file_name}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </>
+    </div>
   );
 
   const setupMissing = [
@@ -1577,85 +1547,6 @@ const CSS = `
 .ctk-root .ct-icon-box.am { background: var(--am-bg); color: var(--am); border-color: var(--am-bd); }
 .ctk-root .ct-icon-box.wr { background: var(--wb); color: var(--wr); border-color: var(--wb-bd); }
 
-/* Hero Command Header */
-.ctk-root .ct-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-  padding: 16px 20px;
-  border: 1px solid var(--bd2);
-  border-radius: var(--rad-lg);
-  background: linear-gradient(135deg, #ffffff 0%, #f1faf9 65%, #e6f7f5 100%);
-  box-shadow: var(--sh-sm);
-}
-.ctk-root .ct-hero-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.ctk-root .ct-hero-emblem {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  background: var(--ac-gradient);
-  color: var(--on-ac);
-  box-shadow: var(--ac-glow);
-  flex-shrink: 0;
-}
-.ctk-root .ct-hero-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.ctk-root .ct-hero h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  color: var(--tx);
-  line-height: 1.2;
-}
-.ctk-root .ct-hero-sub {
-  margin-top: 3px;
-  font-size: 12.5px;
-  color: var(--mt);
-  font-weight: 500;
-}
-.ctk-root .ct-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.ctk-root .ct-live-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
-  border-radius: var(--rad-full);
-  background: var(--ok-bg);
-  border: 1px solid var(--ok-bd);
-  color: var(--ok);
-  font-size: 11px;
-  font-weight: 750;
-}
-.ctk-root .ct-live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.2);
-}
-
 /* Toolbar */
 .ctk-root .ct-toolbar {
   display: flex;
@@ -1667,8 +1558,8 @@ const CSS = `
   padding: 13px 18px;
   border: 1px solid var(--bd2);
   border-radius: var(--rad-lg);
-  background: var(--sf);
-  box-shadow: var(--sh-xs);
+  background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
+  box-shadow: var(--sh-sm);
 }
 .ctk-root .ct-toolbar-controls {
   display: flex;
@@ -1677,6 +1568,12 @@ const CSS = `
   align-items: flex-end;
   flex: 1 1 440px;
   min-width: 0;
+}
+.ctk-root .ct-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 .ctk-root .ct-toolbar-controls > label {
   display: flex;
