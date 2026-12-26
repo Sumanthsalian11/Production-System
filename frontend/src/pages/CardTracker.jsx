@@ -7,16 +7,22 @@ import {
   AlertCircle,
   AlertOctagon,
   AlertTriangle,
+  ArrowRight,
   Building2,
   CalendarClock,
+  CheckCheck,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   Database,
   Download,
+  Eye,
   Factory,
   FileSpreadsheet,
   FileText,
+  Filter,
   FolderKanban,
   Info,
   Layers,
@@ -26,6 +32,7 @@ import {
   PackageCheck,
   Plus,
   Printer,
+  RotateCcw,
   Save,
   Search,
   Sliders,
@@ -35,6 +42,7 @@ import {
   Upload,
   UploadCloud,
   UserPlus,
+  X,
 } from "lucide-react";
 import BASE_URL from "../config/api";
 
@@ -123,6 +131,9 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
   const [view, setView] = useState("sap");   // "sap" = as per SAP entries, "phy" = as per physical dispatch
   const [cfg, setCfg] = useState(null);       // working copy of the configuration (Admin Master edits it live)
   const [customerToAdd, setCustomerToAdd] = useState("");
+  const [mapSearch, setMapSearch] = useState("");
+  const [mapOnlyUnmapped, setMapOnlyUnmapped] = useState(false);
+  const [tatSearch, setTatSearch] = useState("");
   const [savedJson, setSavedJson] = useState("");
   const [ver, setVer] = useState(0);          // bumps when the configuration is replaced
   const dirtyRef = useRef(false);             // unsaved Admin Master edits must survive an upload / dataset refresh
@@ -174,11 +185,10 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     if (!cfg) return null;
     const thr = Number(cfg.rules.threshold) || 0;
     const dc = splitList(cfg.rules.dcStatuses).map((s) => s.toLowerCase());
-    const byCourier = cfg.rules.dispatchedBy === "courier";
     const dpList = splitList(cfg.rules.dispatchedStatuses || "Matched");
     const dp = dpList.map((s) => s.toLowerCase());
-    const isDispatched = (r) => (byCourier ? (r.courier || 0) >= r.fq : dp.includes(r.del.trim().toLowerCase()));
-    const dpText = byCourier ? "Courier Assigned Qty covers File Qty" : `Delivery Status ${dpList.join(", ")}`;
+    const isDispatched = (r) => dp.includes(r.del.trim().toLowerCase());
+    const dpText = `Delivery Status ${dpList.join(", ")}`;
     const mapIdx = new Map(cfg.map.map((m) => [m[0], [m[1], m[2]]]));
     let ren = null;
     try { if (cfg.orderTypes.renewalPattern) ren = new RegExp(cfg.orderTypes.renewalPattern, "i"); } catch { ren = null; }
@@ -449,38 +459,38 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
   const isAdmin = user.is_admin;
   const tabs = TABS;
   const activeDs = boot.datasets.find((d) => d.id === datasetId);
+  const hasActiveQueueFilters = !!(flt.bank || flt.bk || (tab === "ful" && flt.fu !== "all") || flt.br || searchDraft);
+  const resetQueueFilters = () => {
+    setFlt({ bank: "", bk: "", fu: "all", br: false, q: "" });
+    setSearchDraft("");
+  };
 
-  const toolbar = (
-    <div className="ct-toolbar no-print">
-      <div className="ct-toolbar-controls">
-        {boot.datasets.length > 0 && (
-          <label className="ct-field-dataset">
-            <span className="ct-lbl"><Database size={13} aria-hidden="true" /> Dataset</span>
-            <select value={datasetId ?? ""} onChange={(e) => setDatasetId(e.target.value)}>
-              {boot.datasets.map((d) => <option key={d.id} value={d.id}>{d.file_name} | {fmt(d.row_count)} rows</option>)}
-            </select>
-          </label>
-        )}
-        <label className="ct-field-ason">
-          <span className="ct-lbl"><CalendarClock size={13} aria-hidden="true" /> As on</span>
-          <input type="datetime-local" value={asOn} onChange={(e) => e.target.value && setAsOn(e.target.value)} />
-        </label>
-        {activeDs && (
-          <div className="ct-ds-meta" title={`Sheet: ${activeDs.sheet_name || "-"}`}>
-            <span className="ct-meta-pill"><FileSpreadsheet size={12} aria-hidden="true" /> {fmt(activeDs.row_count)} rows</span>
-            {activeDs.min_date && activeDs.max_date && (
-              <span className="ct-meta-pill subtle">{activeDs.min_date} → {activeDs.max_date}</span>
-            )}
-            {activeDs.previous_file_name && (
-              <span className="ct-meta-pill subtle" title={`Previous snapshot: ${activeDs.previous_file_name}`}>
-                Previous upload: {activeDs.previous_file_name}
+  const heroHeader = (
+    <header className="ct-hero no-print">
+      <div className="ct-hero-brand">
+        <div className="ct-hero-emblem" aria-hidden="true">
+          <CreditCard size={22} strokeWidth={2.2} />
+        </div>
+        <div>
+          <div className="ct-hero-title-row">
+            <h1>Card Job Tracker</h1>
+            {activeDs && (
+              <span className="ct-live-pill" title="Active File Track dataset loaded">
+                <span className="ct-live-dot" aria-hidden="true" />
+                <span>Live Dataset</span>
               </span>
             )}
+            {isAdmin && dirty && (
+              <span className="ct-chip t-am">Unsaved config</span>
+            )}
           </div>
-        )}
+          <p className="ct-hero-sub">
+            File Track SLA monitor across Production QC, Fulfilment &amp; Dispatch pipelines
+          </p>
+        </div>
       </div>
 
-      <div className="ct-toolbar-actions">
+      <div className="ct-hero-actions">
         {isAdmin && dirty && (
           <button className="pri" disabled={saving} onClick={saveCfg}>
             <Save size={15} aria-hidden="true" />
@@ -499,14 +509,50 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         </button>
         <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={(e) => upload(e.target.files?.[0])} />
       </div>
-    </div>
+    </header>
+  );
+
+  const toolbar = (
+    <>
+      {heroHeader}
+      <div className="ct-toolbar no-print">
+        <div className="ct-toolbar-controls">
+          {boot.datasets.length > 0 && (
+            <label className="ct-field-dataset">
+              <span className="ct-lbl"><Database size={13} aria-hidden="true" /> Dataset</span>
+              <select value={datasetId ?? ""} onChange={(e) => setDatasetId(e.target.value)}>
+                {boot.datasets.map((d) => <option key={d.id} value={d.id}>{d.file_name} | {fmt(d.row_count)} rows</option>)}
+              </select>
+            </label>
+          )}
+          <label className="ct-field-ason">
+            <span className="ct-lbl"><CalendarClock size={13} aria-hidden="true" /> As on</span>
+            <input type="datetime-local" value={asOn} onChange={(e) => e.target.value && setAsOn(e.target.value)} />
+          </label>
+          {activeDs && (
+            <div className="ct-ds-meta" title={`Sheet: ${activeDs.sheet_name || "-"}`}>
+              <span className="ct-meta-pill"><FileSpreadsheet size={12} aria-hidden="true" /> {fmt(activeDs.row_count)} rows</span>
+              {activeDs.min_date && activeDs.max_date && (
+                <span className="ct-meta-pill subtle">{activeDs.min_date} → {activeDs.max_date}</span>
+              )}
+              {activeDs.sheet_name && (
+                <span className="ct-meta-pill subtle">Sheet: {activeDs.sheet_name}</span>
+              )}
+              {activeDs.previous_file_name && (
+                <span className="ct-meta-pill subtle" title={`Previous snapshot: ${activeDs.previous_file_name}`}>
+                  Previous: {activeDs.previous_file_name}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
   );
 
   const setupMissing = [
     cfg.rules.threshold ? "" : "qty bucket cut-off",
     splitList(cfg.rules.dcStatuses).length ? "" : "\"DC pending\" delivery statuses",
-    cfg.tat.length ? "" : "TAT master",
-    cfg.map.length ? "" : "customer to TAT mapping",
   ].filter(Boolean);
   const setupBanner = setupMissing.length > 0 && (
     <div className="ct-warn no-print" role="alert">
@@ -527,9 +573,11 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     return null;
   };
 
+  const showViewSwitch = !!data && !!S && tab !== "pro";
+
   const tabBar = (
-    <div className="ct-tabs-bar no-print">
-      <div className="tabs" role="tablist">
+    <div className="ct-nav-shell no-print">
+      <div className="tabs" role="tablist" aria-label="Tracker stages">
         {tabs.map(([k, l]) => {
           const Icon = TAB_ICONS[k];
           const cnt = tabCountFor(k);
@@ -543,6 +591,22 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           );
         })}
       </div>
+
+      {showViewSwitch && (
+        <div className="ct-view-switch" role="group" aria-label="Tracker view">
+          <span className="ct-view-label">Perspective</span>
+          <div className="ct-seg">
+            <button type="button" aria-pressed={view === "sap"} className={view === "sap" ? "on" : ""} onClick={() => setView("sap")}>
+              <Eye size={13} aria-hidden="true" />
+              <span>Dispatch pending</span>
+            </button>
+            <button type="button" aria-pressed={view === "phy"} className={view === "phy" ? "on" : ""} onClick={() => setView("phy")}>
+              <CheckCheck size={13} aria-hidden="true" />
+              <span>Dispatched</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -557,22 +621,19 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               <p className="ct-card-sub">Used only by the Dispatched view. Dispatch pending uses Card Tracker Master.</p>
             </div>
           </div>
-          <button className="sm pri" disabled={!dirty || saving} onClick={saveCfg}>
-            <Save size={14} aria-hidden="true" />
-            <span>{saving ? "Saving…" : "Save settings"}</span>
-          </button>
+          <div className="ck-row">
+            {dirty && <span className="ct-chip t-am">Unsaved changes</span>}
+            <button className="sm pri" disabled={!dirty || saving} onClick={saveCfg}>
+              <Save size={14} aria-hidden="true" />
+              <span>{saving ? "Saving…" : "Save settings"}</span>
+            </button>
+          </div>
         </div>
-          <label>Dispatched is decided by
-            <select value={cfg.rules.dispatchedBy || "status"} onChange={(e) => upd((c) => { c.rules.dispatchedBy = e.target.value; })}>
-              <option value="status">Delivery Status</option>
-              <option value="courier">Courier Assigned Qty (equal to or above File Qty)</option>
-            </select>
+        <div className="ct-g2" style={{ marginBottom: 0 }}>
+          <label style={{ marginBottom: 0 }}>Delivery Status treated as "Dispatched" (comma separated)
+            <input value={cfg.rules.dispatchedStatuses || ""} placeholder="Matched" onChange={(e) => upd((c) => { c.rules.dispatchedStatuses = e.target.value; })} />
           </label>
-          {cfg.rules.dispatchedBy !== "courier" && (
-            <label>Delivery Status treated as "Dispatched" (comma separated)
-              <input value={cfg.rules.dispatchedStatuses || ""} placeholder="Matched" onChange={(e) => upd((c) => { c.rules.dispatchedStatuses = e.target.value; })} />
-            </label>
-          )}
+        </div>
       </div>
   );
 
@@ -587,6 +648,19 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const banks = [...new Set(cfg.tat.map((t) => t[0]))].sort();
     const products = [...new Set(cfg.tat.map((t) => t[1]).filter(Boolean))].sort();
     const unmapped = cfg.tat.length ? custNames.filter((name) => !mapIdx.get(name)?.[1]) : [];
+    const mapQ = mapSearch.trim().toLowerCase();
+    const visibleCustNames = custNames.filter((name) => {
+      const row = mapIdx.get(name) || [name, "", ""];
+      const isUnmapped = cfg.tat.length > 0 && !row[1];
+      if (mapOnlyUnmapped && !isUnmapped) return false;
+      if (mapQ && !`${name} ${row[1]} ${row[2]}`.toLowerCase().includes(mapQ)) return false;
+      return true;
+    });
+    const tatQ = tatSearch.trim().toLowerCase();
+    const visibleTatRows = cfg.tat
+      .map((t, origIdx) => ({ t, origIdx }))
+      .filter(({ t }) => !tatQ || `${t[0]} ${t[1]} ${t[2]}`.toLowerCase().includes(tatQ));
+
     const setMap = (name, idx, value) => upd((c) => {
       let row = c.map.find((item) => item[0] === name);
       if (!row) { row = [name, "", ""]; c.map.push(row); }
@@ -604,7 +678,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <span className="ct-meta-pill"><Layers size={12} aria-hidden="true" /> {custNames.length} Customers</span>
           <span className="ct-meta-pill"><Clock size={12} aria-hidden="true" /> {cfg.tat.length} TAT rules</span>
           <span className="ct-meta-pill"><Star size={12} aria-hidden="true" /> {cfg.priorities.length} Priorities</span>
-          {dirty && <span className="ct-chip t-am">Unsaved changes</span>}
+          {dirty ? <span className="ct-chip t-am">Unsaved changes</span> : <span className="ct-chip t-ok">All saved</span>}
         </div>
         <button className="sm pri" disabled={!dirty || saving} onClick={saveCfg}>
           <Save size={14} aria-hidden="true" />
@@ -701,13 +775,32 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         </div>
 
         <div className="ct-master-subbar">
-          <div className="ck-row">
-            <button className="sm" onClick={() => customerRef.current?.click()}>
-              <Upload size={14} aria-hidden="true" />
-              <span>Import customer names</span>
-            </button>
-            <input ref={customerRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={(e) => importCustomerNames(e.target.files?.[0])} />
-            <span className="mt">Upload a one-column customer list or a sheet with a Customer Name header.</span>
+          <div className="ck-row" style={{ justifyContent: "space-between" }}>
+            <div className="ck-row">
+              <button className="sm" onClick={() => customerRef.current?.click()}>
+                <Upload size={14} aria-hidden="true" />
+                <span>Import customer names</span>
+              </button>
+              <input ref={customerRef} type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden onChange={(e) => importCustomerNames(e.target.files?.[0])} />
+              <span className="mt">Upload a one-column customer list or a sheet with a Customer Name header.</span>
+            </div>
+            <div className="ck-row">
+              <div className="ct-mini-search">
+                <Search size={13} className="ct-mini-search-ico" aria-hidden="true" />
+                <input value={mapSearch} placeholder="Filter customers…" onChange={(e) => setMapSearch(e.target.value)} />
+                {mapSearch && (
+                  <button type="button" className="ct-mini-clear" aria-label="Clear customer filter" onClick={() => setMapSearch("")}>
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+              {cfg.tat.length > 0 && (
+                <label className={`ct-check ct-check-pill sm ${mapOnlyUnmapped ? "active" : ""}`}>
+                  <input type="checkbox" checked={mapOnlyUnmapped} onChange={(e) => setMapOnlyUnmapped(e.target.checked)} />
+                  <span>Unmapped only</span>
+                </label>
+              )}
+            </div>
           </div>
           <div className="ck-row ct-add-row">
             <input
@@ -734,7 +827,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <table className="ct-table">
             <thead><tr><th>Customer name (File Track)</th><th>TAT master bank</th><th>Product</th><th style={{ width: 64 }} /></tr></thead>
             <tbody>
-              {custNames.map((name) => {
+              {visibleCustNames.map((name) => {
                 const row = mapIdx.get(name) || [name, "", ""];
                 const isUnmapped = cfg.tat.length > 0 && !row[1];
                 return <tr key={name} className={isUnmapped ? "ct-row-unmapped" : ""}>
@@ -756,8 +849,10 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
                   </td>
                 </tr>;
               })}
-              {!custNames.length && (
-                <tr><td colSpan={4} className="mt" style={{ textAlign: "center", padding: 20 }}>No customer names yet. Import a list or upload a File Track report.</td></tr>
+              {!visibleCustNames.length && (
+                <tr><td colSpan={4} className="mt" style={{ textAlign: "center", padding: 20 }}>
+                  {custNames.length ? "No customers match your filter." : "No customer names yet. Import a list or upload a File Track report."}
+                </td></tr>
               )}
             </tbody>
           </table>
@@ -774,6 +869,15 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             </div>
           </div>
           <div className="ck-row">
+            <div className="ct-mini-search">
+              <Search size={13} className="ct-mini-search-ico" aria-hidden="true" />
+              <input value={tatSearch} placeholder="Filter bank / product…" onChange={(e) => setTatSearch(e.target.value)} />
+              {tatSearch && (
+                <button type="button" className="ct-mini-clear" aria-label="Clear TAT filter" onClick={() => setTatSearch("")}>
+                  <X size={12} />
+                </button>
+              )}
+            </div>
             <span className="ct-meta-pill">{cfg.tat.length} rows</span>
             <button className="sm" onClick={() => tatRef.current?.click()}>
               <FileSpreadsheet size={14} aria-hidden="true" />
@@ -786,22 +890,24 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <table className="ct-table">
             <thead><tr><th>Bank</th><th>Product</th><th>Order type</th><th>T+N</th><th>TAT time</th><th style={{ width: 64 }} /></tr></thead>
             <tbody>
-              {cfg.tat.map((t, i) => (
-                <tr key={`${ver}-${i}`}>
-                  <td><input value={t[0]} onChange={(e) => upd((c) => { c.tat[i][0] = e.target.value; })} /></td>
-                  <td><input value={t[1]} onChange={(e) => upd((c) => { c.tat[i][1] = e.target.value; })} /></td>
-                  <td><input value={t[2]} onChange={(e) => upd((c) => { c.tat[i][2] = e.target.value; })} /></td>
-                  <td><input type="text" inputMode="decimal" min="0" style={{ width: 76 }} value={t[3]} onChange={(e) => upd((c) => { c.tat[i][3] = Number(e.target.value) || 0; })} /></td>
-                  <td><input type="time" value={t[4]} onChange={(e) => upd((c) => { c.tat[i][4] = e.target.value; })} /></td>
+              {visibleTatRows.map(({ t, origIdx }) => (
+                <tr key={`${ver}-${origIdx}`}>
+                  <td><input value={t[0]} onChange={(e) => upd((c) => { c.tat[origIdx][0] = e.target.value; })} /></td>
+                  <td><input value={t[1]} onChange={(e) => upd((c) => { c.tat[origIdx][1] = e.target.value; })} /></td>
+                  <td><input value={t[2]} onChange={(e) => upd((c) => { c.tat[origIdx][2] = e.target.value; })} /></td>
+                  <td><input type="text" inputMode="decimal" min="0" style={{ width: 76 }} value={t[3]} onChange={(e) => upd((c) => { c.tat[origIdx][3] = Number(e.target.value) || 0; })} /></td>
+                  <td><input type="time" value={t[4]} onChange={(e) => upd((c) => { c.tat[origIdx][4] = e.target.value; })} /></td>
                   <td style={{ textAlign: "right" }}>
-                    <button className="sm dg ct-icon-btn" title="Delete TAT row" aria-label="Delete TAT row" onClick={() => upd((c) => { c.tat.splice(i, 1); })}>
+                    <button className="sm dg ct-icon-btn" title="Delete TAT row" aria-label="Delete TAT row" onClick={() => upd((c) => { c.tat.splice(origIdx, 1); })}>
                       <Trash2 size={14} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>
               ))}
-              {!cfg.tat.length && (
-                <tr><td colSpan={6} className="mt" style={{ textAlign: "center", padding: 20 }}>No TAT rows configured. Import from Excel or add a row below.</td></tr>
+              {!visibleTatRows.length && (
+                <tr><td colSpan={6} className="mt" style={{ textAlign: "center", padding: 20 }}>
+                  {cfg.tat.length ? "No TAT rows match your filter." : "No TAT rows configured. Import from Excel or add a row below."}
+                </td></tr>
               )}
             </tbody>
           </table>
@@ -816,10 +922,16 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
 
   if (adminMasterOnly) return (
     <>
-      <div className="ct-tabs-bar">
+      <div className="ct-nav-shell ct-nav-compact">
         <div className="tabs" role="tablist" aria-label="Card Tracker Master sections">
-          <button type="button" role="tab" aria-selected={adminMasterTab === "tracker"} className={adminMasterTab === "tracker" ? "on" : ""} onClick={() => setAdminMasterTab("tracker")}>Card Tracker</button>
-          <button type="button" role="tab" aria-selected={adminMasterTab === "dispatch"} className={adminMasterTab === "dispatch" ? "on" : ""} onClick={() => setAdminMasterTab("dispatch")}>Dispatch Logic</button>
+          <button type="button" role="tab" aria-selected={adminMasterTab === "tracker"} className={adminMasterTab === "tracker" ? "on" : ""} onClick={() => setAdminMasterTab("tracker")}>
+            <Sliders size={14} aria-hidden="true" />
+            <span>Card Tracker</span>
+          </button>
+          <button type="button" role="tab" aria-selected={adminMasterTab === "dispatch"} className={adminMasterTab === "dispatch" ? "on" : ""} onClick={() => setAdminMasterTab("dispatch")}>
+            <Truck size={14} aria-hidden="true" />
+            <span>Dispatch Logic</span>
+          </button>
         </div>
       </div>
       {adminMasterTab === "dispatch" ? vDispatchedMaster() : vAdmin()}
@@ -843,6 +955,13 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         <p className="mt">Drop the file here or click to browse. Uploaded columns are read using the saved File Track setup.</p>
         <div className="ct-drop-formats">
           <span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span>
+        </div>
+        <div className="ct-drop-steps" aria-hidden="true">
+          <span><b>1.</b> Upload workbook</span>
+          <ArrowRight size={13} />
+          <span><b>2.</b> Auto-apply TAT &amp; buckets</span>
+          <ArrowRight size={13} />
+          <span><b>3.</b> Track &amp; print checklists</span>
         </div>
       </div></>;
   }
@@ -879,6 +998,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     const K = kind === "pro";
     const banks = bankNames;
     const L = queueRows(kind);
+    const totalInQueue = K ? S.P.length : S.D.length;
     const pageCount = Math.max(1, Math.ceil(L.length / QUEUE_PAGE_SIZE));
     const shown = L.slice(queuePage * QUEUE_PAGE_SIZE, (queuePage + 1) * QUEUE_PAGE_SIZE);
     const printRowsByPa = new Map();
@@ -912,8 +1032,9 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
       if (g.length && g[0].pa !== r.pa) flush();
       g.push(r);
       const TatIcon = TAT_ICON[r.tt];
+      const rowSlaClass = r.tt === "Breach" ? "ct-row-breach" : r.tt === "Due <=24h" ? "ct-row-due" : "";
       body.push(
-        <tr key={r.i}>
+        <tr key={r.i} className={rowSlaClass}>
           <td className="ct-mono">{fd(r.pd)}</td>
           <td><b>{r.cust}</b></td>
           <td className="ct-fn no-print" title={r.fn}>{r.fn}</td>
@@ -936,6 +1057,21 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
 
     return <>
       <div className="ck-card ct-filter-card no-print">
+        <div className="ct-filter-top">
+          <div className="ct-filter-heading">
+            <Filter size={14} aria-hidden="true" />
+            <span>Queue Filters</span>
+            <span className="ct-meta-pill subtle">
+              {L.length === totalInQueue ? `${fmt(L.length)} records` : `${fmt(L.length)} of ${fmt(totalInQueue)} shown`}
+            </span>
+          </div>
+          {hasActiveQueueFilters && (
+            <button type="button" className="sm" onClick={resetQueueFilters}>
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>Reset filters</span>
+            </button>
+          )}
+        </div>
         <div className="ck-row ct-filter-row" style={{ alignItems: "flex-end" }}>
           <label>
             <span className="ct-lbl"><Building2 size={13} aria-hidden="true" /> Bank</span>
@@ -964,9 +1100,19 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             <div className="ct-input-ico-box">
               <Search size={15} className="ct-input-ico" aria-hidden="true" />
               <input value={searchDraft} placeholder="Search file / audit sheet" onChange={(e) => setSearchDraft(e.target.value)} />
+              {searchDraft && (
+                <button
+                  type="button"
+                  className="ct-input-clear"
+                  aria-label="Clear search"
+                  onClick={() => { setSearchDraft(""); setFlt((c) => ({ ...c, q: "" })); }}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           </label>
-          <label className={`ct-check ct-check-pill ${flt.br ? "active" : ""}`}>
+          <label className={`ct-check ct-check-pill ${flt.br ? "active-wr" : ""}`}>
             <input type="checkbox" checked={flt.br} onChange={(e) => setFlt({ ...flt, br: e.target.checked })} />
             <AlertCircle size={14} aria-hidden="true" />
             <span>TAT breach only</span>
@@ -988,31 +1134,88 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         <div className="kpi">
           <div className="kpi-header"><span className="kl">Files</span><span className="kpi-ico ac"><FileText size={16} aria-hidden="true" /></span></div>
           <div className="kv">{fmt(L.length)}</div>
+          <div className="ks">{hasActiveQueueFilters ? `Filtered from ${fmt(totalInQueue)}` : "Total in queue"}</div>
         </div>
         <div className="kpi info">
           <div className="kpi-header"><span className="kl">{!K && view === "phy" ? "Dispatched cards" : "Pending cards"}</span><span className="kpi-ico info"><CreditCard size={16} aria-hidden="true" /></span></div>
           <div className="kv">{fmt(sumBy(L, (r) => (K ? r.fq - r.qc : r.fq)))}</div>
+          <div className="ks">{K ? "File Qty minus QC Qty" : view === "phy" ? "Matched dispatched qty" : "Total File Qty pending"}</div>
         </div>
         <div className="kpi am">
           <div className="kpi-header"><span className="kl">Parent audit sheets</span><span className="kpi-ico am"><FolderKanban size={16} aria-hidden="true" /></span></div>
           <div className="kv">{fmt(new Set(L.map((r) => r.pa)).size)}</div>
+          <div className="ks">Distinct Perso audit lots</div>
         </div>
         <div className="kpi wr">
           <div className="kpi-header"><span className="kl">Oldest process date</span><span className="kpi-ico wr"><CalendarClock size={16} aria-hidden="true" /></span></div>
           <div className="kv">{fd(minPd(L)) || "-"}</div>
+          <div className="ks">Earliest active lot date</div>
         </div>
       </div>
 
-      <div className="scroll no-print" style={{ maxHeight: "72vh" }}>
-        <table className="ct-table">
-          <thead><tr>
-            <th>Process Date</th><th>Bank name</th><th className="no-print">File name</th><th>Perso Audit Sheet No</th><th className="no-print">File Audit Sheet No</th>
-            <th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th><th className="no-print">Completed Status</th>
-            <th className="no-print">Bucket</th><th className="no-print ct-num">QC Qty</th><th className="no-print">TAT</th>
-          </tr></thead>
-          <tbody>{body.length ? body : <tr><td colSpan={5} className="mt ct-empty-row">Nothing matches the current selection.</td><td className="no-print" colSpan={6} /></tr>}</tbody>
-        </table>
+      <div className="ck-card ct-table-card no-print" style={{ marginBottom: 0 }}>
+        <div className="ct-card-head" style={{ marginBottom: 12 }}>
+          <div className="ct-card-title">
+            <span className={`ct-icon-box ${K ? "am" : "info"}`}>
+              {K ? <Factory size={16} aria-hidden="true" /> : <PackageCheck size={16} aria-hidden="true" />}
+            </span>
+            <div>
+              <h3>{K ? "Production Pending Queue" : view === "phy" ? "Dispatched Files" : "Fulfilment Pending Queue"}</h3>
+              <p className="ct-card-sub">Sorted by {K ? "qty bucket, oldest process date & customer" : "oldest process date & customer"} · SLA breaches highlighted</p>
+            </div>
+          </div>
+          <div className="ct-legend">
+            <span className="ct-legend-item"><span className="ct-dot wr" /> Breach</span>
+            <span className="ct-legend-item"><span className="ct-dot am" /> Due &le;24h</span>
+          </div>
+        </div>
+
+        <div className="scroll" style={{ maxHeight: "68vh" }}>
+          <table className="ct-table">
+            <thead><tr>
+              <th>Process Date</th><th>Bank name</th><th className="no-print">File name</th><th>Perso Audit Sheet No</th><th className="no-print">File Audit Sheet No</th>
+              <th className="ct-num">Qty</th><th className="ct-num">Ageing (Hrs)</th><th className="no-print">Completed Status</th>
+              <th className="no-print">Bucket</th><th className="no-print ct-num">QC Qty</th><th className="no-print">TAT</th>
+            </tr></thead>
+            <tbody>{body.length ? body : (
+              <tr>
+                <td colSpan={11} className="ct-empty-row">
+                  <div className="ct-empty-box">
+                    <Search size={22} aria-hidden="true" />
+                    <div>Nothing matches the current selection.</div>
+                    {hasActiveQueueFilters && (
+                      <button type="button" className="sm" onClick={resetQueueFilters}>
+                        <RotateCcw size={13} aria-hidden="true" />
+                        <span>Reset all filters</span>
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            )}</tbody>
+          </table>
+        </div>
+
+        {L.length > QUEUE_PAGE_SIZE && (
+          <div className="ct-pager">
+            <span className="ct-pager-info">
+              Showing <b>{fmt(queuePage * QUEUE_PAGE_SIZE + 1)}–{fmt(Math.min((queuePage + 1) * QUEUE_PAGE_SIZE, L.length))}</b> of <b>{fmt(L.length)}</b> records
+            </span>
+            <div className="ck-row">
+              <button className="sm" disabled={queuePage === 0} onClick={() => setQueuePage((page) => Math.max(0, page - 1))}>
+                <ChevronLeft size={14} aria-hidden="true" />
+                <span>Previous</span>
+              </button>
+              <span className="ct-pager-page">Page {fmt(queuePage + 1)} of {fmt(pageCount)}</span>
+              <button className="sm" disabled={queuePage + 1 >= pageCount} onClick={() => setQueuePage((page) => Math.min(pageCount - 1, page + 1))}>
+                <span>Next</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
       <div className="ct-print-only">
         <table className="ct-table">
           <thead><tr>
@@ -1031,16 +1234,6 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           }) : <tr><td colSpan={10} className="mt ct-empty-row">Nothing matches the current selection.</td></tr>}</tbody>
         </table>
       </div>
-      {L.length > QUEUE_PAGE_SIZE && (
-        <div className="ct-note ct-limit-note no-print">
-          <span>Showing {fmt(queuePage * QUEUE_PAGE_SIZE + 1)}–{fmt(Math.min((queuePage + 1) * QUEUE_PAGE_SIZE, L.length))} of {fmt(L.length)} records</span>
-          <div className="ck-row">
-            <button className="sm" disabled={queuePage === 0} onClick={() => setQueuePage((page) => Math.max(0, page - 1))}>Previous</button>
-            <span>Page {fmt(queuePage + 1)} of {fmt(pageCount)}</span>
-            <button className="sm" disabled={queuePage + 1 >= pageCount} onClick={() => setQueuePage((page) => Math.min(pageCount - 1, page + 1))}>Next</button>
-          </div>
-        </div>
-      )}
     </>;
   };
 
@@ -1054,38 +1247,30 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     XLSX.writeFile(wb, `Tracker_SAP_Entry_Pending_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  const viewBar = <>
-    <div className="ct-tabs-bar no-print">
-      <div className="tabs" role="group" aria-label="Tracker view">
-        {[["sap", "Dispatch pending"], ["phy", "Dispatched"]].map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>
-        ))}
-      </div>
+  const viewBar = view === "phy" && missed.length > 0 && (
+    <div className="ct-info-strip ct-info-amber no-print">
+      <AlertTriangle size={15} className="ct-info-ico" aria-hidden="true" />
+      <span><b>{fmt(missed.length)}</b> dispatched file(s) still have SAP entries pending. They are left out of this view.</span>
+      <button className="sm" style={{ marginLeft: "auto" }} onClick={exportMissed}><Download size={14} aria-hidden="true" /><span>Export list</span></button>
     </div>
-    {view === "phy" && missed.length > 0 && (
-      <div className="ct-info-strip no-print">
-        <Info size={15} className="ct-info-ico" aria-hidden="true" />
-        <span>{fmt(missed.length)} dispatched file(s) still have SAP entries pending. They are left out of this view.</span>
-        <button className="sm" onClick={exportMissed}><Download size={14} aria-hidden="true" /><span>Export list</span></button>
-      </div>
-    )}
-  </>;
+  );
 
 /* ---------- Stage Summary ---------- */
   const vSummary = () => {
     const nm = { P: "Production pending", F: "Fulfilment pending", D: view === "phy" ? "Dispatched" : "Dispatch pending" };
     const stageMeta = {
-      P: { tone: "am", tag: "Stage 1 · QC Queue", Icon: Factory },
-      F: { tone: "info", tag: "Stage 2 · Fulfilment", Icon: PackageCheck },
-      D: { tone: "ok", tag: view === "phy" ? "Stage 3 · Completed" : "Stage 3 · Ready for DC", Icon: Truck },
+      P: { step: "01", tone: "am", tag: "Stage 1 · QC Queue", Icon: Factory, targetTab: "pro", cta: "Open production queue" },
+      F: { step: "02", tone: "info", tag: "Stage 2 · Fulfilment", Icon: PackageCheck, targetTab: "ful", cta: "Open fulfilment queue" },
+      D: { step: "03", tone: "ok", tag: view === "phy" ? "Stage 3 · Completed" : "Stage 3 · Ready for DC", Icon: Truck, targetTab: "dis", cta: view === "phy" ? "Open dispatched matrix" : "Open dispatch matrix" },
     };
+    const totalPipelineCards = (summaryAggregates.stages.P?.c || 0) + (summaryAggregates.stages.F?.c || 0) + (summaryAggregates.stages.D?.c || 0);
     const lines = [];
     summaryAggregates.banks.forEach(({ name, stats }) => {
       const c = [stats.P, stats.F, stats.D];
       if (c.every((x) => !x.pa)) return;
       lines.push(
         <tr key={name}>
-          <td className="ct-bank-col"><b>{name}</b></td>
+          <td className="ct-bank-col ct-sticky-col"><b>{name}</b></td>
           {c.map((x, i) => x.pa
             ? [
               <td key={`a${i}`} className="ct-num ct-mono ct-grp-start">{fmt(x.pa)}</td>,
@@ -1099,11 +1284,14 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             ])}
         </tr>);
     });
+    const stg = summaryAggregates.stages;
+
     return <>
       <div className="ct-stage-grid">
         {Object.keys(stageMeta).map((k) => {
           const s = summaryAggregates.stages[k];
-          const { tone, tag, Icon } = stageMeta[k];
+          const { step, tone, tag, Icon, targetTab, cta } = stageMeta[k];
+          const pctShare = totalPipelineCards > 0 ? Math.round(((s.c || 0) / totalPipelineCards) * 100) : 0;
           return (
             <div className={`ck-card ct-stage-card st-${tone}`} key={k}>
               <div className="ct-stage-head">
@@ -1114,6 +1302,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
                     <span className="ct-stage-tag">{tag}</span>
                   </div>
                 </div>
+                <span className={`ct-step-badge st-${tone}`}>{step}</span>
               </div>
               <div className="ct-stage-kpis">
                 <div className="ct-mini-kpi">
@@ -1129,6 +1318,16 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
                   <div className="kv ct-kv-date">{fd(s.o) || "-"}</div>
                 </div>
               </div>
+              <div className="ct-stage-foot">
+                <div className="ct-stage-share">
+                  <div className="ct-share-bar"><span style={{ width: `${pctShare}%` }} /></div>
+                  <span className="ct-share-txt">{pctShare}% of cards</span>
+                </div>
+                <button type="button" className="ct-stage-link" onClick={() => setTab(targetTab)}>
+                  <span>{cta}</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           );
         })}
@@ -1141,23 +1340,47 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
         </span>
       </div>
 
-      <div className="scroll">
-        <table className="ct-table ct-summary-table">
-          <thead>
-            <tr>
-              <th rowSpan={2} className="ct-bank-col">Bank</th>
-              <th colSpan={3} className="ct-grp-th ct-grp-am ct-grp-start">Production</th>
-              <th colSpan={3} className="ct-grp-th ct-grp-info ct-grp-start">Fulfilment</th>
-              <th colSpan={3} className="ct-grp-th ct-grp-ok ct-grp-start">{view === "phy" ? "Dispatched" : "Dispatch"}</th>
-            </tr>
-            <tr>{[0, 1, 2].flatMap((i) => [
-              <th key={`p${i}`} className="ct-num ct-grp-start">Parent sheets</th>,
-              <th key={`c${i}`} className="ct-num">Cards</th>,
-              <th key={`o${i}`}>Oldest</th>,
-            ])}</tr>
-          </thead>
-          <tbody>{lines.length ? lines : <tr><td colSpan={10} className="mt ct-empty-row">No pending items found across any bank.</td></tr>}</tbody>
-        </table>
+      <div className="ck-card ct-table-card" style={{ marginBottom: 0 }}>
+        <div className="ct-card-head" style={{ marginBottom: 12 }}>
+          <div className="ct-card-title">
+            <span className="ct-icon-box ac"><LayoutDashboard size={16} aria-hidden="true" /></span>
+            <div>
+              <h3>Bank-wise Stage Breakdown</h3>
+              <p className="ct-card-sub">Consolidated parent sheets, card volume, and oldest lot per bank</p>
+            </div>
+          </div>
+          <span className="ct-meta-pill">{fmt(lines.length)} active banks</span>
+        </div>
+        <div className="scroll">
+          <table className="ct-table ct-summary-table">
+            <thead>
+              <tr>
+                <th rowSpan={2} className="ct-bank-col ct-sticky-col">Bank</th>
+                <th colSpan={3} className="ct-grp-th ct-grp-am ct-grp-start">Production</th>
+                <th colSpan={3} className="ct-grp-th ct-grp-info ct-grp-start">Fulfilment</th>
+                <th colSpan={3} className="ct-grp-th ct-grp-ok ct-grp-start">{view === "phy" ? "Dispatched" : "Dispatch"}</th>
+              </tr>
+              <tr>{[0, 1, 2].flatMap((i) => [
+                <th key={`p${i}`} className="ct-num ct-grp-start">Parent sheets</th>,
+                <th key={`c${i}`} className="ct-num">Cards</th>,
+                <th key={`o${i}`}>Oldest</th>,
+              ])}</tr>
+            </thead>
+            <tbody>
+              {lines.length ? lines : <tr><td colSpan={10} className="mt ct-empty-row">No pending items found across any bank.</td></tr>}
+              {lines.length > 0 && (
+                <tr className="ct-tot-row">
+                  <td className="ct-bank-col ct-sticky-col"><b>Total</b></td>
+                  {[stg.P, stg.F, stg.D].flatMap((s, i) => [
+                    <td key={`tp${i}`} className="ct-num ct-mono ct-grp-start"><b>{fmt(s?.pa || 0)}</b></td>,
+                    <td key={`tc${i}`} className="ct-num ct-mono"><b>{fmt(s?.c || 0)}</b></td>,
+                    <td key={`to${i}`} className="ct-mono"><b>{fd(s?.o) || "—"}</b></td>,
+                  ])}
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </>;
   };
@@ -1196,7 +1419,10 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               <p className="ct-card-sub">{top6 ? "Top 6 customers ranked by pending dispatch quantity" : cfg.priorities.length ? "Grouped by configured Priority Customers" : "By customer name"}</p>
             </div>
           </div>
-          <span className="ct-meta-pill">{fmt(tt)} total cards</span>
+          <div className="ck-row">
+            <span className="ct-meta-pill subtle">{fmt(d.length)} dates</span>
+            <span className="ct-meta-pill">{fmt(tt)} total cards</span>
+          </div>
         </div>
         <div className="scroll">
           <table className="ct-table">
@@ -1208,7 +1434,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
               </tr>
             </thead>
             <tbody>
-              {lines}
+              {lines.length ? lines : <tr><td colSpan={d.length + 2} className="mt ct-empty-row">No dispatch records found for the current view.</td></tr>}
               <tr className="ct-tot-row">
                 <td className="ct-sticky-col"><b>Total</b></td>
                 {d.map((x) => <td key={x} className="ct-num ct-mono"><b>{fmt(tot[x] || 0)}</b></td>)}
@@ -1351,6 +1577,85 @@ const CSS = `
 .ctk-root .ct-icon-box.am { background: var(--am-bg); color: var(--am); border-color: var(--am-bd); }
 .ctk-root .ct-icon-box.wr { background: var(--wb); color: var(--wr); border-color: var(--wb-bd); }
 
+/* Hero Command Header */
+.ctk-root .ct-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-lg);
+  background: linear-gradient(135deg, #ffffff 0%, #f1faf9 65%, #e6f7f5 100%);
+  box-shadow: var(--sh-sm);
+}
+.ctk-root .ct-hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.ctk-root .ct-hero-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--ac-gradient);
+  color: var(--on-ac);
+  box-shadow: var(--ac-glow);
+  flex-shrink: 0;
+}
+.ctk-root .ct-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ctk-root .ct-hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--tx);
+  line-height: 1.2;
+}
+.ctk-root .ct-hero-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--mt);
+  font-weight: 500;
+}
+.ctk-root .ct-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ctk-root .ct-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--rad-full);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-bd);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 750;
+}
+.ctk-root .ct-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.2);
+}
+
 /* Toolbar */
 .ctk-root .ct-toolbar {
   display: flex;
@@ -1359,11 +1664,11 @@ const CSS = `
   align-items: flex-end;
   justify-content: space-between;
   margin-bottom: 14px;
-  padding: 14px 18px;
+  padding: 13px 18px;
   border: 1px solid var(--bd2);
   border-radius: var(--rad-lg);
-  background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
-  box-shadow: var(--sh-sm);
+  background: var(--sf);
+  box-shadow: var(--sh-xs);
 }
 .ctk-root .ct-toolbar-controls {
   display: flex;
@@ -1372,12 +1677,6 @@ const CSS = `
   align-items: flex-end;
   flex: 1 1 440px;
   min-width: 0;
-}
-.ctk-root .ct-toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
 }
 .ctk-root .ct-toolbar-controls > label {
   display: flex;
@@ -1391,15 +1690,15 @@ const CSS = `
 .ctk-root .ct-field-dataset { flex: 1 1 260px; max-width: 420px; min-width: 210px; }
 .ctk-root .ct-field-ason { flex: 0 0 auto; min-width: 205px; }
 .ctk-root .ct-toolbar-controls > label select,
-.ctk-root .ct-toolbar-controls > label input { min-height: 38px; margin-top: 2px; }
+.ctk-root .ct-toolbar-controls > label input { min-height: 36px; margin-top: 2px; }
 .ctk-root .ct-lbl {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   color: var(--tx-muted);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 750;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .ctk-root .ct-ds-meta {
@@ -1407,7 +1706,7 @@ const CSS = `
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  padding-bottom: 4px;
+  padding-bottom: 3px;
 }
 .ctk-root .ct-meta-pill {
   display: inline-flex;
@@ -1424,14 +1723,22 @@ const CSS = `
   white-space: nowrap;
 }
 .ctk-root .ct-meta-pill.subtle {
-  background: var(--sf);
+  background: var(--sf2);
   color: var(--mt);
   border-color: var(--bd2);
   font-weight: 600;
 }
 
-/* Tabs */
-.ctk-root .ct-tabs-bar { margin-bottom: 16px; }
+/* Unified Navigation & Perspective Switcher */
+.ctk-root .ct-nav-shell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ctk-root .ct-nav-shell.ct-nav-compact { margin-bottom: 14px; }
 .ctk-root .tabs {
   display: inline-flex;
   gap: 5px;
@@ -1481,6 +1788,49 @@ const CSS = `
   background: rgba(255, 255, 255, 0.22);
   border-color: rgba(255, 255, 255, 0.35);
   color: var(--on-ac);
+}
+
+.ctk-root .ct-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 5px 4px 12px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--rad-lg);
+  background: var(--sf);
+  box-shadow: var(--sh-sm);
+}
+.ctk-root .ct-view-label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mt);
+}
+.ctk-root .ct-seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--rad-md);
+  background: var(--sf2);
+  border: 1px solid var(--bd2);
+}
+.ctk-root .ct-seg button {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tx-muted);
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: none;
+}
+.ctk-root .ct-seg button:hover { color: var(--tx); background: var(--sf); transform: none; }
+.ctk-root .ct-seg button.on {
+  background: var(--tx);
+  color: var(--sf);
+  box-shadow: var(--sh-xs);
 }
 
 /* Buttons */
@@ -1564,7 +1914,7 @@ const CSS = `
 .ctk-root input[type="checkbox"] { width: 16px; min-height: 16px; height: 16px; margin: 0; accent-color: var(--ac); cursor: pointer; }
 
 .ctk-root .ct-input-ico-box { position: relative; margin-top: 5px; }
-.ctk-root .ct-input-ico-box input { margin-top: 0; padding-left: 34px; }
+.ctk-root .ct-input-ico-box input { margin-top: 0; padding-left: 34px; padding-right: 30px; }
 .ctk-root .ct-input-ico {
   position: absolute;
   left: 11px;
@@ -1573,6 +1923,56 @@ const CSS = `
   color: var(--mt-light);
   pointer-events: none;
 }
+.ctk-root .ct-input-clear {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sf2);
+  color: var(--mt);
+  box-shadow: none;
+}
+.ctk-root .ct-input-clear:hover { background: var(--bd2); color: var(--tx); transform: translateY(-50%); box-shadow: none; }
+
+.ctk-root .ct-mini-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 190px;
+}
+.ctk-root .ct-mini-search input {
+  min-height: 32px;
+  margin-top: 0;
+  padding: 4px 28px 4px 28px;
+  font-size: 12px;
+  border-radius: var(--rad-sm);
+}
+.ctk-root .ct-mini-search-ico {
+  position: absolute;
+  left: 9px;
+  color: var(--mt-light);
+  pointer-events: none;
+}
+.ctk-root .ct-mini-clear {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sf2);
+  color: var(--mt);
+  box-shadow: none;
+}
+.ctk-root .ct-mini-clear:hover { background: var(--bd2); color: var(--tx); transform: none; box-shadow: none; }
 
 .ctk-root .ct-check { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; cursor: pointer; user-select: none; }
 .ctk-root .ct-check-pill {
@@ -1586,15 +1986,42 @@ const CSS = `
   font-weight: 650;
   transition: all var(--trans);
 }
+.ctk-root .ct-check-pill.sm { min-height: 32px; padding: 0 10px; font-size: 12px; border-radius: var(--rad-sm); }
 .ctk-root .ct-check-pill:hover { border-color: var(--ac-bd); color: var(--tx); }
 .ctk-root .ct-check-pill.active {
   background: var(--ac2);
   border-color: var(--ac);
   color: var(--ac-h);
 }
+.ctk-root .ct-check-pill.active-wr {
+  background: var(--wb);
+  border-color: var(--wr);
+  color: var(--wr);
+}
 
 /* Filter Card */
 .ctk-root .ct-filter-card { padding: 14px 18px; margin-bottom: 16px; }
+.ctk-root .ct-filter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--bd2);
+}
+.ctk-root .ct-filter-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--tx-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ctk-root .ct-filter-heading svg { color: var(--ac); }
 .ctk-root .ct-filter-row { gap: 12px; }
 .ctk-root .ct-filter-row label { flex: 1 1 155px; margin: 0; }
 .ctk-root .ct-filter-row label.ct-check { flex: 0 0 auto; }
@@ -1640,6 +2067,12 @@ const CSS = `
   font-size: 12.5px;
   line-height: 1.45;
 }
+.ctk-root .ct-info-strip.ct-info-amber {
+  background: var(--am-bg);
+  border-color: var(--am-bd);
+  color: #7c4a03;
+}
+.ctk-root .ct-info-strip.ct-info-amber .ct-info-ico { color: var(--am); }
 .ctk-root .ct-info-ico { color: var(--ac); flex-shrink: 0; }
 .ctk-root .ct-inline-info {
   display: inline-flex;
@@ -1664,7 +2097,7 @@ const CSS = `
 .ctk-root .ct-stage-card {
   --stage-ac: var(--ac);
   margin-bottom: 0;
-  padding: 18px 20px;
+  padding: 18px 20px 15px;
   background: linear-gradient(180deg, var(--sf) 0%, var(--sf2) 100%);
   overflow: hidden;
 }
@@ -1679,7 +2112,26 @@ const CSS = `
 .ctk-root .ct-stage-card.st-info { --stage-ac: var(--info); }
 .ctk-root .ct-stage-card.st-ok { --stage-ac: var(--ok); }
 .ctk-root .ct-stage-card:hover { transform: translateY(-2px); box-shadow: var(--sh); }
-.ctk-root .ct-stage-head { margin-bottom: 14px; }
+.ctk-root .ct-stage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ctk-root .ct-step-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--rad-full);
+  border: 1px solid var(--bd2);
+  background: var(--sf);
+  color: var(--mt);
+}
+.ctk-root .ct-step-badge.st-am { color: var(--am); border-color: var(--am-bd); background: var(--am-bg); }
+.ctk-root .ct-step-badge.st-info { color: var(--info); border-color: var(--info-bd); background: var(--info-bg); }
+.ctk-root .ct-step-badge.st-ok { color: var(--ok); border-color: var(--ok-bd); background: var(--ok-bg); }
 .ctk-root .ct-stage-title {
   font-family: var(--font-display);
   font-size: 15px;
@@ -1714,6 +2166,60 @@ const CSS = `
   line-height: 1.15;
 }
 .ctk-root .ct-mini-kpi .kv.ct-kv-date { font-size: 14.5px; padding-top: 3px; }
+.ctk-root .ct-stage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px dashed var(--bd2);
+}
+.ctk-root .ct-stage-share {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.ctk-root .ct-share-bar {
+  flex: 1;
+  max-width: 90px;
+  height: 6px;
+  border-radius: var(--rad-full);
+  background: var(--bd2);
+  overflow: hidden;
+}
+.ctk-root .ct-share-bar span {
+  display: block;
+  height: 100%;
+  border-radius: var(--rad-full);
+  background: var(--stage-ac);
+  transition: width 0.35s ease;
+}
+.ctk-root .ct-share-txt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--mt);
+  white-space: nowrap;
+}
+.ctk-root .ct-stage-link {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--rad-sm);
+  background: transparent;
+  color: var(--ac-h);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+}
+.ctk-root .ct-stage-link:hover {
+  background: var(--ac2);
+  color: var(--ac);
+  box-shadow: none;
+}
 
 /* KPI Strip (Production / Fulfilment Pending) */
 .ctk-root .kpis {
@@ -1781,6 +2287,12 @@ const CSS = `
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
+.ctk-root .kpi .ks {
+  margin-top: 5px;
+  color: var(--mt);
+  font-size: 11.5px;
+  font-weight: 500;
+}
 
 /* Grids & Master Layout */
 .ctk-root .ct-g2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 18px; }
@@ -1810,9 +2322,12 @@ const CSS = `
 }
 .ctk-root .ct-add-row input { flex: 1 1 260px; margin-top: 0; min-height: 34px; }
 .ctk-root .ct-cust-cell { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.ctk-root .ct-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ctk-root .ct-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
 .ctk-root .ct-dot.am { background: var(--am); box-shadow: 0 0 0 3px var(--am-bg); }
+.ctk-root .ct-dot.wr { background: var(--wr); box-shadow: 0 0 0 3px var(--wb); }
 .ctk-root .ct-row-unmapped td { background: color-mix(in srgb, var(--am-bg) 45%, var(--sf)) !important; }
+.ctk-root .ct-legend { display: flex; align-items: center; gap: 14px; font-size: 12px; font-weight: 600; color: var(--mt); }
+.ctk-root .ct-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Tables */
 .ctk-root .ct-table-card { padding: 18px 20px; }
@@ -1849,12 +2364,24 @@ const CSS = `
 .ctk-root .ct-dash { color: var(--mt-light); }
 
 .ctk-root tbody tr:nth-child(even) td { background: var(--zebra); }
+.ctk-root tbody tr.ct-row-breach td { background: color-mix(in srgb, var(--wb) 45%, var(--sf)); }
+.ctk-root tbody tr.ct-row-breach td:first-child { box-shadow: inset 3px 0 0 var(--wr); }
+.ctk-root tbody tr.ct-row-due td { background: color-mix(in srgb, var(--am-bg) 40%, var(--sf)); }
+.ctk-root tbody tr.ct-row-due td:first-child { box-shadow: inset 3px 0 0 var(--am); }
 .ctk-root tbody tr:hover td { background: var(--sf-hover); }
 .ctk-root tbody tr:last-child td { border-bottom: 0; }
 .ctk-root .ct-num { text-align: right; font-variant-numeric: tabular-nums; }
 .ctk-root .ct-fn { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 .ctk-root .ct-subrow td { display: none; background: var(--ac2) !important; font-weight: 650; }
-.ctk-root .ct-empty-row { text-align: center; padding: 28px !important; font-weight: 600; }
+.ctk-root .ct-empty-row { text-align: center; padding: 32px 16px !important; font-weight: 600; color: var(--mt); }
+.ctk-root .ct-empty-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--mt);
+}
+.ctk-root .ct-empty-box svg { color: var(--mt-light); }
 .ctk-root .ct-print-only { display: none; }
 .ctk-root .ct-print-only .ct-table { width: 100%; table-layout: fixed; font-size: 7px; }
 .ctk-root .ct-print-only th,
@@ -1874,8 +2401,14 @@ const CSS = `
 .ctk-root thead th.ct-sticky-col { z-index: 6; background: var(--th-bg); }
 .ctk-root tbody tr:nth-child(even) td.ct-sticky-col { background: var(--zebra); }
 .ctk-root tbody tr:hover td.ct-sticky-col { background: var(--sf-hover); }
-.ctk-root .ct-col-tot { background: color-mix(in srgb, var(--ac2) 55%, var(--sf)) !important; border-left: 1px solid var(--bd); }
-.ctk-root thead th.ct-col-tot { background: #dff1ef !important; }
+.ctk-root .ct-col-tot {
+  position: sticky;
+  right: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--ac2) 55%, var(--sf)) !important;
+  border-left: 2px solid var(--bd);
+}
+.ctk-root thead th.ct-col-tot { z-index: 6; background: #dff1ef !important; }
 .ctk-root tr.ct-tot-row td {
   position: sticky;
   bottom: 0;
@@ -1886,7 +2419,29 @@ const CSS = `
   border-bottom: 0;
   font-size: 13px;
 }
-.ctk-root tr.ct-tot-row td.ct-sticky-col { z-index: 6; background: var(--ac2) !important; }
+.ctk-root tr.ct-tot-row td.ct-sticky-col { z-index: 7; background: var(--ac2) !important; }
+.ctk-root tr.ct-tot-row td.ct-col-tot { z-index: 7; background: var(--ac2) !important; }
+
+/* Pagination Bar */
+.ctk-root .ct-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bd2);
+}
+.ctk-root .ct-pager-info { font-size: 12.5px; color: var(--mt); }
+.ctk-root .ct-pager-info b { color: var(--tx); }
+.ctk-root .ct-pager-page {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--tx-muted);
+  padding: 0 4px;
+}
 
 /* Badges & Chips */
 .ctk-root .ct-note { color: var(--mt); font-size: 12.5px; margin: 6px 0; }
@@ -1983,6 +2538,21 @@ const CSS = `
   font-size: 11px;
   font-weight: 600;
 }
+.ctk-root .ct-drop-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 10px;
+  padding: 7px 14px;
+  border-radius: var(--rad-full);
+  background: var(--sf);
+  border: 1px solid var(--bd2);
+  color: var(--tx-muted);
+  font-size: 12px;
+}
+.ctk-root .ct-drop-steps svg { color: var(--ac); }
 
 .ctk-root .ct-loading-card {
   display: flex;
