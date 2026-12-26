@@ -1254,8 +1254,6 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             ])}
         </tr>);
     });
-    const stg = summaryAggregates.stages;
-
     return <>
       <div className="ct-stage-grid">
         {Object.keys(stageMeta).map((k) => {
@@ -1338,16 +1336,6 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
             </thead>
             <tbody>
               {lines.length ? lines : <tr><td colSpan={10} className="mt ct-empty-row">No pending items found across any bank.</td></tr>}
-              {lines.length > 0 && (
-                <tr className="ct-tot-row">
-                  <td className="ct-bank-col ct-sticky-col"><b>Total</b></td>
-                  {[stg.P, stg.F, stg.D].flatMap((s, i) => [
-                    <td key={`tp${i}`} className="ct-num ct-mono ct-grp-start"><b>{fmt(s?.pa || 0)}</b></td>,
-                    <td key={`tc${i}`} className="ct-num ct-mono"><b>{fmt(s?.c || 0)}</b></td>,
-                    <td key={`to${i}`} className="ct-mono"><b>{fd(s?.o) || "—"}</b></td>,
-                  ])}
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
