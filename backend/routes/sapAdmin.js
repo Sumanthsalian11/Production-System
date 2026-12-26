@@ -46,13 +46,22 @@ const norm = (s) => String(s ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ")
    ===================================================================== */
 // Engine columns a template can show (the report engine computes these).
 const COLUMN_DEFS = [
-  ["variant", "Customer Stock Variant"], ["sap", "SAP Variant"], ["type", "Card Type"],
+  ["variant", "Customer Stock Variant"], ["bankSerialCode", "Bank Serial code"], ["logoCode", "Logo code"], ["variantNo", "Variant no"],
+  ["sap", "SAP Variant"], ["type", "Card Type"],
   ["open", "Opening Stock"], ["rc", "Receipt"], ["disp", "Dispatch"], ["wa", "Wastage"],
   ["wastePct", "Wastage %"], ["tr", "Transfer"], ["ot", "Other / Unmapped"],
   ["close", "Closing Stock"], ["chk", "Check (should be 0)"],
 ];
 const COLUMN_KEYS = COLUMN_DEFS.map((c) => c[0]);
 const makeColumns = (selected) => COLUMN_DEFS.map(([k, l]) => ({ k, l, s: selected.includes(k) }));
+const withMapColumns = (cols) => {
+  const result = Array.isArray(cols) ? [...cols] : [];
+  const variantIndex = result.findIndex((column) => column.k === "variant");
+  const missing = COLUMN_DEFS.filter(([key]) => ["bankSerialCode", "logoCode", "variantNo"].includes(key) && !result.some((column) => column.k === key))
+    .map(([k, l]) => ({ k, l, s: true }));
+  result.splice(variantIndex < 0 ? 0 : variantIndex + 1, 0, ...missing);
+  return result;
+};
 
 // Only fallbacks so the engine never crashes if a settings row is missing; real values live in MongoDB.
 const FALLBACK_META = { plantName: "Plant", defaultSheet: "", maxWastePct: 2, requireAckOnWarn: true };
@@ -78,7 +87,7 @@ async function mergeSettings(patch) {
 const tplOut = (t) => ({
   id: String(t._id), name: t.name, acc: t.acc || "", cust: t.cust || "",
   mapId: t.mapId ? String(t.mapId) : null,
-  internal: !!t.internal, title: t.title, foot: t.foot || "", rack: !!t.rack, cols: t.cols || [],
+  internal: !!t.internal, title: t.title, foot: t.foot || "", rack: !!t.rack, cols: withMapColumns(t.cols || []),
 });
 
 function cleanColumns(cols) {
@@ -90,9 +99,12 @@ function cleanColumns(cols) {
 
 const cleanMapRows = (rows) =>
   (Array.isArray(rows) ? rows : [])
-    .map((r) => ({ cv: String(r.cv ?? "").trim(), sap: String(r.sap ?? "").trim(), ct: String(r.ct ?? "").trim() || "Credit" }))
+    .map((r) => ({
+      cv: String(r.cv ?? "").trim(), sap: String(r.sap ?? "").trim(), ct: String(r.ct ?? "").trim() || "Credit",
+      bankSerialCode: String(r.bankSerialCode ?? "").trim(), logoCode: String(r.logoCode ?? "").trim(), variantNo: String(r.variantNo ?? "").trim(),
+    }))
     .filter((r) => r.sap)
-    .map((r) => ({ cv: r.cv || r.sap, sap: r.sap, ct: r.ct }));
+    .map((r) => ({ cv: r.cv || r.sap, sap: r.sap, ct: r.ct, bankSerialCode: r.bankSerialCode, logoCode: r.logoCode, variantNo: r.variantNo }));
 
 const cleanCriteriaRows = (rows) =>
   Array.isArray(rows)
@@ -127,7 +139,7 @@ async function exportConfig() {
   return {
     meta, options,
     rules: rules.map(ruleOut),
-    maps: maps.map((m) => ({ name: m.name, rows: (m.rows || []).map((r) => ({ cv: r.cv, sap: r.sap, ct: r.ct })) })),
+    maps: maps.map((m) => ({ name: m.name, rows: (m.rows || []).map((r) => ({ cv: r.cv, sap: r.sap, ct: r.ct, bankSerialCode: r.bankSerialCode || "", logoCode: r.logoCode || "", variantNo: r.variantNo || "" })) })),
     templates: tpls.map((t) => ({
       name: t.name, acc: t.acc, cust: t.cust, map: t.mapId ? mapName.get(String(t.mapId)) : undefined,
       internal: t.internal, title: t.title, foot: t.foot, rack: t.rack, cols: t.cols,
@@ -160,7 +172,7 @@ async function importConfig(cfg) {
 
   await SapTemplate.deleteMany({});
   for (const [i, t] of cfg.templates.entries()) {
-    const cols = (t.cols || []).every((x) => typeof x === "string") ? makeColumns(t.cols || []) : cleanColumns(t.cols);
+    const cols = withMapColumns((t.cols || []).every((x) => typeof x === "string") ? makeColumns(t.cols || []) : cleanColumns(t.cols));
     let mapId = mapIds[t.map];
     if (!mapId && t.map) mapId = (await SapVariantMap.findOne({ name: t.map }).select("_id").lean())?._id;
     await SapTemplate.create({
@@ -193,7 +205,10 @@ router.post('/logic/parse', needAdmin, logicWorkbookUpload.single('file'), (req,
     pc: ['product_category', 'product_category_name', 'pc'],
     cv: ['customer_variant', 'customer_variant_name', 'customer_item', 'customer_description', 'cv'],
     sap: ['sap_variant', 'sap_description', 'sap_item', 'sap_material_description', 'material_description', 'variant', 'sap'],
-    ct: ['card_type', 'type', 'ct']
+    ct: ['card_type', 'type', 'ct'],
+    bankSerialCode: ['bank_serial_code', 'bank_serial', 'serial_code', 'bank_serial_number'],
+    logoCode: ['logo_code', 'logo'],
+    variantNo: ['variant_no', 'variant_number', 'variantno']
   };
   const readTable = (sheetName, fields) => {
     const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
@@ -228,7 +243,7 @@ router.post('/logic/parse', needAdmin, logicWorkbookUpload.single('file'), (req,
       if (candidate?.some(row => row.name || row.key) && candidate.some(row => row.mt || row.fr || row.to || row.st || row.pc)) rulesRows = candidate;
     }
     if (!mapRows) {
-      const candidate = readTable(sheetName, { cv: aliases.cv, sap: aliases.sap, ct: aliases.ct });
+      const candidate = readTable(sheetName, { cv: aliases.cv, sap: aliases.sap, ct: aliases.ct, bankSerialCode: aliases.bankSerialCode, logoCode: aliases.logoCode, variantNo: aliases.variantNo });
       if (candidate?.some(row => row.sap)) mapRows = candidate.filter(row => row.sap);
     }
   }
@@ -387,7 +402,7 @@ router.put("/rules/template/:id", ah(async (req, res) => {
 }));
 
 /* ---------- variant maps ---------- */
-const mapOut = (m) => ({ id: String(m._id), name: m.name, rows: (m.rows || []).map((r) => ({ cv: r.cv, sap: r.sap, ct: r.ct })) });
+const mapOut = (m) => ({ id: String(m._id), name: m.name, rows: (m.rows || []).map((r) => ({ cv: r.cv, sap: r.sap, ct: r.ct, bankSerialCode: r.bankSerialCode || "", logoCode: r.logoCode || "", variantNo: r.variantNo || "" })) });
 
 router.get("/maps", ah(async (req, res) => {
   const maps = await SapVariantMap.find().sort({ _id: 1 }).lean();
@@ -448,7 +463,7 @@ function tplValues(t) {
   return {
     name: String(t.name || "").trim() || "New template", acc: t.acc || "", cust: t.cust || "", mapId,
     internal: !!t.internal, title: t.title || "Stock Statement", foot: t.foot || "", rack: !!t.rack,
-    cols: t.cols ? cleanColumns(t.cols) : makeColumns(["variant", "open", "rc", "disp", "wa", "tr", "close"]),
+    cols: t.cols ? cleanColumns(t.cols) : makeColumns(["variant", "bankSerialCode", "logoCode", "variantNo", "open", "rc", "disp", "wa", "tr", "close"]),
   };
 }
 

@@ -35,13 +35,22 @@ const nx = d => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
    ===================================================================== */
 // Engine columns a template can show (the report engine computes these).
 const COLUMN_DEFS = [
-  ["variant", "Customer Stock Variant"], ["sap", "SAP Variant"], ["type", "Card Type"],
+  ["variant", "Customer Stock Variant"], ["bankSerialCode", "Bank Serial code"], ["logoCode", "Logo code"], ["variantNo", "Variant no"],
+  ["sap", "SAP Variant"], ["type", "Card Type"],
   ["open", "Opening Stock"], ["rc", "Receipt"], ["disp", "Dispatch"], ["wa", "Wastage"],
   ["wastePct", "Wastage %"], ["tr", "Transfer"], ["ot", "Other / Unmapped"],
   ["close", "Closing Stock"], ["chk", "Check (should be 0)"],
 ];
 const COLUMN_KEYS = COLUMN_DEFS.map((c) => c[0]);
 const makeColumns = (selected) => COLUMN_DEFS.map(([k, l]) => ({ k, l, s: selected.includes(k) }));
+const withMapColumns = (cols) => {
+  const result = Array.isArray(cols) ? [...cols] : [];
+  const variantIndex = result.findIndex((column) => column.k === "variant");
+  const missing = COLUMN_DEFS.filter(([key]) => ["bankSerialCode", "logoCode", "variantNo"].includes(key) && !result.some((column) => column.k === key))
+    .map(([k, l]) => ({ k, l, s: true }));
+  result.splice(variantIndex < 0 ? 0 : variantIndex + 1, 0, ...missing);
+  return result;
+};
 
 // Only fallbacks so the engine never crashes if a settings row is missing; real values live in MongoDB.
 const FALLBACK_META = { plantName: "Plant", defaultSheet: "", maxWastePct: 2, requireAckOnWarn: true };
@@ -67,7 +76,7 @@ async function mergeSettings(patch) {
 const tplOut = (t) => ({
   id: String(t._id), name: t.name, acc: t.acc || "", cust: t.cust || "",
   mapId: t.mapId ? String(t.mapId) : null,
-  internal: !!t.internal, title: t.title, foot: t.foot || "", rack: !!t.rack, cols: t.cols || [],
+  internal: !!t.internal, title: t.title, foot: t.foot || "", rack: !!t.rack, cols: withMapColumns(t.cols || []),
 });
 
 function cleanColumns(cols) {
@@ -79,9 +88,12 @@ function cleanColumns(cols) {
 
 const cleanMapRows = (rows) =>
   (Array.isArray(rows) ? rows : [])
-    .map((r) => ({ cv: String(r.cv ?? "").trim(), sap: String(r.sap ?? "").trim(), ct: String(r.ct ?? "").trim() || "Credit" }))
+    .map((r) => ({
+      cv: String(r.cv ?? "").trim(), sap: String(r.sap ?? "").trim(), ct: String(r.ct ?? "").trim() || "Credit",
+      bankSerialCode: String(r.bankSerialCode ?? "").trim(), logoCode: String(r.logoCode ?? "").trim(), variantNo: String(r.variantNo ?? "").trim(),
+    }))
     .filter((r) => r.sap)
-    .map((r) => ({ cv: r.cv || r.sap, sap: r.sap, ct: r.ct }));
+    .map((r) => ({ cv: r.cv || r.sap, sap: r.sap, ct: r.ct, bankSerialCode: r.bankSerialCode, logoCode: r.logoCode, variantNo: r.variantNo }));
 
 const cleanCriteriaRows = (rows) =>
   Array.isArray(rows)
@@ -116,7 +128,7 @@ async function exportConfig() {
   return {
     meta, options,
     rules: rules.map(ruleOut),
-    maps: maps.map((m) => ({ name: m.name, rows: (m.rows || []).map((r) => ({ cv: r.cv, sap: r.sap, ct: r.ct })) })),
+    maps: maps.map((m) => ({ name: m.name, rows: (m.rows || []).map((r) => ({ cv: r.cv, sap: r.sap, ct: r.ct, bankSerialCode: r.bankSerialCode || "", logoCode: r.logoCode || "", variantNo: r.variantNo || "" })) })),
     templates: tpls.map((t) => ({
       name: t.name, acc: t.acc, cust: t.cust, map: t.mapId ? mapName.get(String(t.mapId)) : undefined,
       internal: t.internal, title: t.title, foot: t.foot, rack: t.rack, cols: t.cols,
@@ -149,7 +161,7 @@ async function importConfig(cfg) {
 
   await SapTemplate.deleteMany({});
   for (const [i, t] of cfg.templates.entries()) {
-    const cols = (t.cols || []).every((x) => typeof x === "string") ? makeColumns(t.cols || []) : cleanColumns(t.cols);
+    const cols = withMapColumns((t.cols || []).every((x) => typeof x === "string") ? makeColumns(t.cols || []) : cleanColumns(t.cols));
     let mapId = mapIds[t.map];
     if (!mapId && t.map) mapId = (await SapVariantMap.findOne({ name: t.map }).select("_id").lean())?._id;
     await SapTemplate.create({
@@ -200,7 +212,11 @@ async function aggregate({ user, dataset, tpl, mapRows, cfg, to }) {
     const k = norm(r.sap_variant);
     if (k && !ix.has(k)) {
       const hasOpen = Number.isFinite(r.open);
-      const v = { id: V.length, name: r.customer_variant, sap: r.sap_variant, type: r.card_type, base: hasOpen ? r.open : 0, hasOpen };
+      const v = {
+        id: V.length, name: r.customer_variant, sap: r.sap_variant, type: r.card_type,
+        bankSerialCode: r.bank_serial_code || "", logoCode: r.logo_code || "", variantNo: r.variant_no || "",
+        base: hasOpen ? r.open : 0, hasOpen,
+      };
       ix.set(k, v); V.push(v);
     }
   });
@@ -295,7 +311,7 @@ async function build({ user, dataset, tpl, mapRows, cfg, from, to, gran, skipEmp
   });
 
   const ruleLabels = Object.fromEntries(cfg.rules.map(rule => [rule.key, rule.name]));
-  const selectedCols = tpl.columns
+  const selectedCols = withMapColumns(tpl.columns)
     .filter(c => c.s)
     .map(c => ruleLabels[c.k] ? { ...c, l: ruleLabels[c.k] } : c);
   const ruleCols = cfg.rules.flatMap(rule => {
@@ -318,7 +334,11 @@ async function build({ user, dataset, tpl, mapRows, cfg, from, to, gran, skipEmp
     const customTotal = customRuleKeys.reduce((sum, key) => sum + (r[key] || 0), 0);
     const chk = r.close - (r.open + r.rc - r.dg - r.tr + r.ot + customTotal);
     const wp = r.dg > 0 ? +(r.wa / r.dg * 100).toFixed(2) : 0;
-    return { variant: v.name, sap: v.sap, type: v.type, open: r.open, rc: r.rc, disp, wa: r.wa, wastePct: wp, tr: r.tr, ot: r.ot, close: r.close, chk, ...Object.fromEntries(customRuleKeys.map(key => [key, r[key] || 0])) };
+    return {
+      variant: v.name, bankSerialCode: v.bankSerialCode, logoCode: v.logoCode, variantNo: v.variantNo,
+      sap: v.sap, type: v.type, open: r.open, rc: r.rc, disp, wa: r.wa, wastePct: wp, tr: r.tr, ot: r.ot,
+      close: r.close, chk, ...Object.fromEntries(customRuleKeys.map(key => [key, r[key] || 0])),
+    };
   };
 
   const tz = process.env.REPORT_TZ || 'Asia/Kolkata';
@@ -341,7 +361,7 @@ async function build({ user, dataset, tpl, mapRows, cfg, from, to, gran, skipEmp
     });
     const tot = cols.map((c, j) => {
       if (j === 0) return 'TOTAL';
-      if (['variant', 'sap', 'type'].includes(c.k)) return '';
+      if (['variant', 'bankSerialCode', 'logoCode', 'variantNo', 'sap', 'type'].includes(c.k)) return '';
       if (c.k === 'wastePct') return totDg > 0 ? +(totWa / totDg * 100).toFixed(2) : 0;
       return body.reduce((s, b) => s + (typeof b[j] === 'number' ? b[j] : 0), 0);
     });
@@ -379,13 +399,13 @@ async function build({ user, dataset, tpl, mapRows, cfg, from, to, gran, skipEmp
 
   if (tpl.rack) {
     const rows = RK.filter(x => x.q)
-      .map(x => [V[x.id].name, V[x.id].sap, x.rack, x.q])
-      .sort((a, b) => a[0].localeCompare(b[0]) || a[2].localeCompare(b[2]));
+      .map(x => [V[x.id].name, V[x.id].bankSerialCode, V[x.id].logoCode, V[x.id].variantNo, V[x.id].sap, x.rack, x.q])
+      .sort((a, b) => a[0].localeCompare(b[0]) || a[5].localeCompare(b[5]));
     sheets.push({
       n: 'Rack-wise Closing',
-      colKeys: ['variant', 'sap', 'rack', 'close'],
-      rowMeta: rows.map(r => ({ neg: r[3] < 0 })),
-      a: [[tpl.title], ['Rack-wise closing stock as on ' + fd(to)], [], ['Customer Stock Variant', 'SAP Variant', 'Rack No', 'Closing Qty'], ...rows, ['TOTAL', '', '', rows.reduce((s, r) => s + r[3], 0)]]
+      colKeys: ['variant', 'bankSerialCode', 'logoCode', 'variantNo', 'sap', 'rack', 'close'],
+      rowMeta: rows.map(r => ({ neg: r[6] < 0 })),
+      a: [[tpl.title], ['Rack-wise closing stock as on ' + fd(to)], [], ['Customer Stock Variant', 'Bank Serial code', 'Logo code', 'Variant no', 'SAP Variant', 'Rack No', 'Closing Qty'], ...rows, ['TOTAL', '', '', '', '', '', rows.reduce((s, r) => s + r[6], 0)]]
     });
   }
 
@@ -476,7 +496,9 @@ async function runReport(user, body) {
   const openRows = tpl.mapId ? await SapOpeningStock.find({ mapId: tpl.mapId }).lean() : [];
   const openBySap = new Map(openRows.map((o) => [o.sap, o.qty]));
   const mapRows = (map?.rows || []).map((r) => ({
-    customer_variant: r.cv, sap_variant: r.sap, card_type: r.ct, open: openBySap.get(norm(r.sap)),
+    customer_variant: r.cv, sap_variant: r.sap, card_type: r.ct,
+    bank_serial_code: r.bankSerialCode, logo_code: r.logoCode, variant_no: r.variantNo,
+    open: openBySap.get(norm(r.sap)),
   }));
   if (!tpl.mapId) throw httpError(400, `Template "${tpl.name}" has no variant map. Open Admin > Stock: Report Templates, select the variant map and save.`);
   if (!map) throw httpError(400, `The variant map of template "${tpl.name}" no longer exists. Select a map again in Stock: Report Templates.`);
@@ -511,7 +533,7 @@ async function runReport(user, body) {
     dataset: { id: dataset._id, file_name: dataset.fileName },
     tpl: {
       id: String(tpl._id), name: tpl.name, map_id: tpl.mapId ? String(tpl.mapId) : null,
-      internal: tpl.internal, title: tpl.title, footer: tpl.foot, rack: tpl.rack, columns: tpl.cols,
+      internal: tpl.internal, title: tpl.title, footer: tpl.foot, rack: tpl.rack, columns: withMapColumns(tpl.cols || []),
     },
     mapRows, cfg: { meta: settings.meta, o: settings.options, rules }, from, to, gran, skipEmpty: !!skipEmpty,
   });
@@ -569,8 +591,11 @@ router.post("/config/import", needAdmin, ah(async (req, res) => {
 /* ---------- Opening stock per Customer Stock Variant (one-time upload) ---------- */
 router.get("/opening-stock/:mapId", ah(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.mapId)) throw httpError(404, "Map not found");
-  const rows = await SapOpeningStock.find({ mapId: req.params.mapId }).sort({ variant: 1 }).lean();
-  res.json({ count: rows.length, rows: rows.map((r) => ({ variant: r.variant, sap: r.sap, qty: r.qty })) });
+  const [map, rows] = await Promise.all([
+    SapVariantMap.findById(req.params.mapId).select("openingStockUploadDate").lean(),
+    SapOpeningStock.find({ mapId: req.params.mapId }).sort({ variant: 1 }).lean(),
+  ]);
+  res.json({ count: rows.length, uploadDate: map?.openingStockUploadDate || "", rows: rows.map((r) => ({ variant: r.variant, sap: r.sap, qty: r.qty, uploadDate: r.uploadDate || "" })) });
 }));
 
 router.post("/opening-stock/:mapId", ah(async (req, res) => {
@@ -579,6 +604,11 @@ router.post("/opening-stock/:mapId", ah(async (req, res) => {
   if (!map) throw httpError(404, "Map not found");
   const list = Array.isArray(req.body?.rows) ? req.body.rows : [];
   if (!list.length) throw httpError(400, "No rows received");
+  const uploadDate = String(req.body?.uploadDate || "");
+  const parsedUploadDate = new Date(`${uploadDate}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(uploadDate) || Number.isNaN(parsedUploadDate.getTime()) || parsedUploadDate.toISOString().slice(0, 10) !== uploadDate) {
+    throw httpError(400, "A valid opening stock upload date is required");
+  }
 
   // match the uploaded name to the map by Customer Stock Variant, or by SAP variant
   const lookup = new Map();
@@ -595,18 +625,24 @@ router.post("/opening-stock/:mapId", ah(async (req, res) => {
     ops.push({
       updateOne: {
         filter: { mapId: map._id, sap: norm(hit.sap) },
-        update: { $set: { variant: hit.cv, qty } },
+        update: { $set: { variant: hit.cv, qty, uploadDate } },
         upsert: true,
       },
     });
   });
-  if (ops.length) await SapOpeningStock.bulkWrite(ops);
+  if (ops.length) {
+    await SapOpeningStock.bulkWrite(ops);
+    await SapVariantMap.updateOne({ _id: map._id }, { $set: { openingStockUploadDate: uploadDate } });
+  }
   res.json({ saved: ops.length, unmatched });
 }));
 
 router.delete("/opening-stock/:mapId", ah(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.mapId)) throw httpError(404, "Map not found");
-  await SapOpeningStock.deleteMany({ mapId: req.params.mapId });
+  await Promise.all([
+    SapOpeningStock.deleteMany({ mapId: req.params.mapId }),
+    SapVariantMap.updateOne({ _id: req.params.mapId }, { $set: { openingStockUploadDate: "" } }),
+  ]);
   res.json({ ok: true });
 }));
 

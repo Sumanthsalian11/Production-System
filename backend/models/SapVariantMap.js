@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const SapVariantMapSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, unique: true },
+    openingStockUploadDate: { type: String, default: "" },
     rows: {
       type: [
         {
@@ -11,6 +12,9 @@ const SapVariantMapSchema = new mongoose.Schema(
           cv: { type: String, default: "" },        // customer stock variant
           sap: { type: String, default: "" },       // SAP variant (Card Description)
           ct: { type: String, default: "Credit" },  // card type
+          bankSerialCode: { type: String, default: "" },
+          logoCode: { type: String, default: "" },
+          variantNo: { type: String, default: "" },
         },
       ],
       default: [],

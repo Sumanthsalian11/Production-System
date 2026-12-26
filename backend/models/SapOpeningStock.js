@@ -6,6 +6,7 @@ const SapOpeningStockSchema = new mongoose.Schema(
     sap: { type: String, required: true },      // normalised SAP variant (Card Description)
     variant: { type: String, default: "" },     // Customer Stock Variant as shown in the map
     qty: { type: Number, default: 0 },
+    uploadDate: { type: String, default: "" },  // selected date for the opening stock upload
   },
   { timestamps: true }
 );

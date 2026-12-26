@@ -930,9 +930,16 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
 
   // ---- opening stock (one-time upload, stored per variant) ----
   const [opening, setOpening] = useState(null); // { count }
+  const [uploadDate, setUploadDate] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  });
   const openUrl = `${BASE_URL}/api/sap-reports/opening-stock/${m.id}`;
   const openCfg = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
-  const loadOpening = () => axios.get(openUrl, openCfg()).then((r) => setOpening(r.data)).catch(() => setOpening(null));
+  const loadOpening = () => axios.get(openUrl, openCfg()).then((r) => {
+    setOpening(r.data);
+    if (r.data.uploadDate) setUploadDate(r.data.uploadDate);
+  }).catch(() => setOpening(null));
   useEffect(() => { if (expanded) loadOpening(); }, [expanded]); // eslint-disable-line
 
   const uploadOpening = async (e) => {
@@ -946,7 +953,7 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
         .map((r) => ({ variant: String(r[0] ?? "").trim(), qty: parseFloat(String(r[1]).replace(/,/g, "")) }))
         .filter((r) => r.variant && Number.isFinite(r.qty)); // header row drops out here
       if (!list.length) return showAlert("No rows found. Column A = Customer Stock Variant, Column B = Opening Stock");
-      const res = await axios.post(openUrl, { rows: list }, openCfg());
+      const res = await axios.post(openUrl, { rows: list, uploadDate }, openCfg());
       const miss = res.data.unmatched || [];
       showAlert(
         `Opening stock saved successfully for ${res.data.saved} variant(s).` +
@@ -985,18 +992,32 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
       const cvHeaders = ["customer variant", "customer stock variant", "customer stock variant name", "cv"];
       const sapHeaders = ["sap variant", "sap variant card description", "sap description", "card description", "sap"];
       const ctHeaders = ["card type", "type", "ct"];
+      const bankSerialHeaders = ["bank serial code", "bank serial", "serial code", "bank serial number"];
+      const logoHeaders = ["logo code", "logo"];
+      const variantNoHeaders = ["variant no", "variant number", "variant #", "variantno"];
       const cvHeader = headers.findIndex(value => cvHeaders.includes(value));
       const sapHeader = headers.findIndex(value => sapHeaders.includes(value));
       const ctHeader = headers.findIndex(value => ctHeaders.includes(value));
-      const hasHeader = cvHeader >= 0 || sapHeader >= 0 || ctHeader >= 0;
+      const bankSerialHeader = headers.findIndex(value => bankSerialHeaders.includes(value));
+      const logoHeader = headers.findIndex(value => logoHeaders.includes(value));
+      const variantNoHeader = headers.findIndex(value => variantNoHeaders.includes(value));
+      const hasHeader = cvHeader >= 0 || sapHeader >= 0 || ctHeader >= 0 || bankSerialHeader >= 0 || logoHeader >= 0 || variantNoHeader >= 0;
       const cvIndex = cvHeader >= 0 ? cvHeader : 0;
       const sapIndex = sapHeader >= 0 ? sapHeader : 1;
       const ctIndex = ctHeader >= 0 ? ctHeader : 2;
+      const bankSerialIndex = bankSerialHeader >= 0 ? bankSerialHeader : 3;
+      const logoIndex = logoHeader >= 0 ? logoHeader : 4;
+      const variantNoIndex = variantNoHeader >= 0 ? variantNoHeader : 5;
       const additions = data.slice(hasHeader ? 1 : 0)
         .map(row => {
           const sap = String(row[sapIndex] ?? "").trim();
           const cv = String(row[cvIndex] ?? "").trim() || sap;
-          return { cv, sap, ct: String(row[ctIndex] ?? "").trim() || "Credit" };
+          return {
+            cv, sap, ct: String(row[ctIndex] ?? "").trim() || "Credit",
+            bankSerialCode: String(row[bankSerialIndex] ?? "").trim(),
+            logoCode: String(row[logoIndex] ?? "").trim(),
+            variantNo: String(row[variantNoIndex] ?? "").trim(),
+          };
         })
         .filter(row => row.sap);
       if (!additions.length) {
@@ -1028,6 +1049,9 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
                   <th style={sapTh}>Customer stock variant</th>
                   <th style={sapTh}>SAP variant (Card Description)</th>
                   <th style={{ ...sapTh, width: 140 }}>Card type</th>
+                  <th style={{ ...sapTh, width: 150 }}>Bank Serial code</th>
+                  <th style={{ ...sapTh, width: 130 }}>Logo code</th>
+                  <th style={{ ...sapTh, width: 120 }}>Variant no</th>
                   <th style={{ ...sapTh, width: 44 }}></th>
                 </tr>
               </thead>
@@ -1037,6 +1061,9 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
                     <td style={sapTd}><input className="pro-input" placeholder="Customer Variant" value={r.cv} onChange={(e) => setRow(i, "cv", e.target.value)} /></td>
                     <td style={sapTd}><input className="pro-input" placeholder="SAP Description" value={r.sap} onChange={(e) => setRow(i, "sap", e.target.value)} /></td>
                     <td style={sapTd}><input className="pro-input" placeholder="Credit / Debit" value={r.ct} onChange={(e) => setRow(i, "ct", e.target.value)} /></td>
+                    <td style={sapTd}><input className="pro-input" placeholder="Bank Serial code" value={r.bankSerialCode || ""} onChange={(e) => setRow(i, "bankSerialCode", e.target.value)} /></td>
+                    <td style={sapTd}><input className="pro-input" placeholder="Logo code" value={r.logoCode || ""} onChange={(e) => setRow(i, "logoCode", e.target.value)} /></td>
+                    <td style={sapTd}><input className="pro-input" placeholder="Variant no" value={r.variantNo || ""} onChange={(e) => setRow(i, "variantNo", e.target.value)} /></td>
                     <td style={sapTd}><button className="pro-btn" title="Remove variant" onClick={() => setRows(rows.filter((_, x) => x !== i))}>✕</button></td>
                   </tr>
                 ))}
@@ -1046,21 +1073,25 @@ function SapMapCard({ m, reload, expanded, onToggle, api, showAlert, askConfirm 
 
           <div style={{ ...sapRow, marginTop: 12 }}>
             <button className="pro-btn primary" onClick={save}>Save map</button>
-            <button className="pro-btn" onClick={() => setRows([...rows, { cv: "", sap: "", ct: "Credit" }])}>+ Add Row</button>
+            <button className="pro-btn" onClick={() => setRows([...rows, { cv: "", sap: "", ct: "Credit", bankSerialCode: "", logoCode: "", variantNo: "" }])}>+ Add Row</button>
             <button className="pro-btn" onClick={() => mapFileRef.current?.click()}>Upload Variant Map Excel</button>
             <input ref={mapFileRef} type="file" accept=".xlsx,.xls,.xlsm" style={{ display: "none" }} onChange={uploadVariantMap} />
             <button className="pro-btn" onClick={remove}>Delete map</button>
           </div>
-          <p style={{ ...sapHint, marginTop: 8 }}>Excel columns: A = Customer Variant, B = SAP Variant, C = Card Type (optional). Uploaded rows are added to this map; press Save map to store them.</p>
+          <p style={{ ...sapHint, marginTop: 8 }}>Excel columns: A = Customer Variant, B = SAP Variant, C = Card Type (optional), D = Bank Serial code, E = Logo code, F = Variant no. Uploaded rows are added to this map; press Save map to store them.</p>
 
           <div style={{ ...sapBox, marginTop: 12 }}>
             <div style={{ fontWeight: 700, color: "#0b3a45", marginBottom: 6 }}>Opening Stock (one-time upload)</div>
             <p style={sapHint}>
               Excel: Column A = Customer Stock Variant, Column B = Opening Stock. Stored per variant and used automatically
               by the report. Uploading again updates the variants in the file.{" "}
-              <b>{opening ? `${opening.count} variant(s) stored.` : ""}</b>
+              <b>{opening ? `${opening.count} variant(s) stored${opening.uploadDate ? ` · upload date ${formatDate(opening.uploadDate)}` : ""}.` : ""}</b>
             </p>
             <div style={sapRow}>
+              <label style={{ display: "grid", gap: 4 }}>
+                Opening stock upload date
+                <input className="pro-input" type="date" value={uploadDate} onChange={(event) => setUploadDate(event.target.value)} required />
+              </label>
               <label className="pro-btn" style={{ cursor: "pointer" }}>
                 📥 Upload Opening Stock
                 <input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={uploadOpening} />
