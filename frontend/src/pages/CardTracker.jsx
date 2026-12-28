@@ -83,6 +83,10 @@ const fdt = (ms) => { const d = new Date(ms); return `${fd(ms)} ${p2(d.getUTCHou
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sumBy = (a, f) => a.reduce((t, x) => t + f(x), 0);
 const minPd = (rows) => rows.reduce((m, r) => (r.pd != null && (m == null || r.pd < m) ? r.pd : m), null);
+const parentSheetKey = (r) => {
+  const pa = String(r.pa ?? "").trim();
+  return pa ? `${r.cust}\u0000${pa}` : `__row_${r.i}`;
+};
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const splitList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -269,13 +273,13 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     };
   }, [orderedQueues, flt]);
 
-  // Completed fulfilment list: QC complete, DC pending, and fulfilment recorded.
+  // Completed fulfilment list: fulfilment recorded, with DC still pending.
   // Keep this separate from S.D so the dispatched matrix retains its existing logic.
   const completedFulfilmentRows = useMemo(() => {
     if (!engine || !rows) return [];
     const q = flt.q.trim().toLowerCase();
     return rows
-      .filter((r) => r.qc > 0 && engine.dc.includes(r.del.toLowerCase()) && r.ful > 0)
+      .filter((r) => engine.dc.includes(r.del.trim().toLowerCase()) && r.ful > 0)
       .map(engine.enr)
       .filter((r) =>
         (!flt.bank || r.cust === flt.bank) &&
@@ -288,7 +292,7 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
 
   const summaryAggregates = useMemo(() => {
     const dcPendingRows = view === "phy" && engine && rows
-      ? rows.filter((r) => r.qc > 0 && engine.dc.includes(r.del.toLowerCase()))
+      ? rows.filter((r) => engine.dc.includes(r.del.trim().toLowerCase()))
       : null;
     const stageLists = S ? view === "phy" && engine && dcPendingRows
       ? {
@@ -305,12 +309,14 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
     for (const key of ["P", "F", "D"]) {
       const cardQty = (r) => key === "P"
         ? r.fq - r.qc
-        : view === "phy" && key === "F" ? r.ful : r.fq;
+        : r.fq;
       for (const r of stageLists[key]) {
         let bank = banks.get(r.cust);
         if (!bank) { bank = { P: makeStat(), F: makeStat(), D: makeStat() }; banks.set(r.cust, bank); }
+        const paKey = String(r.pa ?? "").trim();
+        bank[key].parents.add(paKey || `__row_${r.i}`);
+        totals[key].parents.add(parentSheetKey(r));
         for (const stat of [bank[key], totals[key]]) {
-          stat.parents.add(r.pa);
           stat.cards += cardQty(r);
           if (r.pd != null && (stat.oldest == null || r.pd < stat.oldest)) stat.oldest = r.pd;
         }
@@ -1137,13 +1143,13 @@ function CardTrackerInner({ user, adminMasterOnly = false }) {
           <div className="ks">{hasActiveQueueFilters ? `Filtered from ${fmt(totalInQueue)}` : "Total in queue"}</div>
         </div>
         <div className="kpi info">
-          <div className="kpi-header"><span className="kl">{!K && view === "phy" ? "Dispatched cards" : "Pending cards"}</span><span className="kpi-ico info"><CreditCard size={16} aria-hidden="true" /></span></div>
+          <div className="kpi-header"><span className="kl">{!K && view === "phy" ? "Completed fulfilment cards" : "Pending cards"}</span><span className="kpi-ico info"><CreditCard size={16} aria-hidden="true" /></span></div>
           <div className="kv">{fmt(sumBy(L, (r) => (K ? r.fq - r.qc : r.fq)))}</div>
-          <div className="ks">{K ? "File Qty minus QC Qty" : view === "phy" ? "Matched dispatched qty" : "Total File Qty pending"}</div>
+          <div className="ks">{K ? "File Qty minus QC Qty" : view === "phy" ? "Total File Qty awaiting DC" : "Total File Qty pending"}</div>
         </div>
         <div className="kpi am">
           <div className="kpi-header"><span className="kl">Parent audit sheets</span><span className="kpi-ico am"><FolderKanban size={16} aria-hidden="true" /></span></div>
-          <div className="kv">{fmt(new Set(L.map((r) => r.pa)).size)}</div>
+          <div className="kv">{fmt(new Set(L.map(parentSheetKey)).size)}</div>
           <div className="ks">Distinct Perso audit lots</div>
         </div>
         <div className="kpi wr">
