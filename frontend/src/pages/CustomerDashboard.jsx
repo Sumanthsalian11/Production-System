@@ -363,6 +363,8 @@ const PAGE_SIZE = 30;
   const [trackListLoading, setTrackListLoading] = useState(false);
   const [trackSearch, setTrackSearch] = useState("");
   const [trackWo, setTrackWo] = useState("");
+  const [trackIndent, setTrackIndent] = useState("");
+  const [trackOrderType, setTrackOrderType] = useState("");
   const [trackStage, setTrackStage] = useState("");
   const [trackPage, setTrackPage] = useState(1);
   const [trackTotal, setTrackTotal] = useState(0);
@@ -1777,7 +1779,7 @@ const PAGE_SIZE = 30;
     const id = ++trackReq.current;
     setTrackListLoading(true);
     try {
-      const allMode = !!(trackStage || trackWo.trim());
+      const allMode = !!(trackStage || trackWo.trim() || trackIndent.trim() || trackOrderType);
       const o = await axios.get(`${BASE_URL}/api/customer-orders`, {
         headers: { Authorization: `Bearer ${token}` },
         params: { page: allMode ? 1 : p, limit: allMode ? 200 : TRACK_PAGE_SIZE, search: s.trim() }
@@ -1872,7 +1874,7 @@ const PAGE_SIZE = 30;
   const lastTrackKey = useRef("");
   useEffect(() => {
     if (viewMode !== "track") { lastTrackKey.current = ""; return; }
-    const all = !!(trackStage || trackWo.trim());
+    const all = !!(trackStage || trackWo.trim() || trackIndent.trim() || trackOrderType);
     const key = JSON.stringify([all ? 0 : trackPage, trackSearch, all]);
     const t = setTimeout(() => {
       if (key === lastTrackKey.current) return; // only the page number changed; everything is already loaded
@@ -1881,7 +1883,7 @@ const PAGE_SIZE = 30;
     }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, trackPage, trackSearch, !!(trackStage || trackWo.trim())]);
+  }, [viewMode, trackPage, trackSearch, !!(trackStage || trackWo.trim() || trackIndent.trim() || trackOrderType)]);
 
   useEffect(() => {
     const wo = trackInfo?.woNo;
@@ -1976,9 +1978,13 @@ const PAGE_SIZE = 30;
     return true;
   });
 
-  const trackAll = !!(trackStage || trackWo.trim());
+  const trackAll = !!(trackStage || trackWo.trim() || trackIndent.trim() || trackOrderType);
   const trackFiltered = trackList.filter((o) => {
     const tr = trackMap[String(refOf(o))];
+    if (trackOrderType && o.orderType !== trackOrderType) return false;
+    if (trackIndent.trim() && !String(o.indentNo || "").toLowerCase().includes(trackIndent.trim().toLowerCase())) {
+      return false;
+    }
     if (trackWo.trim()) {
       const hay = [tr?.woNo, o.ticketNo].filter(Boolean).join(" ").toLowerCase();
       if (!hay.includes(trackWo.trim().toLowerCase())) return false;
@@ -4604,7 +4610,7 @@ const PAGE_SIZE = 30;
             <div className="px-3 pt-3 pb-2" style={{ borderBottom: "1px solid #e3e7ec" }}>
               <div className="row g-2">
                 <PoField
-                  className="col-12 col-lg-3"
+                  className="col-12 col-lg-2"
                   icon="bi-search"
                   label="Search Ticket / Customer / Product Code"
                   filled={has(trackSearch)}
@@ -4618,6 +4624,42 @@ const PAGE_SIZE = 30;
                       setTrackPage(1);
                     }}
                   />
+                </PoField>
+                <PoField
+                  className="col-6 col-lg-2"
+                  icon="bi-hash"
+                  label="Indent No"
+                  filled={has(trackIndent)}
+                >
+                  <input
+                    type="text"
+                    className="po-input"
+                    value={trackIndent}
+                    onChange={(e) => {
+                      setTrackIndent(e.target.value);
+                      setTrackPage(1);
+                    }}
+                  />
+                </PoField>
+                <PoField
+                  className="col-6 col-lg-2"
+                  icon="bi-box-seam"
+                  label="Order Type"
+                  alwaysFloat
+                  caret
+                >
+                  <select
+                    className="po-input"
+                    value={trackOrderType}
+                    onChange={(e) => {
+                      setTrackOrderType(e.target.value);
+                      setTrackPage(1);
+                    }}
+                  >
+                    <option value="">All types</option>
+                    <option value="Inhouse">Inhouse</option>
+                    <option value="Out Source">Out Source</option>
+                  </select>
                 </PoField>
                 <PoField
                   className="col-6 col-lg-2"
@@ -4636,7 +4678,7 @@ const PAGE_SIZE = 30;
                   />
                 </PoField>
                 <PoField
-                  className="col-6 col-lg-3"
+                  className="col-6 col-lg-2"
                   icon="bi-diagram-3"
                   label="Stage"
                   alwaysFloat
@@ -4658,7 +4700,7 @@ const PAGE_SIZE = 30;
                     ))}
                   </select>
                 </PoField>
-                <div className="col-12 col-lg-4 d-flex align-items-center justify-content-end gap-3">
+                <div className="col-12 col-lg-2 d-flex align-items-center justify-content-end gap-3">
                   <button
                     className="btn btn-sm btn-secondary"
                     disabled={trackPage <= 1 || trackListLoading}
