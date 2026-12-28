@@ -17,11 +17,11 @@ const pickSelectedMaterials = (wo, materialDescription) => {
 // 🔍 FETCH WORK ORDER BY EFI NUMBER
 exports.getWorkOrder = async (req, res) => {
   try {
-    const efi = Number(req.params.efi);
+    const efi = String(req.params.efi || "").trim();
 
     // lean() returns the raw stored document, so old fields that are no
     // longer in the schema (like a top-level UPS) are not dropped
-    const wo = await WorkOrder.findOne({ efiWoNumber: efi }).lean();
+    const wo = await WorkOrder.findOne({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, efi] } }).lean();
 
     if (!wo) return res.status(404).json({ message: "WO not found" });
 
@@ -113,7 +113,8 @@ exports.saveProduction = async (req, res) => {
       return res.status(400).json({ message: "Mill is required" });
     }
 
-    const wo = await WorkOrder.findOne({ efiWoNumber });
+    const woNumber = String(efiWoNumber ?? "").trim();
+    const wo = await WorkOrder.findOne({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, woNumber] } });
 
     if (!wo) return res.status(404).json({ message: "WO not found" });
 
@@ -168,7 +169,7 @@ exports.saveProduction = async (req, res) => {
 
     const production = await Production.create({
 
-      efiWoNumber,
+      efiWoNumber: woNumber,
       date: wo.woDate,
       productionDate: productionDate
         ? new Date(productionDate)
@@ -256,7 +257,7 @@ exports.updateProduction = async (req, res) => {
       }
 
       const wo = await WorkOrder.findOne({
-        efiWoNumber: existing.efiWoNumber
+        $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(existing.efiWoNumber)] }
       });
 
       if (wo) {
@@ -304,7 +305,7 @@ exports.deleteProduction = async (req, res) => {
 exports.getReelsByWorkOrder = async (req, res) => {
   try {
     const reels = await Production.find({
-      efiWoNumber: req.params.wo
+      $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(req.params.wo)] }
     }).sort({ createdAt: 1 });
 
     res.json(reels);

@@ -44,11 +44,7 @@ const buildMatch = (raw) => {
   const and = [];
 
   if (q.wo) {
-    and.push(
-      /^\d+$/.test(q.wo) && String(Number(q.wo)) === q.wo
-        ? { efiWoNumber: Number(q.wo) }
-        : { _id: { $in: [] } } // nothing can match
-    );
+    and.push({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, q.wo] } });
   }
 
   if (isDate(q.from)) {
@@ -112,7 +108,11 @@ const millKey = {
 };
 
 const woKey = {
-  $cond: [{ $gt: [{ $ifNull: ["$efiWoNumber", 0] }, 0] }, "$efiWoNumber", "Unknown"],
+  $cond: [
+    { $ne: [{ $ifNull: ["$efiWoNumber", ""] }, ""] },
+    { $toString: "$efiWoNumber" },
+    "Unknown"
+  ],
 };
 
 // ups: array -> first value > 0, otherwise the plain number
@@ -188,7 +188,7 @@ const getSummaryReport = async (req, res) => {
             from: WorkOrder.collection.name,
             let: { wo: "$_id" },
             pipeline: [
-              { $match: { $expr: { $eq: ["$efiWoNumber", "$$wo"] } } },
+              { $match: { $expr: { $eq: [{ $toString: "$efiWoNumber" }, { $toString: "$$wo" }] } } },
               { $project: { qtyInLvs: 1 } },
               { $limit: 1 },
             ],
@@ -444,7 +444,7 @@ router.get("/", authMiddleware, async (req, res) => {
     const woNumbers = [...new Set(data.map(d => d.efiWoNumber).filter(Boolean))];
 
     const workOrders = await WorkOrder.find(
-      { efiWoNumber: { $in: woNumbers } },
+      { $expr: { $in: [{ $toString: "$efiWoNumber" }, woNumbers.map(String)] } },
       { efiWoNumber: 1, orderQty: 1 }
     ).lean();
 
@@ -455,6 +455,7 @@ router.get("/", authMiddleware, async (req, res) => {
 
     const enriched = data.map(item => ({
       ...item,
+      efiWoNumber: item.efiWoNumber == null ? "" : String(item.efiWoNumber),
       liveOrderQty: woMap[item.efiWoNumber] ?? null
     }));
 

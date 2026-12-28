@@ -58,7 +58,9 @@ router.delete("/:id", protect, async (req, res) => {
 // GET /api/production-log/wo-lookup/:woNumber -> pull customer/job/machine from Planner data
 router.get("/wo-lookup/:woNumber", protect, async (req, res) => {
   try {
-    const wo = await WorkOrder.findOne({ efiWoNumber: req.params.woNumber })
+    const wo = await WorkOrder.findOne({
+      $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(req.params.woNumber)] }
+    })
       .populate("machines.machineId");
 
     if (!wo) return res.status(404).json({ message: "Work order not found" });

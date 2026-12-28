@@ -48,7 +48,7 @@ exports.getWorkOrderByNumber = async (req, res) => {
     const { woNumber } = req.params;
 
     const workOrder = await WorkOrder.findOne({
-      efiWoNumber: woNumber
+      $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(woNumber)] }
     });
 
     if (!workOrder) {
@@ -266,7 +266,7 @@ exports.updateDispatch = async (req, res) => {
       sameJobFilter = { ticketNo: existingDispatch.ticketNo };
     } else {
       const workOrder = await WorkOrder.findOne({
-        efiWoNumber: existingDispatch.efiWoNumber
+        $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(existingDispatch.efiWoNumber)] }
       });
       totalQty = Number(workOrder.qtyInLvs) || 0;
       sameJobFilter = { efiWoNumber: existingDispatch.efiWoNumber };
@@ -277,7 +277,7 @@ exports.updateDispatch = async (req, res) => {
     if (existingDispatch.splitLocation) {
       const src = existingDispatch.ticketNo
         ? await CustomerOrder.findOne({ ticketNo: existingDispatch.ticketNo })
-        : await WorkOrder.findOne({ efiWoNumber: existingDispatch.efiWoNumber });
+        : await WorkOrder.findOne({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(existingDispatch.efiWoNumber)] } });
       const sp = getSplits(src).find((s) => s.key === existingDispatch.splitLocation);
       if (sp) totalQty = sp.qty;
       sameJobFilter = { ...sameJobFilter, splitLocation: existingDispatch.splitLocation };
@@ -410,7 +410,7 @@ exports.bulkImportDispatch = async (req, res) => {
           let master, filter, total, customer, productName, productType, productCode, purchaseOrderNo, poDate, expected;
 
           if (isWo) {
-            master = await WorkOrder.findOne({ efiWoNumber: job });
+            master = await WorkOrder.findOne({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, job] } });
             if (!master) throw new Error(`Work Order ${job} not found`);
             filter = { efiWoNumber: job };
             total = Number(master.qtyInLvs) || 0;

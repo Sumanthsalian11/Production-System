@@ -195,7 +195,9 @@ router.get("/", authMiddleware, async (req, res) => {
       ];
     }
     if (q.workOrderExact) {
-      query.workOrder = Number(q.workOrderExact);
+      (query.$and = query.$and || []).push({
+        $expr: { $eq: [{ $toString: "$workOrder" }, String(q.workOrderExact)] }
+      });
     } else if (q.workOrder) {
       (query.$and = query.$and || []).push({
         $expr: { $regexMatch: { input: { $toString: "$workOrder" }, regex: escapeRegex(q.workOrder) } },
@@ -273,7 +275,7 @@ router.get("/", authMiddleware, async (req, res) => {
     const chunkResults = await Promise.all(
       chunks.map((ids) =>
         WorkOrder.find(
-          { efiWoNumber: { $in: ids } },
+          { $expr: { $in: [{ $toString: "$efiWoNumber" }, ids.map(String)] } },
           { efiWoNumber: 1, orderQty: 1, _id: 0 }
         ).lean()
       )
@@ -366,7 +368,9 @@ const buildProductionQuery = async (q) => {
     ];
   }
   if (q.workOrderExact) {
-    query.workOrder = Number(q.workOrderExact);
+    (query.$and = query.$and || []).push({
+      $expr: { $eq: [{ $toString: "$workOrder" }, String(q.workOrderExact)] }
+    });
   } else if (q.workOrder) {
     (query.$and = query.$and || []).push({
       $expr: { $regexMatch: { input: { $toString: "$workOrder" }, regex: escapeRegex(q.workOrder) } },
@@ -749,7 +753,7 @@ router.get("/report-summary", authMiddleware, async (req, res) => {
       const CH = 5000;
       for (let i = 0; i < woIds.length; i += CH) {
         const list = await WorkOrder.find(
-          { efiWoNumber: { $in: woIds.slice(i, i + CH) } },
+          { $expr: { $in: [{ $toString: "$efiWoNumber" }, woIds.slice(i, i + CH).map(String)] } },
           { efiWoNumber: 1, orderQty: 1, _id: 0 }
         ).lean();
         list.forEach((w) => liveQty.set(w.efiWoNumber, w.orderQty));

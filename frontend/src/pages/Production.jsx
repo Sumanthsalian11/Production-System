@@ -389,13 +389,13 @@ function Productiondashboard() {
 
     try {
       const res = await axios.get(
-        `${BASE_URL}/api/production/workorder/${form.efiWoNumber}`,
+        `${BASE_URL}/api/production/workorder/${encodeURIComponent(form.efiWoNumber)}`,
         getAuthConfig()
       );
       const woData = res.data;
 
       setJob(woData);
-      setFetchedWo(Number(form.efiWoNumber));
+      setFetchedWo(String(form.efiWoNumber));
       fetchReels(form.efiWoNumber);
 
       if (woData.materials && woData.materials.length === 1) {
@@ -420,7 +420,7 @@ function Productiondashboard() {
 
     try {
       const res = await axios.get(
-        `${BASE_URL}/api/production/workorder/${wo}/reels`,
+        `${BASE_URL}/api/production/workorder/${encodeURIComponent(wo)}/reels`,
         getAuthConfig()
       );
       setReels(Array.isArray(res.data) ? res.data : []);
@@ -458,12 +458,12 @@ function Productiondashboard() {
   const save = async () => {
     if (!job) return showAlert("Fetch Work Order first", "error");
 
-    if (Number(form.efiWoNumber) !== fetchedWo) {
+    if (String(form.efiWoNumber) !== String(fetchedWo)) {
       showAlert("Work Order changed. Please click Fetch Work Order again", "error");
       return;
     }
 
-    if (Number(form.reelWoNumber) !== Number(form.efiWoNumber)) {
+    if (String(form.reelWoNumber) !== String(form.efiWoNumber)) {
       showAlert("WO Number does not match fetched Work Order", "error");
       return;
     }
@@ -551,7 +551,7 @@ function Productiondashboard() {
         await axios.post(
           `${BASE_URL}/api/production`,
           {
-            efiWoNumber: Number(form.efiWoNumber),
+            efiWoNumber: String(form.efiWoNumber).trim(),
             productionDate: productionDate,
             reelNo: form.reelNo,
             grossWeight: Number(form.grossWeight) || 0,

@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const productionSchema = new mongoose.Schema(
   {
     efiWoNumber: {
-      type: Number,
+      type: String,
       required: [true, "EFI WO Number is required"]
     },
 

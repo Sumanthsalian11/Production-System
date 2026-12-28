@@ -35,9 +35,9 @@ router.get("/filter-options", authMiddleware, async (req, res) => {
 // =============================================
 router.get("/fetch-workorder/:efi", authMiddleware, async (req, res) => {
   try {
-    const efiNumber = Number(req.params.efi);
+    const efiNumber = String(req.params.efi || "").trim();
 
-    const workOrder = await WorkOrder.findOne({ efiWoNumber: efiNumber })
+    const workOrder = await WorkOrder.findOne({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, efiNumber] } })
       .populate({ path: "machines.activityId", select: "activityName" })
       .populate({ path: "machines.machineId", select: "machineName" });
 

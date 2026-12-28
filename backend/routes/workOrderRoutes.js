@@ -22,6 +22,15 @@ const prefixRanges = (field, raw) => {
   return { $or: ranges };
 };
 
+const workOrderNumberPrefix = (raw) => ({
+  $expr: {
+    $regexMatch: {
+      input: { $toString: "$efiWoNumber" },
+      regex: `^${String(raw).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`
+    }
+  }
+});
+
 const buildFilter = (q) => {
   const and = [{ isArchived: { $ne: true } }];
   and.push({ status: q.status || "PLANNED" });
@@ -38,7 +47,7 @@ const buildFilter = (q) => {
   }
 
   if (q.woNo) {
-    and.push(prefixRanges("efiWoNumber", q.woNo) || { _id: { $exists: false } });
+    and.push(workOrderNumberPrefix(q.woNo));
   }
   if (q.productCode) {
     and.push(prefixRanges("productCode", q.productCode) || { _id: { $exists: false } });
@@ -84,6 +93,11 @@ router.get("/", authMiddleware, async (req, res) => {
       .populate({ path: "machines.activityId", select: "activityName" })
       .populate({ path: "activity2", select: "activityName" })
       .lean();
+    workOrders.forEach((workOrder) => {
+      if (workOrder.efiWoNumber !== undefined && workOrder.efiWoNumber !== null) {
+        workOrder.efiWoNumber = String(workOrder.efiWoNumber);
+      }
+    });
     res.json(workOrders);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -122,6 +136,14 @@ router.get("/paged", authMiddleware, async (req, res) => {
         wo.printingTicketId = ticketById.get(String(wo.printingId)) || "";
       });
     }
+
+    // Lean results can expose old numeric BSON values without Mongoose casting.
+    // Return the work order number as text for both old and new records.
+    items.forEach((workOrder) => {
+      if (workOrder.efiWoNumber !== undefined && workOrder.efiWoNumber !== null) {
+        workOrder.efiWoNumber = String(workOrder.efiWoNumber);
+      }
+    });
 
     res.json({ items, total, page, limit });
   } catch (err) {
@@ -328,8 +350,11 @@ router.post("/create", authMiddleware, async (req, res) => {
     const lastWorkOrder = await WorkOrder.findOne().sort({ slNo: -1 }).select("slNo").lean();
     const nextSlNo = lastWorkOrder ? lastWorkOrder.slNo + 1 : 1;
 
-    const lastEfi = await WorkOrder.findOne().sort({ efiWoNumber: -1 }).select("efiWoNumber").lean();
-    const nextEfiNumber = lastEfi ? lastEfi.efiWoNumber + 1 : 1000;
+    const efiSequence = await WorkOrder.aggregate([
+      { $addFields: { _efiNumeric: { $convert: { input: "$efiWoNumber", to: "double", onError: 0, onNull: 0 } } } },
+      { $group: { _id: null, max: { $max: "$_efiNumeric" } } }
+    ]);
+    const nextEfiNumber = Math.max(Number(efiSequence[0]?.max) || 999, 999) + 1;
 
     const totalImpression =
       totalImp !== undefined ? totalImp : (Number(impFront) || 0) + (Number(impBack) || 0);
@@ -608,12 +633,12 @@ router.patch("/:id/order-qty", authMiddleware, async (req, res) => {
 // GET WORK ORDER BY EFI NUMBER
 router.get("/efi/:efi", authMiddleware, async (req, res) => {
   try {
-    const efiNumber = Number(req.params.efi);
-    if (!Number.isFinite(efiNumber)) {
+    const efiNumber = String(req.params.efi || "").trim();
+    if (!efiNumber) {
       return res.status(404).json({ message: "Work Order not found" });
     }
 
-    const wo = await WorkOrder.findOne({ efiWoNumber: efiNumber })
+    const wo = await WorkOrder.findOne({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, efiNumber] } })
       .populate({ path: "machines.activityId", select: "activityName" })
       .populate({ path: "machines.machineId", select: "machineName" })
       .lean();
@@ -739,7 +764,7 @@ router.post("/excel-upload", authMiddleware, async (req, res) => {
         if (!Number.isInteger(efiWoNumber) || efiWoNumber <= 0) throw new Error("Invalid EFI number");
 
         // never overwrite an existing work order
-        if (await WorkOrder.exists({ efiWoNumber })) {
+        if (await WorkOrder.exists({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(efiWoNumber)] } })) {
           result.skipped.push(efiWoNumber);
           continue;
         }
@@ -804,7 +829,7 @@ router.post("/excel-upload", authMiddleware, async (req, res) => {
         if (!Number.isInteger(efiWoNumber) || efiWoNumber <= 0) throw new Error("Invalid EFI number");
 
         // never overwrite an existing work order
-        if (await WorkOrder.exists({ efiWoNumber })) {
+        if (await WorkOrder.exists({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(efiWoNumber)] } })) {
           result.skipped.push(efiWoNumber);
           continue;
         }

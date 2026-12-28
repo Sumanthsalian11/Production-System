@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const productionRealSchema = new mongoose.Schema({
   workOrder: {
-    type: Number, // store efiWoNumber
+    type: String, // stores efiWoNumber; legacy numeric records remain readable
     required: true
   },
   customerName: { type: String },

@@ -3,7 +3,9 @@ const mongoose = require("mongoose");
 const workOrderSchema = new mongoose.Schema(
   {
     slNo: { type: Number, required: true },
-    efiWoNumber: { type: Number, required: true, unique: true },
+    // Stored as text so imported and future work order numbers can be alphanumeric.
+    // Legacy numeric BSON values remain readable and are handled by dual-type lookups.
+    efiWoNumber: { type: String, required: true, unique: true },
     workorder2: { type: String },
 
     priority: { type: String, required: true },
