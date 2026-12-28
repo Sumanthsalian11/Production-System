@@ -163,8 +163,8 @@ function ExcelWoUpload({ materials, machines, activities, onDone }) {
       if (REQUIRED.every((h) => !get(h))) return; // empty row
 
       const rowNo = i + 2;
-      const efi = num(get("EFI Work order number"));
-      const key = Number.isInteger(efi) && efi > 0 ? efi : `row-${rowNo}`;
+      const efi = get("EFI Work order number");
+      const key = efi || `row-${rowNo}`;
 
       let o = map.get(key);
       if (!o) {
@@ -181,7 +181,7 @@ function ExcelWoUpload({ materials, machines, activities, onDone }) {
           machineNames: [],
           errors: []
         };
-        if (typeof key !== "number") o.errors.push(`Row ${rowNo}: invalid EFI Work order number`);
+        if (!efi) o.errors.push(`Row ${rowNo}: invalid EFI Work order number`);
 
         if (!(o.orderQty > 0)) o.errors.push(`Row ${rowNo}: invalid Order Qty`);
         // SFG code = product code in Item master

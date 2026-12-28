@@ -2,7 +2,9 @@ const mongoose = require("mongoose");
 
 const allowanceJustificationSchema = new mongoose.Schema(
   {
-    workOrder: { type: Number, required: true },
+    // EFI work order numbers can contain letters; old numeric values stay in MongoDB
+    // and are compared through their string form in lookups.
+    workOrder: { type: String, required: true },
     activityId: { type: mongoose.Schema.Types.ObjectId, ref: "ActivityMaster", required: true },
     activityName: { type: String, default: "" },
     machineName: { type: String, default: "" },

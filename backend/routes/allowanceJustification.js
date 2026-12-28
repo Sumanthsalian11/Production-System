@@ -26,7 +26,9 @@ router.get("/", authMiddleware, async (req, res) => {
     const query = {};
     if (q.status) query.status = q.status;
     if (q.checkType) query.checkType = q.checkType;
-    if (q.workOrder && Number.isFinite(Number(q.workOrder))) query.workOrder = Number(q.workOrder);
+    if (q.workOrder) {
+      query.$expr = { $eq: [{ $toString: "$workOrder" }, String(q.workOrder).trim()] };
+    }
     if (q.dateFrom || q.dateTo) {
       query.productionDate = {};
       if (q.dateFrom) query.productionDate.$gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
@@ -91,7 +93,7 @@ router.get("/", authMiddleware, async (req, res) => {
     if (rows.length) {
       const woList = [...new Set(rows.map((r) => r.workOrder))];
       const present = await ProductionReal.aggregate([
-        { $match: { workOrder: { $in: woList } } },
+        { $match: { $expr: { $in: [{ $toString: "$workOrder" }, woList.map(String)] } } },
         { $unwind: "$machiness" },
         { $group: { _id: { w: "$workOrder", a: "$machiness.activityId" } } },
       ]);

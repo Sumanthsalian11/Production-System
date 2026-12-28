@@ -759,9 +759,9 @@ router.post("/excel-upload", authMiddleware, async (req, res) => {
     const result = { saved: [], skipped: [], failed: [] };
 
     for (const o of orders) {
-      const efiWoNumber = Number(o.efiWoNumber);
+      const efiWoNumber = String(o.efiWoNumber ?? "").trim();
       try {
-        if (!Number.isInteger(efiWoNumber) || efiWoNumber <= 0) throw new Error("Invalid EFI number");
+        if (!efiWoNumber) throw new Error("Invalid EFI number");
 
         // never overwrite an existing work order
         if (await WorkOrder.exists({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(efiWoNumber)] } })) {
@@ -824,9 +824,9 @@ router.post("/excel-upload", authMiddleware, async (req, res) => {
     const result = { saved: [], skipped: [], failed: [] };
 
     for (const o of orders) {
-      const efiWoNumber = Number(o.efiWoNumber);
+      const efiWoNumber = String(o.efiWoNumber ?? "").trim();
       try {
-        if (!Number.isInteger(efiWoNumber) || efiWoNumber <= 0) throw new Error("Invalid EFI number");
+        if (!efiWoNumber) throw new Error("Invalid EFI number");
 
         // never overwrite an existing work order
         if (await WorkOrder.exists({ $expr: { $eq: [{ $toString: "$efiWoNumber" }, String(efiWoNumber)] } })) {

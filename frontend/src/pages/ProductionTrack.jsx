@@ -529,9 +529,9 @@ function ProductionRealDashboard() {
     setSelectedMaterialIndex(item.materials?.length ? 0 : "");
 
     // load planner data (machines[].totalImp / activityId) so Planner Impression shows in edit too
-    if (Number(item.workOrder) > 0) {
+    if (item.workOrder && String(item.workOrder) !== "0") {
       axios
-        .get(`${BASE_URL}/api/production/workorder/${item.workOrder}`, {
+        .get(`${BASE_URL}/api/production/workorder/${encodeURIComponent(item.workOrder)}`, {
           headers: { Authorization: `Bearer ${token}` }
         })
         .then((res) => {
@@ -1543,7 +1543,7 @@ const statusColumns = useMemo(() => {
       return;
     }
     let cancelled = false;
-    fetchRecords({ workOrderExact: Number(fetchedWoNo) })
+    fetchRecords({ workOrderExact: String(fetchedWoNo) })
       .then((rows) => {
         if (cancelled) return;
         setWoRecs(
@@ -2098,7 +2098,7 @@ const statusColumns = useMemo(() => {
 
     try {
       const res = await axios.get(
-        `${BASE_URL}/api/production/workorder/${form.workOrderNo}`,
+        `${BASE_URL}/api/production/workorder/${encodeURIComponent(form.workOrderNo)}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
@@ -2261,7 +2261,7 @@ const statusColumns = useMemo(() => {
     // ✅ moved up so it's available for the quantity validations below
     const workOrderNumber = isOffDay
       ? 0
-      : Number(workOrderDetails.efiWoNumber || form.workOrderNo);
+      : String(workOrderDetails.efiWoNumber || form.workOrderNo || "").trim();
     if (!isOffDay && !workOrderNumber) return showAlert("Invalid Work Order Number", "error");
 
     const sheetFedSelected = isSheetFedSelected();

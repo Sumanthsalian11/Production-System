@@ -17,7 +17,7 @@ const syncAllowanceCrossings = async (entry, crossings, checked) => {
       for (const checkType of ["IMPRESSION", "QTY"]) {
         const c = list.find((x) => String(x.activityId) === actId && x.checkType === checkType);
         const existing = await AllowanceJustification.findOne({
-          workOrder: entry.workOrder,
+          $expr: { $eq: [{ $toString: "$workOrder" }, String(entry.workOrder)] },
           activityId: actId,
           checkType,
         });
@@ -79,11 +79,14 @@ const syncAllowanceCrossings = async (entry, crossings, checked) => {
 const refreshAllowanceRows = async (workOrder, activityIds) => {
   try {
     if (!activityIds.length) return;
-    const rows = await AllowanceJustification.find({ workOrder, activityId: { $in: activityIds } });
+    const rows = await AllowanceJustification.find({
+      $expr: { $eq: [{ $toString: "$workOrder" }, String(workOrder)] },
+      activityId: { $in: activityIds }
+    });
     for (const row of rows) {
       if (row.status === "JUSTIFIED") continue; // frozen after justification
       const recs = await ProductionReal.find({
-        workOrder,
+        $expr: { $eq: [{ $toString: "$workOrder" }, String(workOrder)] },
         "machiness.activityId": String(row.activityId),
       })
         .select("productionImpression productionQty")
