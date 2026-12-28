@@ -725,4 +725,126 @@ router.post("/:id/prepress-resend", authMiddleware, async (req, res) => {
   }
 });
 
+// ===== EXCEL UPLOAD =====
+router.post("/excel-upload", authMiddleware, async (req, res) => {
+  try {
+    const orders = Array.isArray(req.body.orders) ? req.body.orders : [];
+    if (!orders.length) return res.status(400).json({ message: "No rows to upload" });
+
+    const result = { saved: [], skipped: [], failed: [] };
+
+    for (const o of orders) {
+      const efiWoNumber = Number(o.efiWoNumber);
+      try {
+        if (!Number.isInteger(efiWoNumber) || efiWoNumber <= 0) throw new Error("Invalid EFI number");
+
+        // never overwrite an existing work order
+        if (await WorkOrder.exists({ efiWoNumber })) {
+          result.skipped.push(efiWoNumber);
+          continue;
+        }
+
+        const last = await WorkOrder.findOne().sort({ slNo: -1 }).select("slNo").lean();
+        const hasMachine = Array.isArray(o.machines) && o.machines.length > 0;
+        const sum = (key) => (o.machines || []).reduce((s, m) => s + (Number(m[key]) || 0), 0);
+
+        await WorkOrder.create({
+          slNo: (last?.slNo || 0) + 1,
+          efiWoNumber,
+          customer: o.customer,
+          productName: o.productName,
+          productCode: o.productCode || undefined,
+          productType: o.productType || "",
+          orderQty: Number(o.orderQty),
+          qtyInLvs: Number(o.orderQty),
+          totalQty: Number(o.totalQty) || Number(o.orderQty),
+          wasteQty: Number(o.wasteQty) || 0,
+          jobSize: o.jobSize || "NA",
+          inkDetails: o.inkDetails || "NA",
+          colorFront: Number(o.colorFront) || 0,
+          colorBack: Number(o.colorBack) || 0,
+          priority: o.priority || "Normal",
+          location: o.location,
+          // UPS is kept on the machine row; top-level only when there is no machine
+          UPS: hasMachine ? 0 : Number(o.UPS) || 0,
+          machines: o.machines || [],
+          materials: o.materials || [],
+          impFront: sum("impFront"),
+          impBack: sum("impBack"),
+          totalImp: sum("totalImp"),
+          planningUser: req.user.name,
+          userLocations: req.user.locations || [],
+          status: "PLANNED"
+        });
+        result.saved.push(efiWoNumber);
+      } catch (err) {
+        console.error("EXCEL UPLOAD ROW ERROR:", efiWoNumber, err.message);
+        result.failed.push({ efiWoNumber: o.efiWoNumber, message: err.message });
+      }
+    }
+
+    countCache.clear();
+    metaCache = { t: 0, v: null };
+    res.json(result);
+  } catch (err) {
+    console.error("EXCEL UPLOAD ERROR:", err);
+    res.status(500).json({ message: err.message });
+  }
+});
+router.post("/excel-upload", authMiddleware, async (req, res) => {
+  try {
+    const orders = Array.isArray(req.body.orders) ? req.body.orders : [];
+    if (!orders.length) return res.status(400).json({ message: "No rows to upload" });
+
+    const result = { saved: [], skipped: [], failed: [] };
+
+    for (const o of orders) {
+      const efiWoNumber = Number(o.efiWoNumber);
+      try {
+        if (!Number.isInteger(efiWoNumber) || efiWoNumber <= 0) throw new Error("Invalid EFI number");
+
+        // never overwrite an existing work order
+        if (await WorkOrder.exists({ efiWoNumber })) {
+          result.skipped.push(efiWoNumber);
+          continue;
+        }
+
+        const last = await WorkOrder.findOne().sort({ slNo: -1 }).select("slNo").lean();
+        const hasMachine = Array.isArray(o.machines) && o.machines.length > 0;
+
+        await WorkOrder.create({
+          slNo: (last?.slNo || 0) + 1,
+          efiWoNumber,
+          customer: o.customer,
+          productName: o.productName,
+          productCode: o.productCode || undefined,
+          orderQty: Number(o.orderQty),
+          qtyInLvs: Number(o.orderQty),
+          totalQty: Number(o.orderQty),
+          wasteQty: 0,
+          location: o.location,
+          // UPS is kept on the machine row; top-level only when there is no machine
+          UPS: hasMachine ? 0 : Number(o.UPS) || 0,
+          machines: o.machines || [],
+          materials: o.materials || [],
+          planningUser: req.user.name,
+          userLocations: req.user.locations || [],
+          status: "PLANNED"
+        });
+        result.saved.push(efiWoNumber);
+      } catch (err) {
+        console.error("EXCEL UPLOAD ROW ERROR:", efiWoNumber, err.message);
+        result.failed.push({ efiWoNumber: o.efiWoNumber, message: err.message });
+      }
+    }
+
+    countCache.clear();
+    metaCache = { t: 0, v: null };
+    res.json(result);
+  } catch (err) {
+    console.error("EXCEL UPLOAD ERROR:", err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;

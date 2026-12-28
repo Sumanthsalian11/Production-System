@@ -139,6 +139,243 @@ function PoField({
   );
 }
 
+// ===== EXCEL UPLOAD =====
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const text = (v) => String(v ?? "").trim();
+const num = (v) => Number(text(v).replace(/,/g, ""));
+const REQUIRED = ["EFI Work order number", "Customer name", "Description", "SFG code", "Order Qty",
+  "Assigned Machine", "Paper details", "Paper code", "Paper Qty", "Printing Location", "Printing Ups"];
+
+function ExcelWoUpload({ materials, machines, activities, onDone }) {
+  const inputRef = useRef(null);
+  const [orders, setOrders] = useState(null); // preview rows
+  const [saving, setSaving] = useState(false);
+
+  const alertBox = (title, message, icon = "warning") => Swal.fire({ title, text: message, icon });
+
+  // one EFI number = one work order (extra rows add more paper codes / machines)
+  const buildOrders = (rows, items) => {
+    const map = new Map();
+    rows.forEach((raw, i) => {
+      const r = {};
+      Object.keys(raw).forEach((k) => { r[norm(k)] = raw[k]; });
+      const get = (h) => text(r[norm(h)]);
+      if (REQUIRED.every((h) => !get(h))) return; // empty row
+
+      const rowNo = i + 2;
+      const efi = num(get("EFI Work order number"));
+      const key = Number.isInteger(efi) && efi > 0 ? efi : `row-${rowNo}`;
+
+      let o = map.get(key);
+      if (!o) {
+        o = {
+          efiWoNumber: efi,
+          customer: get("Customer name"),
+          productName: get("Description"),
+          productCode: get("SFG code"),
+          orderQty: num(get("Order Qty")),
+          location: get("Printing Location"),
+          UPS: num(get("Printing Ups")) || 0,
+          materials: [],
+          machines: [],
+          machineNames: [],
+          errors: []
+        };
+        if (typeof key !== "number") o.errors.push(`Row ${rowNo}: invalid EFI Work order number`);
+
+        if (!(o.orderQty > 0)) o.errors.push(`Row ${rowNo}: invalid Order Qty`);
+        // SFG code = product code in Item master
+        const item = items.find((it) => text(it.itemCode) === o.productCode);
+        if (!item) o.errors.push(`Row ${rowNo}: SFG code ${o.productCode || "(empty)"} not found in Item master`);
+        const pick = (...keys) => keys.map((k) => item?.[k]).find((v) => v !== undefined && v !== null && v !== "");
+
+        o.productName = o.productName || pick("description", "itemDescription", "itemName") || "";
+        const masterCustomer = [item?.customerName, item?.customer?.name, item?.customer]
+          .find((v) => typeof v === "string" && v && !/^[a-f\d]{24}$/i.test(v));
+        o.customer = masterCustomer || o.customer;
+        if (item && !o.customer) o.errors.push(`Row ${rowNo}: Customer name not found for SFG code ${o.productCode}`);
+        o.productType = pick("materialType", "productType") || "";
+        o.jobSize = pick("jobSize") || "NA";
+        o.inkDetails = pick("inkDetails") || "NA";
+        o.colorFront = Number(pick("colorFront", "frontColor")) || 0;
+        o.colorBack = Number(pick("colorBack", "backColor")) || 0;
+        o.wasteQty = Number(pick("wasteQty", "wastePercent")) || 0;
+        o.totalQty = Math.round((o.orderQty || 0) * (1 + o.wasteQty / 100));
+        map.set(key, o);
+      }
+
+      const code = get("Paper code");
+      if (code && !o.materials.some((m) => m.materialCode === code)) {
+        const mat = materials.find((m) => text(m.code) === code);
+        const qty = num(get("Paper Qty")) || 0;
+        if (!mat) o.errors.push(`Row ${rowNo}: Paper code ${code} not found in Material master`);
+        else {
+          o.materials.push({
+            rowIndex: 0,
+            materialCode: code,
+            materialDescription: mat.description || "",
+            materialGroupDescription: mat.group || "",
+            mill: mat.mill || "",
+            gsm: mat.gsm || "",
+            paperSize: mat.paperSize || "",
+            paperQty: qty
+          });
+        }
+      }
+
+      const machineName = get("Assigned Machine");
+      if (machineName) {
+        const mac = machines.find((m) => norm(m.machineName) === norm(machineName));
+        if (!mac) o.errors.push(`Row ${rowNo}: Machine "${machineName}" not found in Machine master`);
+        else if (!o.machines.some((m) => m.machineId === mac._id)) {
+          const act = activities.find((a) => (a.machines || []).some((id) => String(id?._id || id) === String(mac._id)));
+          o.machines.push({
+            rowIndex: 0,
+            machineId: mac._id,
+            activityId: act?._id || null,
+            UPS: num(get("Printing Ups")) || 0
+          });
+          o.machineNames.push(mac.machineName);
+        }
+      }
+    });
+
+    return [...map.values()].map((o) => {
+      // impressions, same rule as the work order form
+      o.machines.forEach((m) => {
+        const imp = m.UPS > 0 ? Math.round(o.totalQty / m.UPS) : 0;
+        m.impFront = o.colorFront > 0 ? imp : 0;
+        m.impBack = o.colorBack > 0 ? imp : 0;
+        const act = activities.find((a) => a._id === m.activityId);
+        const offset = act?.activityName?.toLowerCase().includes("offset");
+        const sum = m.impFront + m.impBack;
+        m.totalImp = offset && m.impFront && m.impBack ? Math.round(sum / 2) : sum;
+      });
+      if (!o.materials.length && !o.errors.length) o.errors.push("Paper code is empty");
+      return o;
+    });
+  };
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow picking the same file again
+    if (!file) return;
+    if (!materials.length || !machines.length || !activities.length) {
+      return alertBox("Please wait", "Master data is still loading. Try again in a moment.");
+    }
+    try {
+      const wb = XLSX.read(await file.arrayBuffer());
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const header = (XLSX.utils.sheet_to_json(sheet, { header: 1 })[0] || []).map(norm);
+      const missing = REQUIRED.filter((h) => !header.includes(norm(h)));
+      if (missing.length) return alertBox("Wrong format", `Missing columns: ${missing.join(", ")}`, "error");
+
+      const itemRes = await axios.get(`${BASE_URL}/api/master/items`);
+      const list = buildOrders(XLSX.utils.sheet_to_json(sheet, { defval: "" }), itemRes.data || []);
+      if (!list.length) return alertBox("No data", "The Excel file has no rows.");
+      setOrders(list);
+    } catch (err) {
+      console.error(err);
+      alertBox("Error", "Could not read the Excel file", "error");
+    }
+  };
+
+  const valid = (orders || []).filter((o) => !o.errors.length);
+
+  const save = async () => {
+    setSaving(true);
+    const result = { saved: [], skipped: [], failed: [] };
+    try {
+      for (let i = 0; i < valid.length; i += 100) {
+        const chunk = valid.slice(i, i + 100).map(({ errors, machineNames, ...o }) => o);
+        const res = await axios.post(`${BASE_URL}/api/workorders/excel-upload`, { orders: chunk }, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
+        });
+        Object.keys(result).forEach((k) => result[k].push(...(res.data[k] || [])));
+      }
+      setOrders(null);
+      const lines = [`Saved: ${result.saved.length}`];
+      if (result.skipped.length) lines.push(`Already exists (not changed): ${result.skipped.join(", ")}`);
+      result.failed.forEach((f) => lines.push(`WO ${f.efiWoNumber}: ${f.message}`));
+      alertBox("Upload finished", lines.join(" | "), result.failed.length ? "warning" : "success");
+    } catch (err) {
+      console.error(err);
+      alertBox("Upload failed", `${err.response?.data?.message || err.message}. Saved before the error: ${result.saved.length}`, "error");
+    } finally {
+      setSaving(false);
+      onDone?.();
+    }
+  };
+
+  const join = (o, k) => o.materials.map((m) => m[k] || "-").join(", ");
+
+  return (
+    <>
+      <button type="button" className="btn-3d btn-3d-success quick-nav-cta" onClick={() => inputRef.current.click()}>
+        <i className="bi bi-upload"></i> Excel Upload
+      </button>
+      <input ref={inputRef} type="file" accept=".xlsx,.xls" onChange={handleFile} style={{ display: "none" }} />
+
+      {orders && (
+        <div className="wo-overlay">
+          <div className="wo-modal" style={{ maxWidth: 1300 }}>
+            <div className="wo-head">
+              <h5 className="wo-title">Excel upload preview ({valid.length} of {orders.length} ready)</h5>
+            </div>
+            <div className="wo-table-wrap" style={{ maxHeight: "60vh" }}>
+              <table className="wo-table">
+                <thead>
+                  <tr>
+                    {["EFI WO No", "Customer", "Description", "SFG code", "Order Qty", "Machine", "Paper code",
+                      "Paper description", "Group", "Mill", "GSM", "Paper size", "Paper qty", "Location", "UPS", "Product type", "Color F/B", "Job size", "Ink details", "Waste %", "Total qty", "Status"]
+                      .map((h) => <th key={h}>{h}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((o, i) => (
+                    <tr key={i}>
+                      <td>{o.efiWoNumber || "-"}</td>
+                      <td>{o.customer}</td>
+                      <td>{o.productName}</td>
+                      <td>{o.productCode}</td>
+                      <td>{o.orderQty}</td>
+                      <td>{o.machineNames.join(", ") || "-"}</td>
+                      <td>{join(o, "materialCode")}</td>
+                      <td>{join(o, "materialDescription")}</td>
+                      <td>{join(o, "materialGroupDescription")}</td>
+                      <td>{join(o, "mill")}</td>
+                      <td>{join(o, "gsm")}</td>
+                      <td>{join(o, "paperSize")}</td>
+                      <td>{join(o, "paperQty")}</td>
+                      <td>{o.location}</td>
+                      <td>{o.UPS || "-"}</td>
+<td>{o.productType || "-"}</td>
+<td>{o.colorFront} / {o.colorBack}</td>
+<td>{o.jobSize}</td>
+<td>{o.inkDetails}</td>
+<td>{o.wasteQty}</td>
+<td>{o.totalQty}</td>
+                      <td style={{ color: o.errors.length ? "#b42323" : "#167a52", whiteSpace: "normal", minWidth: 200 }}>
+                        {o.errors.join("; ") || "Ready"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="wo-foot" style={{ marginTop: 12 }}>
+              <button type="button" className="wo-btn wo-btn-ghost" disabled={saving} onClick={() => setOrders(null)}>Cancel</button>
+              <button type="button" className="wo-btn wo-btn-primary" disabled={saving || !valid.length} onClick={save}>
+                {saving ? "Saving..." : `Save ${valid.length} work order(s)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PlannerDashboard() {
   const navigate = useNavigate();
   const [printingTypeFilter, setPrintingTypeFilter] = useState("");
@@ -4146,6 +4383,12 @@ const getPdfRemarks = (wo) => {
           </div>
 
           <div className="d-flex align-items-center gap-2" style={{ position: "relative" }}>
+  <ExcelWoUpload
+    materials={materials}
+    machines={machines}
+    activities={activities}
+    onDone={() => { fetchWorkOrders(); fetchMeta(); }}
+  />
             <button
               type="button"
               className="btn-3d btn-3d-secondary quick-nav-cta"
