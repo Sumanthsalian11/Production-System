@@ -52,6 +52,19 @@ async function ensureThread(key, claimUser = null) {
     }
   }
   if (!thread) return null;
+  if (thread.ownerName) await RecordChatMessage.updateMany({ key, by: thread.ownerName, byUserId: null }, { $set: { byUserId: thread.ownerId } });
+  if (thread.counterpartId && thread.counterpartName) await RecordChatMessage.updateMany({ key, by: thread.counterpartName, byUserId: null }, { $set: { byUserId: thread.counterpartId } });
+
+  // Earlier versions claimed the first user who opened a chat. Preserve that
+  // restriction only when that user actually replied; otherwise restore sharing.
+  if (thread.counterpartId) {
+    const counterpartReplied = await RecordChatMessage.exists({ key, byUserId: thread.counterpartId });
+    if (!counterpartReplied) {
+      thread.counterpartId = null;
+      thread.counterpartName = "";
+      await thread.save();
+    }
+  }
   if (!thread.counterpartId) {
     const previousMessages = await RecordChatMessage.find({ key }).sort({ createdAt: 1 }).select("by byUserId").lean();
     for (const message of previousMessages) {
@@ -74,13 +87,11 @@ async function ensureThread(key, claimUser = null) {
       { new: true }
     ) || await RecordChatThread.findOne({ key });
   }
-  if (thread.ownerName) await RecordChatMessage.updateMany({ key, by: thread.ownerName, byUserId: null }, { $set: { byUserId: thread.ownerId } });
-  if (thread.counterpartId && thread.counterpartName) await RecordChatMessage.updateMany({ key, by: thread.counterpartName, byUserId: null }, { $set: { byUserId: thread.counterpartId } });
   return thread;
 }
 
-const isThreadParticipant = (thread, userId) => !!thread && (
-  String(thread.ownerId) === String(userId) || String(thread.counterpartId || "") === String(userId)
+const canViewThread = (thread, userId) => !!thread && (
+  !thread.counterpartId || String(thread.ownerId) === String(userId) || String(thread.counterpartId) === String(userId)
 );
 const participantIds = (thread) => [thread.ownerId, thread.counterpartId].filter(Boolean);
 const escapeHtml = (value) => String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -205,7 +216,7 @@ router.get("/file/:name", authMiddleware, async (req, res) => {
     const user = await User.findById(req.user._id || req.user.id).select("name").lean();
     const message = await RecordChatMessage.findOne({ filePath: `/api/record-chat/file/${name}` }).select("key").lean();
     const thread = user && message ? await ensureThread(message.key) : null;
-    if (!isThreadParticipant(thread, user?._id)) return res.status(403).json({ message: "This attachment belongs to another user" });
+    if (!canViewThread(thread, user?._id)) return res.status(403).json({ message: "This attachment belongs to another user" });
     res.sendFile(full);
   } catch (err) {
     console.error("RECORD CHAT FILE ERROR:", err);
@@ -220,18 +231,21 @@ router.get("/", authMiddleware, async (req, res) => {
     if (!key) return res.status(400).json({ message: "key is required" });
     const user = await User.findById(req.user._id || req.user.id).select("name").lean();
     if (!user) return res.status(401).json({ message: "User not found" });
-    const thread = await ensureThread(key, user);
+    const thread = await ensureThread(key);
     if (!thread) return res.status(404).json({ message: "Record owner not found" });
-    if (!isThreadParticipant(thread, user._id)) return res.status(403).json({ message: "This chat belongs to another user" });
-    const otherParticipants = participantIds(thread).filter((id) => String(id) !== String(user._id));
-    if (otherParticipants.length) {
+    if (!canViewThread(thread, user._id)) return res.status(403).json({ message: "This chat belongs to another user" });
+    const otherParticipants = thread.counterpartId
+      ? participantIds(thread).filter((id) => String(id) !== String(user._id))
+      : null;
+    if (!thread.counterpartId || otherParticipants.length) {
       const readAt = new Date();
       await RecordChatMessage.updateMany(
-        { key, byUserId: { $in: otherParticipants }, readAt: null },
+        { key, ...(otherParticipants ? { byUserId: { $in: otherParticipants } } : { byUserId: { $ne: user._id } }), readAt: null },
         { $set: { deliveredAt: readAt, readAt } }
       );
     }
-    const rows = await RecordChatMessage.find({ key, byUserId: { $in: participantIds(thread) } }).sort({ createdAt: -1 }).limit(500).lean();
+    const messageFilter = thread.counterpartId ? { key, byUserId: { $in: participantIds(thread) } } : { key };
+    const rows = await RecordChatMessage.find(messageFilter).sort({ createdAt: -1 }).limit(500).lean();
     rows.reverse();
     res.status(200).json(rows);
   } catch (err) {
@@ -250,6 +264,10 @@ router.post("/counts", authMiddleware, async (req, res) => {
     const readAt = req.body?.readAt && typeof req.body.readAt === "object" ? req.body.readAt : {};
     const threadRows = await RecordChatThread.find({ key: { $in: keys } });
     const threadsByKey = new Map(threadRows.map((thread) => [thread.key, thread]));
+    await Promise.all(threadRows.map(async (thread) => {
+      const migrated = await ensureThread(thread.key);
+      if (migrated) threadsByKey.set(thread.key, migrated);
+    }));
     const legacyKeys = await RecordChatMessage.distinct("key", { key: { $in: keys } });
     await Promise.all(legacyKeys.filter((key) => !threadsByKey.has(key)).map(async (key) => {
       const thread = await ensureThread(key);
@@ -257,15 +275,17 @@ router.post("/counts", authMiddleware, async (req, res) => {
     }));
     const allowed = keys.flatMap((key) => {
       const thread = threadsByKey.get(key);
-      if (!isThreadParticipant(thread, me._id)) return [];
-      const ids = participantIds(thread);
-      return [{ key, ids, match: { key, byUserId: { $in: ids } } }];
+      if (!canViewThread(thread, me._id)) return [];
+      const ids = thread.counterpartId ? participantIds(thread) : null;
+      return [{ key, ids, match: ids ? { key, byUserId: { $in: ids } } : { key } }];
     });
     if (!allowed.length) return res.status(200).json({});
     const deliveredAt = new Date();
     await RecordChatMessage.updateMany(
       {
-        $or: allowed.map(({ key, ids }) => ({ key, byUserId: { $in: ids, $ne: me._id } })),
+        $or: allowed.map(({ key, ids }) => ids
+          ? { key, byUserId: { $in: ids, $ne: me._id } }
+          : { key, byUserId: { $ne: me._id } }),
         deliveredAt: null
       },
       { $set: { deliveredAt } }
@@ -281,7 +301,7 @@ router.post("/counts", authMiddleware, async (req, res) => {
       const at = new Date(readAt[key] || 0);
       return {
         key,
-        byUserId: { $in: ids, $ne: me._id },
+        byUserId: ids ? { $in: ids, $ne: me._id } : { $ne: me._id },
         createdAt: { $gt: Number.isNaN(at.getTime()) ? new Date(0) : at }
       };
     });
@@ -313,7 +333,7 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
     const thread = await ensureThread(key, me);
-    if (!thread || !isThreadParticipant(thread, me._id)) {
+    if (!thread || !canViewThread(thread, me._id)) {
       if (file) fs.unlink(file.path, () => {});
       return res.status(403).json({ message: "This chat belongs to another user" });
     }
