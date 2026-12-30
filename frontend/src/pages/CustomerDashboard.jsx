@@ -1456,25 +1456,45 @@ const PAGE_SIZE = 30;
 
     let trackingByRef = {};
     try {
-      const trackingBatches = [];
-      for (let i = 0; i < allRows.length; i += 150) {
-        const rows = allRows.slice(i, i + 150);
-        trackingBatches.push({
-          indentNos: [...new Set(rows.map((order) => order.indentNo).filter(Boolean))].join(","),
-          directIds: rows.filter((order) => !order.indentNo).map((order) => order._id).join(",")
+      Swal.fire({
+        title: "Preparing Excel...",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading()
+      });
+
+      // keep every URL short: the live server rejects long query strings
+      const MAX_QS = 1400;
+      const batches = [];
+      let cur = { ind: [], dir: [], len: 0 };
+      const push = (kind, val) => {
+        const add = String(val).length + 1;
+        if (cur.len + add > MAX_QS && cur.len > 0) {
+          batches.push(cur);
+          cur = { ind: [], dir: [], len: 0 };
+        }
+        cur[kind].push(val);
+        cur.len += add;
+      };
+      [...new Set(allRows.map((order) => order.indentNo).filter(Boolean))]
+        .forEach((v) => push("ind", v));
+      allRows.filter((order) => !order.indentNo).forEach((order) => push("dir", order._id));
+      if (cur.len > 0) batches.push(cur);
+
+      // 4 requests at a time, so the server is not flooded
+      for (let i = 0; i < batches.length; i += 4) {
+        const responses = await Promise.all(
+          batches.slice(i, i + 4).map((b) =>
+            axios.get(`${BASE_URL}/api/tracking`, {
+              headers: { Authorization: `Bearer ${token}` },
+              params: { indentNos: b.ind.join(","), directIds: b.dir.join(",") }
+            })
+          )
+        );
+        responses.forEach((response) => {
+          (response.data || []).forEach((row) => { trackingByRef[String(row.ref)] = row; });
         });
       }
-      const trackingResponses = await Promise.all(
-        trackingBatches.map((params) =>
-          axios.get(`${BASE_URL}/api/tracking`, {
-            headers: { Authorization: `Bearer ${token}` },
-            params
-          })
-        )
-      );
-      trackingResponses.forEach((response) => {
-        (response.data || []).forEach((row) => { trackingByRef[String(row.ref)] = row; });
-      });
+      Swal.close();
     } catch {
       Swal.fire({
         icon: "error",
