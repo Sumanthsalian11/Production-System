@@ -750,6 +750,47 @@ router.post("/:id/prepress-resend", authMiddleware, async (req, res) => {
   }
 });
 
+// ===== UPLOADED EXCEL FILES (admin only) =====
+const adminOnly = (req, res, next) =>
+  String(req.user.role || "").toUpperCase() === "ADMIN"
+    ? next()
+    : res.status(403).json({ message: "Admin access required" });
+
+router.get("/excel-files", authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const files = await WorkOrder.aggregate([
+      { $match: { uploadBatchId: { $nin: ["", null] } } },
+      {
+        $group: {
+          _id: "$uploadBatchId",
+          fileName: { $first: "$uploadFileName" },
+          uploadedBy: { $first: "$planningUser" },
+          uploadedAt: { $min: "$createdAt" },
+          count: { $sum: 1 }
+        }
+      },
+      { $sort: { uploadedAt: -1 } }
+    ]);
+    res.json(files);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.delete("/excel-files/:batchId", authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const uploadBatchId = String(req.params.batchId);
+    // work orders already in production or completed are kept
+    const out = await WorkOrder.deleteMany({ uploadBatchId, status: "PLANNED" });
+    const kept = await WorkOrder.countDocuments({ uploadBatchId });
+    countCache.clear();
+    metaCache = { t: 0, v: null };
+    res.json({ deleted: out.deletedCount, kept });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // ===== EXCEL UPLOAD =====
 router.post("/excel-upload", authMiddleware, async (req, res) => {
   try {
@@ -794,6 +835,8 @@ router.post("/excel-upload", authMiddleware, async (req, res) => {
           UPS: hasMachine ? 0 : Number(o.UPS) || 0,
           machines: o.machines || [],
           materials: o.materials || [],
+          uploadBatchId: String(req.body.batchId || ""),
+          uploadFileName: String(req.body.fileName || "").slice(0, 200),
           impFront: sum("impFront"),
           impBack: sum("impBack"),
           totalImp: sum("totalImp"),

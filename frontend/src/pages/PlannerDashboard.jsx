@@ -149,6 +149,7 @@ const REQUIRED = ["EFI Work order number", "Customer name", "Description", "SFG 
 function ExcelWoUpload({ materials, machines, activities, onDone }) {
   const inputRef = useRef(null);
   const [orders, setOrders] = useState(null); // preview rows
+  const [fileName, setFileName] = useState("");
   const [saving, setSaving] = useState(false);
 
   const alertBox = (title, message, icon = "warning") => Swal.fire({ title, text: message, icon });
@@ -273,6 +274,7 @@ function ExcelWoUpload({ materials, machines, activities, onDone }) {
       const itemRes = await axios.get(`${BASE_URL}/api/master/items`);
       const list = buildOrders(XLSX.utils.sheet_to_json(sheet, { defval: "" }), itemRes.data || []);
       if (!list.length) return alertBox("No data", "The Excel file has no rows.");
+      setFileName(file.name);
       setOrders(list);
     } catch (err) {
       console.error(err);
@@ -285,10 +287,11 @@ function ExcelWoUpload({ materials, machines, activities, onDone }) {
   const save = async () => {
     setSaving(true);
     const result = { saved: [], skipped: [], failed: [] };
+    const batchId = String(Date.now());
     try {
       for (let i = 0; i < valid.length; i += 100) {
         const chunk = valid.slice(i, i + 100).map(({ errors, machineNames, ...o }) => o);
-        const res = await axios.post(`${BASE_URL}/api/workorders/excel-upload`, { orders: chunk }, {
+        const res = await axios.post(`${BASE_URL}/api/workorders/excel-upload`, { orders: chunk, fileName, batchId }, {
           headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
         });
         Object.keys(result).forEach((k) => result[k].push(...(res.data[k] || [])));
@@ -369,6 +372,100 @@ function ExcelWoUpload({ materials, machines, activities, onDone }) {
                 {saving ? "Saving..." : `Save ${valid.length} work order(s)`}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ExcelFiles({ onDone }) {
+  const [files, setFiles] = useState(null); // null = popup closed
+  const [busy, setBusy] = useState("");
+  const url = `${BASE_URL}/api/workorders/excel-files`;
+  const config = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+  const fail = (err) =>
+    Swal.fire({ title: "Error", text: err.response?.data?.message || err.message, icon: "error" });
+
+  const load = async () => {
+    try {
+      const res = await axios.get(url, config());
+      setFiles(res.data || []);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const remove = async (f) => {
+    const ok = await Swal.fire({
+      title: "Delete this upload?",
+      text: `${f.fileName}: its planned work orders (up to ${f.count}) will be permanently deleted, including any edits made to them.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Delete",
+      confirmButtonColor: "#dc2626"
+    });
+    if (!ok.isConfirmed) return;
+    setBusy(f._id);
+    try {
+      const res = await axios.delete(`${url}/${f._id}`, config());
+      const { deleted, kept } = res.data;
+      await load();
+      onDone?.();
+      Swal.fire({
+        title: "Done",
+        text: `Deleted: ${deleted}${kept ? `. Kept (in production or completed): ${kept}` : ""}`,
+        icon: "success"
+      });
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <>
+      <button type="button" className="btn-3d btn-3d-secondary quick-nav-cta" onClick={load}>
+        <i className="bi bi-file-earmark-excel"></i> Uploaded Files
+      </button>
+
+      {files && (
+        <div className="wo-overlay" onClick={() => setFiles(null)}>
+          <div className="wo-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="wo-head">
+              <h5 className="wo-title">Uploaded Excel files</h5>
+              <button type="button" className="wo-close" onClick={() => setFiles(null)}>✕</button>
+            </div>
+            {!files.length ? (
+              <div className="wo-empty">No uploaded files.</div>
+            ) : (
+              <div className="wo-table-wrap">
+                <table className="wo-table">
+                  <thead>
+                    <tr>
+                      {["File name", "Uploaded by", "Date", "Work orders", "Action"].map((h) => <th key={h}>{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {files.map((f) => (
+                      <tr key={f._id}>
+                        <td>{f.fileName || "-"}</td>
+                        <td>{f.uploadedBy}</td>
+                        <td>{new Date(f.uploadedAt).toLocaleString("en-IN")}</td>
+                        <td>{f.count}</td>
+                        <td>
+                          <button type="button" className="wo-btn wo-btn-xs wo-btn-danger"
+                            disabled={!!busy} onClick={() => remove(f)}>
+                            {busy === f._id ? "Deleting..." : "Delete"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -4389,6 +4486,7 @@ const getPdfRemarks = (wo) => {
     activities={activities}
     onDone={() => { fetchWorkOrders(); fetchMeta(); }}
   />
+            {isAdmin && <ExcelFiles onDone={() => { fetchWorkOrders(); fetchMeta(); }} />}
             <button
               type="button"
               className="btn-3d btn-3d-secondary quick-nav-cta"

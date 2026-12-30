@@ -117,6 +117,8 @@ const workOrderSchema = new mongoose.Schema(
     archivedAt: { type: Date, default: null },
     archivedBy: { type: String, default: "" },
     itemPdfPath: { type: String, default: "" },
+    uploadBatchId: { type: String, default: "", index: true },
+    uploadFileName: { type: String, default: "" },
     status: {
       type: String,
       enum: ["Order Received", "PLANNED", "IN PRODUCTION", "COMPLETED"],
