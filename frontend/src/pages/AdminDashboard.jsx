@@ -530,6 +530,12 @@ function SearchableSelect({ value, onChange, options, placeholder = "Select" }) 
    STOCK REPORTS ADMIN  (Logic & Thresholds, Variant Maps, Report Templates, Audit Trail, Backup & Plant)
    Uses the dashboard's own look, showAlert() and askConfirm(); talks to /api/sap-admin
    ===================================================================================== */
+const formatDate = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-IN");
+};
+
 const sapApi = (token) => {
   const cfg = { headers: { Authorization: `Bearer ${token}` } };
   const base = `${BASE_URL}/api/sap-admin`;
