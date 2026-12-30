@@ -1253,6 +1253,7 @@ const PAGE_SIZE = 30;
     if (indentForm.orderType) {
       if (!indentForm.expectedDeliveryDate)
         newErrors.expectedDeliveryDate = "Required";
+      if (!indentForm.poDate) newErrors.poDate = "Required";
     }
 
     if (
@@ -1511,10 +1512,12 @@ const PAGE_SIZE = 30;
       "WO Order Number": trackingByRef[String(order.indentNo || order.ticketNo || order.purchaseOrderNo || order._id)]?.woNo || "",
       "Production Qty": trackingByRef[String(order.indentNo || order.ticketNo || order.purchaseOrderNo || order._id)]?.productionQty || 0,
       "Dispatched Qty": trackingByRef[String(order.indentNo || order.ticketNo || order.purchaseOrderNo || order._id)]?.dispatchedQty || 0,
-      "PO Date": new Date(order.poDate).toLocaleDateString(),
+      "PO Date": order.poDate
+        ? new Date(order.poDate).toLocaleDateString("en-IN")
+        : "-",
       "Expected Date": order.expectedDeliveryDate
-        ? new Date(order.expectedDeliveryDate).toLocaleDateString()
-        : "",
+        ? new Date(order.expectedDeliveryDate).toLocaleDateString("en-IN")
+        : "-",
       "Product Code": order.productCode,
       "Material": order.materialType,
       "Grade": order.grade || "",
@@ -1543,7 +1546,13 @@ const PAGE_SIZE = 30;
       "Order Nature": order.orderNature || "",
       "Supplier Name": splitSuppliers(order.remarks).join(", "),
       "Remarks": order.remarks2 || "",
-      "User": order.user || "System"
+      "User": order.user || "System",
+      "Created Date": order.createdAt
+        ? new Date(order.createdAt).toLocaleDateString("en-IN")
+        : "",
+      "Created Time": order.createdAt
+        ? new Date(order.createdAt).toLocaleTimeString("en-IN")
+        : ""
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(data);
@@ -4417,6 +4426,7 @@ const PAGE_SIZE = 30;
                         className="col-md-4"
                         icon="bi-calendar-event"
                         label="PO Date"
+                        required
                         alwaysFloat
                         error={errors.poDate}
                       >
