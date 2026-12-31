@@ -19,6 +19,12 @@ router.post(
 );
 
 router.get(
+  "/history",
+  authMiddleware,
+  shreddingController.getAllShredding
+);
+
+router.get(
   "/history/:wo",
   authMiddleware,
   shreddingController.getShreddingByWO

@@ -89,3 +89,17 @@ exports.getShreddingByWO = async (req, res) => {
     });
   }
 };
+
+exports.getAllShredding = async (_req, res) => {
+  try {
+    const data = await Shredding.find({})
+      .sort({ shreddingDate: -1 })
+      .lean();
+
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({
+      message: err.message,
+    });
+  }
+};

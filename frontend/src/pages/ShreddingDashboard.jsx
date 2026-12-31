@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { jwtDecode } from "jwt-decode";
 import Swal from "sweetalert2";
+import * as XLSX from "xlsx";
 import BASE_URL from "../config/api";
 
 function ShreddingDashboard() {
@@ -11,6 +12,9 @@ function ShreddingDashboard() {
 
   const [shreddingDate, setShreddingDate] = useState("");
   const [shreddingTime, setShreddingTime] = useState("");
+  const [historyWoFilter, setHistoryWoFilter] = useState("");
+  const [historyFromDate, setHistoryFromDate] = useState("");
+  const [historyToDate, setHistoryToDate] = useState("");
 
   const [loggedInUser, setLoggedInUser] = useState("");
 
@@ -72,7 +76,6 @@ function ShreddingDashboard() {
       // Validation: If API returns no records, the WO does not exist
       if (reelsData.length === 0) {
         setReels([]);
-        setHistory([]);
         return showAlert("Work Order does not exist", "error");
       }
 
@@ -86,7 +89,6 @@ function ShreddingDashboard() {
         return !isSaved;
       });
 
-      setHistory(historyData);
       setReels(activeReels);
       
       // Success Alert on Fetch
@@ -94,7 +96,6 @@ function ShreddingDashboard() {
     } catch (err) {
       // Validation: If API returns an error response (like 404 Not Found)
       setReels([]);
-      setHistory([]);
       showAlert(
         err.response?.data?.message || "Work Order does not exist",
         "error"
@@ -105,7 +106,7 @@ function ShreddingDashboard() {
   const fetchHistory = async () => {
     try {
       const res = await axios.get(
-        `${BASE_URL}/api/shredding/history/${woNumber}`,
+        `${BASE_URL}/api/shredding/history`,
         getAuthConfig()
       );
 
@@ -115,6 +116,24 @@ function ShreddingDashboard() {
       setHistory([]);
     }
   };
+
+  // Load all reel history by default; the WO/date filters apply to this complete list.
+  useEffect(() => {
+    if (mode !== "reels") return;
+
+    let cancelled = false;
+    axios.get(`${BASE_URL}/api/shredding/history`, getAuthConfig())
+      .then((res) => {
+        if (!cancelled) setHistory(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setHistory([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
 
   const save = async (row) => {
     if (!shreddingDate) {
@@ -289,55 +308,50 @@ function ShreddingDashboard() {
   const plateIssued = plateRows.filter((r) => r.isIssued).reduce((a, r) => a + r.qty, 0);
   const plateDone = plateRows.reduce((a, r) => a + r.shredded, 0);
   const showFetchedPlateWO = Boolean(woNumber.trim()) && fetchedPlateWo === woNumber.trim();
+  const matchesHistoryFilters = (row) => {
+    const woFilter = historyWoFilter.trim();
+    if (woFilter && String(row.efiWoNumber) !== woFilter) return false;
+    const time = new Date(row.shreddingDate).getTime();
+    if (!Number.isFinite(time)) return !historyFromDate && !historyToDate;
+    if (historyFromDate && time < new Date(`${historyFromDate}T00:00:00`).getTime()) return false;
+    if (historyToDate && time >= new Date(`${historyToDate}T00:00:00`).getTime() + 86400000) return false;
+    return true;
+  };
+  const filteredHistory = history.filter(matchesHistoryFilters);
+  const filteredPlateHistory = plateHistory.filter(matchesHistoryFilters);
 
-  // Excel (CSV Format) Export function
+  // Export the currently loaded history, which already reflects the selected WO filter.
   const exportToExcel = () => {
-    if (history.length === 0) {
+    const rows = mode === "plates" ? filteredPlateHistory : filteredHistory;
+    if (rows.length === 0) {
       return showAlert("No history data to export", "error");
     }
 
-    // CSV Headers
-    const headers = [
-      "WO Number",
-      "Reel No",
-      "Matt Waste",
-      "Print Waste",
-      "End Waste",
-      "Total Waste",
-      "User",
-      "Date Time"
-    ];
+    const exportRows = mode === "plates"
+      ? rows.map((h) => ({
+          "WO Number": h.efiWoNumber,
+          Machine: h.machine,
+          "Plates Shredded": h.qty,
+          Reason: h.reason,
+          User: h.planningUser,
+          "Date Time": h.shreddingDate ? new Date(h.shreddingDate).toLocaleString("en-IN") : "",
+        }))
+      : rows.map((h) => ({
+          "WO Number": h.efiWoNumber,
+          "Reel No": h.reelNo,
+          "Matt Waste": h.mattWaste,
+          "Print Waste": h.printWaste,
+          "End Waste": h.realEndWaste,
+          "Total Waste": h.totalWaste,
+          User: h.planningUser,
+          "Date Time": h.shreddingDate ? new Date(h.shreddingDate).toLocaleString("en-IN") : "",
+        }));
 
-    // Format rows
-    const csvRows = [
-      headers.join(","),
-      ...history.map((h) =>
-        [
-          h.efiWoNumber,
-          h.reelNo,
-          h.mattWaste,
-          h.printWaste,
-          h.realEndWaste,
-          h.totalWaste,
-          h.planningUser,
-          `"${new Date(h.shreddingDate).toLocaleString("en-IN")}"`
-        ].join(",")
-      )
-    ];
-
-    // Create Blob with UTF-8 encoding
-    const csvContent = csvRows.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-
-    // Download flow
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `Shredding_History_WO_${woNumber || "All"}.csv`);
-    link.style.visibility = "hidden";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, mode === "plates" ? "Plate History" : "Reel History");
+    const woFilter = String(historyWoFilter.trim() || woNumber || "All").replace(/[\\/:*?"<>|]/g, "_");
+    XLSX.writeFile(workbook, `Shredding_${mode === "plates" ? "Plate" : "Reel"}_History_WO_${woFilter}.xlsx`);
 
     showAlert("Excel report downloaded successfully");
   };
@@ -994,6 +1008,31 @@ function ShreddingDashboard() {
                     Plate Shredding History {woNumber ? `(WO #${woNumber})` : ""}
                   </h4>
                 </div>
+                <div style={{ display: "flex", alignItems: "end", gap: 8, flexWrap: "wrap" }}>
+                  <label className="custom-input-group mb-0" style={{ minWidth: 135 }}>
+                    <span>Filter WO</span>
+                    <input className="custom-input" inputMode="numeric" placeholder="All WOs" value={historyWoFilter} onChange={(e) => setHistoryWoFilter(e.target.value)} />
+                  </label>
+                  <label className="custom-input-group mb-0" style={{ minWidth: 135 }}>
+                    <span>From date</span>
+                    <input type="date" className="custom-input" value={historyFromDate} onChange={(e) => setHistoryFromDate(e.target.value)} />
+                  </label>
+                  <label className="custom-input-group mb-0" style={{ minWidth: 135 }}>
+                    <span>To date</span>
+                    <input type="date" className="custom-input" value={historyToDate} onChange={(e) => setHistoryToDate(e.target.value)} />
+                  </label>
+                {filteredPlateHistory.length > 0 && (
+                  <button
+                    className="btn-forge-excel d-inline-flex align-items-center gap-2"
+                    onClick={exportToExcel}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    Export Excel
+                  </button>
+                )}
+                </div>
               </div>
 
               <div className="custom-table-container">
@@ -1009,12 +1048,12 @@ function ShreddingDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {plateHistory.length === 0 ? (
+                    {filteredPlateHistory.length === 0 ? (
                       <tr>
                         <td colSpan="6" className="no-records-cell">No Records</td>
                       </tr>
                     ) : (
-                      plateHistory.map((h) => (
+                      filteredPlateHistory.map((h) => (
                         <tr key={h._id}>
                           <td style={{ fontWeight: "700" }}>{h.efiWoNumber}</td>
                           <td>{h.machine}</td>
@@ -1156,7 +1195,20 @@ function ShreddingDashboard() {
                 Shredding History {woNumber ? `(WO #${woNumber})` : ""}
               </h4>
             </div>
-            {history.length > 0 && (
+            <div style={{ display: "flex", alignItems: "end", gap: 8, flexWrap: "wrap" }}>
+              <label className="custom-input-group mb-0" style={{ minWidth: 135 }}>
+                <span>Filter WO</span>
+                <input className="custom-input" inputMode="numeric" placeholder="All WOs" value={historyWoFilter} onChange={(e) => setHistoryWoFilter(e.target.value)} />
+              </label>
+              <label className="custom-input-group mb-0" style={{ minWidth: 135 }}>
+                <span>From date</span>
+                <input type="date" className="custom-input" value={historyFromDate} onChange={(e) => setHistoryFromDate(e.target.value)} />
+              </label>
+              <label className="custom-input-group mb-0" style={{ minWidth: 135 }}>
+                <span>To date</span>
+                <input type="date" className="custom-input" value={historyToDate} onChange={(e) => setHistoryToDate(e.target.value)} />
+              </label>
+            {filteredHistory.length > 0 && (
               <button
                 className="btn-forge-excel d-inline-flex align-items-center gap-2"
                 onClick={exportToExcel}
@@ -1167,6 +1219,7 @@ function ShreddingDashboard() {
                 Export Excel
               </button>
             )}
+            </div>
           </div>
 
           <div className="custom-table-container">
@@ -1185,14 +1238,14 @@ function ShreddingDashboard() {
               </thead>
 
               <tbody>
-                {history.length === 0 ? (
+                {filteredHistory.length === 0 ? (
                   <tr>
                     <td colSpan="8" className="no-records-cell">
                       No Records
                     </td>
                   </tr>
                 ) : (
-                  history.map((h) => (
+                  filteredHistory.map((h) => (
                     <tr key={h._id}>
                       <td style={{ fontWeight: "700" }}>{h.efiWoNumber}</td>
                       <td>{h.reelNo}</td>
