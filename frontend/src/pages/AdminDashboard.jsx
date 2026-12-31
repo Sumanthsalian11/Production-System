@@ -1349,6 +1349,7 @@ function AdminDashboard() {
   const [editingId, setEditingId] = useState(null);
   const [editingValue, setEditingValue] = useState("");
   const [editingData, setEditingData] = useState({});
+  const [fileCheckItem, setFileCheckItem] = useState(null);
   const [searchItemCode, setSearchItemCode] = useState("");
   const [customers, setCustomers] = useState([]);
   const [items, setItems] = useState([]);
@@ -4403,6 +4404,7 @@ const [supplierFilter, setSupplierFilter] = useState("");
                             {i.finish || "-"} • {i.specification || "-"}
                           </span>
                           <div style={{ display: "flex", gap: "8px" }}>
+                            <button type="button" className="pro-btn" onClick={() => setFileCheckItem(i)}>File Check</button>
                             {(i.artworkVersions?.length > 0 || i.pdfPath) && (
                               <a
                                 href={`${BASE_URL}${i.artworkVersions?.length ? i.artworkVersions[i.artworkVersions.length - 1].filePath : i.pdfPath}`}
@@ -4487,6 +4489,38 @@ const [supplierFilter, setSupplierFilter] = useState("");
                 onPage={setItemPage}
                 onPageSize={setItemPageSize}
               />
+              {fileCheckItem && (
+                <div className="ad-msg-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setFileCheckItem(null); }}>
+                  <div className="ad-msg-box" style={{ width: "min(620px, 94vw)", maxWidth: 620, textAlign: "left" }}>
+                    <button type="button" className="ad-close" onClick={() => setFileCheckItem(null)} aria-label="Close">×</button>
+                    <h3 style={{ color: "#0b3a45" }}>File Check: {fileCheckItem.itemCode}</h3>
+                    <p>Open the original upload and the specimen-marked artwork.</p>
+                    {(fileCheckItem.artworkVersions || []).length ? (
+                      <ul className="pro-list" style={{ margin: 0, padding: 0 }}>
+                        {fileCheckItem.artworkVersions.map((version, index) => {
+                          const filename = String(version.filePath || "").split("/").pop().split("?")[0];
+                          const isPdf = /\.pdf$/i.test(filename || version.fileName || "");
+                          const specimenUrl = `${BASE_URL}${version.filePath}`;
+                          const originalUrl = isPdf
+                            ? `${BASE_URL}/api/master/items/artwork-originals/${encodeURIComponent(filename)}`
+                            : specimenUrl;
+                          return (
+                            <li key={`${version.version || index}-${version.filePath}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                              <span><strong>Version {version.version || index + 1}</strong> · {version.fileName || filename || "Artwork"}</span>
+                              <span style={{ display: "flex", gap: 8 }}>
+                                <a className="pro-btn" href={originalUrl} target="_blank" rel="noreferrer">Original upload</a>
+                                {isPdf && <a className="pro-btn" href={specimenUrl} target="_blank" rel="noreferrer">Specimen copy</a>}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : fileCheckItem.pdfPath ? (
+                      <a className="pro-btn" href={`${BASE_URL}${fileCheckItem.pdfPath}`} target="_blank" rel="noreferrer">Open uploaded PDF</a>
+                    ) : <p>No artwork files are available for this product code.</p>}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </motion.div>

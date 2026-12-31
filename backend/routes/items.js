@@ -54,6 +54,7 @@ router.use("/artwork-files", express.static(artDir));
 
 // clean (no watermark) copies of artwork PDFs, used for the inhouse / outsource mails.
 const { ORIGINALS_DIR: originalsDir } = require("../utils/artworkClean");
+router.use("/artwork-originals", express.static(originalsDir));
 
 // ===== keeps an item's artwork / pdf linked even if the item record is deleted and imported again =====
 const linksFile = path.join(__dirname, "..", "uploads", "artwork-links.json");
