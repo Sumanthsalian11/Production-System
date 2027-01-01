@@ -11,6 +11,12 @@ export const chatKeyOf = (rec) => (rec?.indentNo ? String(rec.indentNo) : "ORD_"
 const MAX_MB = 15;
 const IMG_RX = /\.(png|jpe?g|gif|webp)$/i;
 const sizeText = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+const getAccessToken = () => {
+  const raw = String(localStorage.getItem("token") || "").trim();
+  const token = raw.replace(/^(?:Bearer\s+)+/i, "").trim();
+  if (!token || token === "null" || token === "undefined") return "";
+  try { jwtDecode(token); return token; } catch { return ""; }
+};
 
 function ChatAttachment({ filePath, fileName, fileSize }) {
   const [url, setUrl] = useState("");
@@ -98,7 +104,12 @@ export function useChatCounts(keys, moduleKey, me) {
   const load = useCallback(async () => {
     if (!sig) return;
     try {
-      const token = localStorage.getItem("token");
+      const token = getAccessToken();
+      if (!token) {
+        setCounts({});
+        setLoaded(true);
+        return;
+      }
       const readAt = loadReadState(moduleKey, me);
       const r = await axios.post(
         `${BASE_URL}/api/record-chat/counts`,
@@ -144,7 +155,7 @@ export function useRecordChatNotifications(counts, loaded, moduleKey, moduleLabe
     if (!loaded) return;
     const seen = loadReadState(moduleKey, me);
     Object.entries(counts).forEach(([key, value]) => {
-      if (!value?.lastAt) return;
+      if (!value?.lastAt || value.canNotify === false) return;
       const lastAt = new Date(value.lastAt).getTime();
       const seenAt = Number(seen[key] || 0);
       if ((value.lastById && String(value.lastById) === String(currentUserId)) || (!value.lastById && value.lastBy === me)) {
@@ -172,6 +183,7 @@ export function useRecordChatNotifications(counts, loaded, moduleKey, moduleLabe
 
 export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onSent }) {
   const [msgs, setMsgs] = useState([]);
+  const [canSend, setCanSend] = useState(false);
   const [text, setText] = useState("");
   const [mailSentNotice, setMailSentNotice] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -181,25 +193,32 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
   const endRef = useRef(null);
   const lastN = useRef(0);
   const mailSentTimer = useRef(null);
-  const token = localStorage.getItem("token");
+  const token = getAccessToken();
   let currentUserId = "";
   try { currentUserId = jwtDecode(token || "").id || ""; } catch { currentUserId = ""; }
   const auth = { headers: { Authorization: `Bearer ${token}` } };
 
   const load = useCallback(async () => {
+    if (!token) {
+      setErr("Please sign in again to open this chat");
+      setCanSend(false);
+      return;
+    }
     try {
-      const r = await axios.get(`${BASE_URL}/api/record-chat`, {
-        ...auth,
-        params: { key: chatKey }
-      });
+      const [r, access] = await Promise.all([
+        axios.get(`${BASE_URL}/api/record-chat`, { ...auth, params: { key: chatKey } }),
+        axios.get(`${BASE_URL}/api/record-chat/access`, { ...auth, params: { key: chatKey } })
+      ]);
       const rows = Array.isArray(r.data) ? r.data : [];
       setMsgs(rows);
+      setCanSend(Boolean(access.data?.canSend));
       if (rows.length && markRecordChatRead(moduleKey, chatKey, rows[rows.length - 1].createdAt, me) && onSent) onSent();
     } catch {
       setErr("Could not load the chat");
+      setCanSend(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatKey, moduleKey, me, onSent]);
+  }, [chatKey, moduleKey, me, onSent, token]);
 
   useEffect(() => {
     load();
@@ -333,6 +352,7 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
         </div>
 
         {err && <div className="text-danger small px-3 pt-2" role="alert">{err}</div>}
+        {canSend ? <>
         {file && (
           <div className="d-flex align-items-center gap-2 px-3 py-2 small" style={{ background: "#f0f2f5", color: "#34454e" }}>
             <i className="bi bi-paperclip" style={{ color: "#128c7e" }}></i>
@@ -374,6 +394,11 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
             {busy ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-send-fill" style={{ marginLeft: -2 }}></i>}
           </button>
         </div>
+        </> : (
+          <div className="small text-center px-3 py-3" style={{ background: "#f0f2f5", borderTop: "1px solid rgba(0,0,0,.05)", color: "#667781" }}>
+            View only · Order Management and the indent owner can send messages.
+          </div>
+        )}
       </div>
     </div>
   );

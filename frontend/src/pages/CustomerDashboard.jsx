@@ -1655,13 +1655,15 @@ const PAGE_SIZE = 30;
       return;
     }
     if (reviewBusy || !selectedIndent) return;
+    const chatIndent = selectedIndent._group?.[0] || selectedIndent;
     setReviewBusy(true);
     try {
-      await axios.put(
-        `${BASE_URL}/api/newindent/${selectedIndent._id}/need-info`,
-        { text: t },
+      await axios.post(
+        `${BASE_URL}/api/record-chat`,
+        { key: chatKeyOf(chatIndent), text: t, requestInfo: true },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      reloadChatCounts();
       const fresh = await fetchIndentRequests();
       const g = groupIndents(fresh).find((x) => x.groupKey === selectedIndent.groupKey);
       if (g) setSelectedIndent(g);
@@ -4191,17 +4193,21 @@ const PAGE_SIZE = 30;
                             Need More Info
                           </button>
                         </div>
-                        {(selectedIndent.infoThread || []).length > 0 && (
-                          <div className="col-6 col-md-3">
-                            <button
-                              type="button"
-                              className="btn btn-secondary w-100"
-                              onClick={() => setInfoChatOpen(true)}
-                            >
-                              <i className="bi bi-chat-dots"></i> Chat ({selectedIndent.infoThread.length})
-                            </button>
-                          </div>
-                        )}
+                        <div className="col-6 col-md-3">
+                          <button
+                            type="button"
+                            className="btn btn-secondary w-100"
+                            onClick={() => {
+                              const chatIndent = selectedIndent._group?.[0] || selectedIndent;
+                              setRecChat({
+                                key: chatKeyOf(chatIndent),
+                                title: `${chatIndent.indentNo} · ${chatIndent.items?.[0]?.customerName || ""}`
+                              });
+                            }}
+                          >
+                            <i className="bi bi-chat-dots"></i> Chat
+                          </button>
+                        </div>
                       </div>
                       {selectedIndent.infoState === "WAITING_INDENTER" && (
                         <small className="text-danger d-block mb-1">
