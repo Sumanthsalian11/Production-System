@@ -1501,7 +1501,7 @@ export default function ProductionMachineStatusModule() {
       const isProd = statusKey === "production" || statusKey === "working";
       const shift = String(item.shift || "").toLowerCase();
       const remarkList = (item.remarks || []).map((x) => String(x).trim()).filter(Boolean);
-      const sizeKey = item.paperSize?.trim() || "";
+      const sizeKey = item.paperSize?.trim().toUpperCase() || "";
       const qty = isProd ? Number(item.totalPages) || 0 : 0;
 
       const durMins = item.mins || 0;
@@ -1524,12 +1524,14 @@ export default function ProductionMachineStatusModule() {
       }
     });
 
-    const locNames = locationMachineNames;
+    const locNames = locationMachineNames && new Set([...locationMachineNames].map((n) => String(n).trim()));
     return Array.from(groupMap.values()).map((group) => {
       const rows = Array.from(group.rows.values())
         .filter(
           (r) =>
             (!locNames || locNames.has(r.machineName)) &&
+            (!filters.machine || r.machineName === filters.machine.trim()) &&
+            (!filters.printer || r.printerName === filters.printer.trim()) &&
             !hiddenPersoKeys.includes(`${r.machineName}__${r.printerName}`)
         )
         .map((r) => ({
@@ -1673,11 +1675,7 @@ export default function ProductionMachineStatusModule() {
     return buildSummary()
       .map((group) => {
         // Machine / Printer filters: show only the selected rows
-        const picked = group.rows.filter(
-          (r) =>
-            (!filters.machine || r.machineName === filters.machine) &&
-            (!filters.printer || r.printerName === filters.printer)
-        );
+        const picked = group.rows;
 
         const rows = picked.map((row) => {
           const machineRows = picked.filter((r) => r.machineName === row.machineName);
@@ -3031,8 +3029,8 @@ export default function ProductionMachineStatusModule() {
                       <th colSpan={statusColumns.length + 2}>Machine Hours</th>
                     </tr>
                     <tr>
-                      <th colSpan={summarySizes.length || 1}>Day Shift</th>
-                      <th colSpan={summarySizes.length || 1}>Night Shift</th>
+                      {summarySizes.length > 0 && <th colSpan={summarySizes.length}>Day Shift</th>}
+                      {summarySizes.length > 0 && <th colSpan={summarySizes.length}>Night Shift</th>}
                       <th rowSpan="2">Grand Total</th>
                       <th rowSpan="2">Production Time</th>
                       {statusColumns.map((s) => (
