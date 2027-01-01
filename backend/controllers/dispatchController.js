@@ -461,6 +461,13 @@ exports.bulkImportDispatch = async (req, res) => {
         }
         if (!r.dispatchDate) throw new Error("Dispatch Date is required");
 
+        if (isWo && String(r.noOfPackets ?? "").trim() === "") {
+          throw new Error("No. of Packets is required");
+        }
+        if (isWo && String(r.noOfBoxes ?? "").trim() === "") {
+          throw new Error("No. of Boxes is required");
+        }
+
         const extraQty = Number(r.extraQty || 0);
         if (isNaN(extraQty) || extraQty < 0) throw new Error("Extra Qty is invalid");
 

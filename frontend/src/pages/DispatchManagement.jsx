@@ -731,11 +731,13 @@ const COLUMN_MAP = {
 };
 
 const downloadTemplate = (isOutsource = false) => {
-  const headers = [
-    isOutsource ? "Ticket ID" : "WO", "Dispatch Qty", "Extra Qty", "Dispatch Date", "Expected",
-    "Courier", "Vehicle No", "Invoice No", "Invoice Date", "Location", "Address", "Remarks",
-    "No. of Packets", "No. of Boxes"
-  ];
+  const headers = isOutsource
+    ? ["Ticket ID", "Order Date", "Dispatch Qty", "Extra Qty", "Dispatch Date", "Expected"]
+    : [
+        "WO", "Dispatch Qty", "Extra Qty", "Dispatch Date", "Expected",
+        "Courier", "Vehicle No", "Invoice No", "Invoice Date", "Location", "Address", "Remarks",
+        "No. of Packets", "No. of Boxes"
+      ];
   const ws = XLSX.utils.aoa_to_sheet([headers]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Dispatch");
@@ -747,6 +749,7 @@ const downloadTemplate = (isOutsource = false) => {
 };
 
 const handleImportExcel = async (e) => {
+  const isOutsource = e.target.id === "dm-outsource-import-input";
   const file = e.target.files?.[0];
   e.target.value = ""; // allow re-selecting the same file
   if (!file) return;
@@ -788,9 +791,9 @@ const handleImportExcel = async (e) => {
       if (!txt(row.job)) return fail("WO / Ticket is missing");
       if (!txt(row.dispatchQty)) return fail("Dispatch Qty is required");
       if (!txt(row.dispatchDate)) return fail("Dispatch Date is required");
-      if (!txt(row.courier)) return fail("Transportation (Courier) is required");
-      if (!txt(row.trackingNumber)) return fail("Vehicle Number is required");
-      if (!txt(row.invoiceNo)) return fail("Invoice No is required");
+      if (!isOutsource && !txt(row.courier)) return fail("Transportation (Courier) is required");
+      if (!isOutsource && !txt(row.trackingNumber)) return fail("Vehicle Number is required");
+      if (!isOutsource && !txt(row.invoiceNo)) return fail("Invoice No is required");
 
       const dispatchDate = toYMD(row.dispatchDate);
       if (!dispatchDate) return fail("Dispatch Date format is invalid (use dd-mm-yyyy)");
@@ -804,7 +807,7 @@ const handleImportExcel = async (e) => {
       const courierMaster = transportations.find(
         (t) => t.name.toLowerCase() === txt(row.courier).toLowerCase()
       );
-      if (!courierMaster) return fail(`Transportation "${txt(row.courier)}" not found in master`);
+      if (!isOutsource && !courierMaster) return fail(`Transportation "${txt(row.courier)}" not found in master`);
 
       let locationId = "";
       let address = txt(row.deliveryAddress);
@@ -816,13 +819,13 @@ const handleImportExcel = async (e) => {
         locationId = loc._id.toString();
         if (!address) address = loc.address || "";
       }
-      if (!address) return fail("Delivery Address is required (or give a valid Location)");
-      if (txt(row.noOfPackets) === "") return fail("No. of Packets is required");
-      if (txt(row.noOfBoxes) === "") return fail("No. of Boxes is required");
+      if (!isOutsource && !address) return fail("Delivery Address is required (or give a valid Location)");
+      if (!isOutsource && txt(row.noOfPackets) === "") return fail("No. of Packets is required");
+      if (!isOutsource && txt(row.noOfBoxes) === "") return fail("No. of Boxes is required");
       const packets = num(row.noOfPackets);
       const boxes = num(row.noOfBoxes);
-      if (!Number.isInteger(packets) || packets < 0) return fail("No. of Packets must be a whole number");
-      if (!Number.isInteger(boxes) || boxes < 0) return fail("No. of Boxes must be a whole number");
+      if (!isOutsource && (!Number.isInteger(packets) || packets < 0)) return fail("No. of Packets must be a whole number");
+      if (!isOutsource && (!Number.isInteger(boxes) || boxes < 0)) return fail("No. of Boxes must be a whole number");
       validRows.push({
         rowNo,
         job: txt(row.job),
@@ -835,7 +838,7 @@ const handleImportExcel = async (e) => {
         extraQty: txt(row.extraQty) === "" ? 0 : num(row.extraQty),
         dispatchDate,
         expectedDeliveryDate: expectedDeliveryDate || "",
-        courier: courierMaster.name,
+        courier: courierMaster?.name || "",
         trackingNumber: txt(row.trackingNumber),
         invoiceNo: txt(row.invoiceNo),
         invoiceDate: invoiceDate || "",
