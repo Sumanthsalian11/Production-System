@@ -4137,7 +4137,11 @@ specification: "Specification",
           me={loggedInUser}
           moduleKey="new-indent"
           onClose={() => setRecChat(null)}
-          onSent={reloadChatCounts}
+          onSent={() => {
+            reloadChatCounts();
+            fetchBell();
+            fetchIndents();
+          }}
         />
       )}
 
@@ -4352,18 +4356,23 @@ specification: "Specification",
                       ) : (
                         mine.map((ind) => {
                           if (ind.infoState === "WAITING_INDENTER") {
-                            const last = (ind.infoThread || [])[(ind.infoThread || []).length - 1];
                             return (
                               <div key={ind._id} className="d-flex flex-wrap align-items-center gap-2 mb-2">
                                 <b>{ind.indentNo}</b>
                                 <span className="custom-badge badge-pending">More info requested</span>
-                                <span>{last ? last.text : ""}</span>
+                                <span>Open the record chat to view and reply.</span>
                                 <button
                                   type="button"
                                   className="btn-action-edit ms-auto"
-                                  onClick={() => { setShowBell(false); setInfoText(""); setInfoId(ind._id); }}
+                                  onClick={() => {
+                                    setShowBell(false);
+                                    setRecChat({
+                                      key: chatKeyOf(ind),
+                                      title: `${ind.indentNo} · ${ind.items?.[0]?.customerName || ""}`
+                                    });
+                                  }}
                                 >
-                                  <i className="bi bi-chat-dots"></i> Info
+                                  <i className="bi bi-chat-dots"></i> Chat
                                 </button>
                               </div>
                             );
