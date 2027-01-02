@@ -41,9 +41,64 @@ const FONT_OPTIONS = [
   { label: "Times New Roman", value: "'Times New Roman', serif" },
 ];
 
+const DEFAULT_TEMPLATES = [
+  {
+    id: "blue-gold",
+    name: "Blue & Gold Ribbon",
+    src: "template.png",
+  },
+  {
+    id: "classic-gold",
+    name: "Classic Gold Frame",
+    src: "welcome-board-template.png",
+  },
+];
+
 export default function WelcomeBoardGenerator() {
   const boardRef = useRef(null);
+  const templateInputRef = useRef(null);
   const [isExporting, setIsExporting] = useState(false);
+
+  // =========================================================
+  // TEMPLATE SELECTION (built-in + user uploaded)
+  // =========================================================
+
+  const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(
+    DEFAULT_TEMPLATES[0].id
+  );
+  const activeTemplateSrc =
+    templates.find((t) => t.id === selectedTemplateId)?.src ||
+    DEFAULT_TEMPLATES[0].src;
+
+  const handleUploadTemplate = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      const customId = `custom-${Date.now()}`;
+      const label = file.name.replace(/\.[^/.]+$/, "") || "Custom Template";
+      setTemplates((prev) => [
+        ...prev,
+        { id: customId, name: label, src: reader.result, custom: true },
+      ]);
+      setSelectedTemplateId(customId);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeCustomTemplate = (id) => {
+    setTemplates((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      if (selectedTemplateId === id) {
+        setSelectedTemplateId(next[0]?.id || DEFAULT_TEMPLATES[0].id);
+      }
+      return next;
+    });
+  };
 
   // =========================================================
   // GUEST DATA
@@ -95,6 +150,20 @@ export default function WelcomeBoardGenerator() {
   const [companyFontFamily, setCompanyFontFamily] = useState(
     FONT_OPTIONS[0].value
   );
+
+  // Active tab in the Text Styling panel ("name" | "designation" | "company")
+  const [activeStyleTab, setActiveStyleTab] = useState("name");
+  const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
+  const [showCenterGuide, setShowCenterGuide] = useState(false);
+
+  useEffect(() => {
+    if (!isPreviewExpanded) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setIsPreviewExpanded(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isPreviewExpanded]);
 
   // =========================================================
   // LINE POSITIONS (drag offsets)
@@ -231,36 +300,62 @@ export default function WelcomeBoardGenerator() {
         outline: none;
       }
 
+      /* ---------- COMPACT TOP EDITOR + LARGE PREVIEW ---------- */
+      .wbg-workbench {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .wbg-editor-col {
+        width: 100%;
+      }
+      .wbg-editor-grid {
+        display: grid;
+        grid-template-columns: 1.05fr 1.15fr;
+        gap: 20px;
+        align-items: start;
+      }
+      .wbg-editor-left,
+      .wbg-editor-right {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+      .wbg-preview-col {
+        width: 100%;
+        min-width: 0;
+      }
+      @media (max-width: 960px) {
+        .wbg-editor-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
       /* ---------- PAGE ANIMATIONS ---------- */
       @keyframes wbgFadeUp {
-        from { opacity: 0; transform: translateY(18px); }
+        from { opacity: 0; transform: translateY(14px); }
         to   { opacity: 1; transform: translateY(0); }
       }
       @keyframes wbgGuestIn {
-        from { opacity: 0; transform: translateX(-14px); }
+        from { opacity: 0; transform: translateX(-10px); }
         to   { opacity: 1; transform: translateX(0); }
       }
 
-      /* Form card slides up first, then the live preview card */
-      .wbg-page > div:nth-child(1) {
-        animation: wbgFadeUp 0.55s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+      .wbg-editor-col {
+        animation: wbgFadeUp 0.48s cubic-bezier(0.22, 0.8, 0.3, 1) 0.06s backwards;
       }
-      .wbg-page > div:nth-child(2) {
-        animation: wbgFadeUp 0.55s cubic-bezier(0.22, 0.8, 0.3, 1) 0.18s backwards;
+      .wbg-preview-col {
+        animation: wbgFadeUp 0.48s cubic-bezier(0.22, 0.8, 0.3, 1) 0.14s backwards;
       }
-
-      /* Guest cards slide in one by one (a newly added guest animates in too) */
       .wbg-guest-card {
-        animation: wbgGuestIn 0.4s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+        animation: wbgGuestIn 0.32s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
       }
-      .wbg-guest-card:nth-child(1) { animation-delay: 0.25s; }
-      .wbg-guest-card:nth-child(2) { animation-delay: 0.33s; }
-      .wbg-guest-card:nth-child(3) { animation-delay: 0.41s; }
-      .wbg-guest-card:nth-child(n+4) { animation-delay: 0.45s; }
 
       /* Respect users who prefer no motion */
       @media (prefers-reduced-motion: reduce) {
-        .wbg-page > div,
+        .wbg-editor-col,
+        .wbg-preview-col,
         .wbg-guest-card {
           animation: none !important;
         }
@@ -316,6 +411,19 @@ export default function WelcomeBoardGenerator() {
         ? currentGuests.filter((guest) => guest.id !== id)
         : currentGuests
     );
+  };
+
+  const moveGuest = (index, direction) => {
+    setGuests((currentGuests) => {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= currentGuests.length) {
+        return currentGuests;
+      }
+      const next = [...currentGuests];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
   };
 
   // =========================================================
@@ -422,929 +530,989 @@ export default function WelcomeBoardGenerator() {
   // RETURN UI
   // =========================================================
 
+  const styleTabConfig = {
+    name: {
+      label: "Guest Name",
+      accent: ORANGE,
+      size: nameFontSize,
+      setSize: setNameFontSize,
+      min: 20,
+      max: 150,
+      family: nameFontFamily,
+      setFamily: setNameFontFamily,
+      color: nameColor,
+      setColor: setNameColor,
+    },
+    designation: {
+      label: "Designation",
+      accent: BLUE,
+      size: designationFontSize,
+      setSize: setDesignationFontSize,
+      min: 20,
+      max: 120,
+      family: designationFontFamily,
+      setFamily: setDesignationFontFamily,
+      color: designationColor,
+      setColor: setDesignationColor,
+    },
+    company: {
+      label: "Company",
+      accent: BLUE,
+      size: companyFontSize,
+      setSize: setCompanyFontSize,
+      min: 20,
+      max: 120,
+      family: companyFontFamily,
+      setFamily: setCompanyFontFamily,
+      color: companyColor,
+      setColor: setCompanyColor,
+    },
+  };
+
+  const activeStyle = styleTabConfig[activeStyleTab];
+  const colorPresets = [ORANGE, BLUE, "#0f172a", "#b45309", "#ffffff"];
+  const hasAnyContent =
+    guests.some((g) => g.name.trim() || g.designation.trim()) ||
+    Boolean(companyName.trim());
+
+  const adjustFontSize = (current, setter, delta, min, max) => {
+    const base = Number.isFinite(current) ? current : min;
+    setter(Math.min(max, Math.max(min, base + delta)));
+  };
+
   return (
     <div
       style={{
         minHeight: "100vh",
         background: "#eef1f6",
-        padding: "32px 20px",
-
+        padding: "20px 20px 36px",
         fontFamily:
           "'Barlow', -apple-system, BlinkMacSystemFont, sans-serif",
-
         display: "flex",
         flexDirection: "column",
-
-        gap: 28,
-
+        gap: 18,
         alignItems: "center",
       }}
     >
-
-      {/* =====================================================
-          MAIN CONTENT — stacked: form on top, preview below
-      ===================================================== */}
-
       <div
         className="wbg-page"
         style={{
           width: "100%",
-          maxWidth: 1200,
-
+          maxWidth: 1380,
           display: "flex",
           flexDirection: "column",
-
-          gap: 28,
+          gap: 18,
         }}
       >
         {/* ===================================================
-            FORM
+            COMPACT EDITOR TOP + LARGE FULL-WIDTH PREVIEW BELOW
         =================================================== */}
+        <div className="wbg-workbench">
+          {/* -------------------------------------------------
+              TOP EDITOR PANEL (2-COLUMN COMPACT GRID)
+          ------------------------------------------------- */}
+          <div
+            className="wbg-editor-col"
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              padding: 18,
+              boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+            }}
+          >
+            <div className="wbg-editor-grid">
+              <div className="wbg-editor-left">
+                {/* STEP 1: TEMPLATE IMAGE */}
+                <div>
+                  <div style={stepHeaderStyle}>
+                    <span style={stepBadgeStyle}>1</span>
+                    <span>Choose Template</span>
+                  </div>
 
-        <div
-          style={{
-            background: "#fff",
-
-            borderRadius: 12,
-
-            padding: 20,
-
-            boxShadow:
-              "0 1px 3px rgba(0,0,0,0.08)",
-
-            display: "flex",
-            flexDirection: "column",
-
-            gap: 18,
-          }}
-        >
-          {/* =================================================
-              GUESTS
-          ================================================= */}
-
-          <div>
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-
-                color: "#374151",
-
-                marginBottom: 10,
-
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <span
+              <div
                 style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  background: BLUE,
-                  display: "inline-block",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))",
+                  gap: 10,
                 }}
-              />
-              Guests
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-
-                flexDirection: "column",
-
-                gap: 14,
-              }}
-            >
-              {guests.map((row, i) => (
-                <div
-                  key={row.id}
-                  className="wbg-guest-card"
-                  style={{
-                    ...customizationSection,
-                    borderLeft: `3px solid ${BLUE}`,
-                    position: "relative",
-                    marginBottom: 0,
-                  }}
-                >
-                  {/* Guest number label — styled like a section title */}
-
+              >
+              {templates.map((tpl) => {
+                const isSelected = tpl.id === selectedTemplateId;
+                return (
                   <div
+                    key={tpl.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedTemplateId(tpl.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedTemplateId(tpl.id);
+                      }
+                    }}
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      marginBottom: 10,
+                      position: "relative",
+                      borderRadius: 9,
+                      border: isSelected
+                        ? `2px solid ${BLUE}`
+                        : "1px solid #d1d5db",
+                      background: isSelected ? "#eff6ff" : "#f9fafb",
+                      padding: 5,
+                      cursor: "pointer",
+                      boxShadow: isSelected
+                        ? "0 3px 10px rgba(27,62,140,0.16)"
+                        : "none",
+                      transition: "all 0.15s ease",
                     }}
                   >
                     <div
                       style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: "50%",
-                        background: BLUE,
-                        color: "#fff",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: 10,
-                        fontWeight: 700,
-                        flexShrink: 0,
+                        width: "100%",
+                        aspectRatio: `${IMG_W} / ${IMG_H}`,
+                        borderRadius: 6,
+                        overflow: "hidden",
+                        backgroundImage: `url("${tpl.src}")`,
+                        backgroundSize: "100% 100%",
+                        backgroundRepeat: "no-repeat",
+                        border: "1px solid #e5e7eb",
                       }}
+                    />
+                    <div
+                      style={{
+                        marginTop: 6,
+                        fontSize: 11,
+                        fontWeight: isSelected ? 700 : 600,
+                        color: isSelected ? BLUE : "#4b5563",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        textAlign: "center",
+                      }}
+                      title={tpl.name}
                     >
-                      {i + 1}
+                      {tpl.name}
                     </div>
 
-                    <div style={sectionTitle}>
-                      Guest {i + 1}
-                    </div>
+                    {isSelected && (
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 10,
+                          left: 10,
+                          width: 18,
+                          height: 18,
+                          borderRadius: "50%",
+                          background: BLUE,
+                          color: "#fff",
+                          fontSize: 11,
+                          fontWeight: 800,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.25)",
+                        }}
+                      >
+                        ✓
+                      </span>
+                    )}
+
+                    {tpl.custom && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeCustomTemplate(tpl.id);
+                        }}
+                        title="Remove uploaded template"
+                        style={{
+                          position: "absolute",
+                          top: 10,
+                          right: 10,
+                          width: 18,
+                          height: 18,
+                          borderRadius: "50%",
+                          border: "none",
+                          background: "rgba(239,68,68,0.92)",
+                          color: "#fff",
+                          fontSize: 10,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          padding: 0,
+                        }}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                className="wbg-btn-dashed"
+                onClick={() => templateInputRef.current?.click()}
+                style={{
+                  minHeight: 90,
+                  borderRadius: 9,
+                  border: `1.5px dashed ${BLUE}`,
+                  background: "transparent",
+                  color: BLUE,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 3,
+                  padding: 8,
+                }}
+              >
+                <span style={{ fontSize: 18, lineHeight: 1 }}>+</span>
+                <span>Upload Image</span>
+              </button>
+
+              <input
+                ref={templateInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadTemplate}
+                style={{ display: "none" }}
+              />
+            </div>
+          </div>
+
+          {/* STEP 4: TEXT STYLING (TABBED) */}
+          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
+            <div
+              style={{
+                ...stepHeaderStyle,
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={stepBadgeStyle}>4</span>
+                <span>Text Styling</span>
+              </div>
+              <button
+                type="button"
+                onClick={resetCustomization}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: BLUE,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  padding: "2px 4px",
+                }}
+              >
+                Reset Styles
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                gap: 4,
+                padding: 4,
+                borderRadius: 9,
+                background: "#f3f4f6",
+                marginBottom: 12,
+              }}
+            >
+              {Object.entries(styleTabConfig).map(([key, cfg]) => {
+                const isActive = activeStyleTab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setActiveStyleTab(key)}
+                    style={{
+                      padding: "7px 6px",
+                      borderRadius: 7,
+                      border: "none",
+                      background: isActive ? "#fff" : "transparent",
+                      color: isActive ? "#111827" : "#6b7280",
+                      fontSize: 12,
+                      fontWeight: isActive ? 700 : 600,
+                      cursor: "pointer",
+                      boxShadow: isActive
+                        ? "0 1px 3px rgba(0,0,0,0.1)"
+                        : "none",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    {cfg.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              style={{
+                padding: 12,
+                border: "1px solid #e5e7eb",
+                borderLeft: `3px solid ${activeStyle.accent}`,
+                borderRadius: 8,
+                background: "#f9fafb",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+              }}
+            >
+              <div style={customRow}>
+                <div style={{ flex: 1, minWidth: 128 }}>
+                  <label style={smallLabel}>Font Size (pt)</label>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      border: "1px solid #d1d5db",
+                      borderRadius: 7,
+                      background: "#fff",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        adjustFontSize(
+                          activeStyle.size,
+                          activeStyle.setSize,
+                          -4,
+                          activeStyle.min,
+                          activeStyle.max
+                        )
+                      }
+                      style={stepperBtnStyle}
+                      title="Decrease font size"
+                    >
+                      −
+                    </button>
+                    <input
+                      className="wbg-input"
+                      type="text"
+                      inputMode="decimal"
+                      value={activeStyle.size}
+                      onChange={(e) =>
+                        activeStyle.setSize(
+                          Number(e.target.value) || activeStyle.min
+                        )
+                      }
+                      style={{
+                        width: "100%",
+                        border: "none",
+                        textAlign: "center",
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: "#111827",
+                        padding: "8px 4px",
+                        outline: "none",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        adjustFontSize(
+                          activeStyle.size,
+                          activeStyle.setSize,
+                          4,
+                          activeStyle.min,
+                          activeStyle.max
+                        )
+                      }
+                      style={stepperBtnStyle}
+                      title="Increase font size"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ flex: 1.5, minWidth: 150 }}>
+                  <label style={smallLabel}>Font Style</label>
+                  <select
+                    className="wbg-select"
+                    value={activeStyle.family}
+                    onChange={(e) => activeStyle.setFamily(e.target.value)}
+                    style={selectStyle}
+                  >
+                    {FONT_OPTIONS.map((font) => (
+                      <option key={font.label} value={font.value}>
+                        {font.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label style={smallLabel}>Text Color</label>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div className="wbg-color-wrap" style={colorWrapStyle}>
+                    <input
+                      type="color"
+                      value={activeStyle.color}
+                      onChange={(e) => activeStyle.setColor(e.target.value)}
+                      style={{ ...colorInputStyle, width: 40, height: 32 }}
+                    />
                   </div>
 
-                  {/* SINGLE ROW — Name / Designation / Stretch */}
+                  {colorPresets.map((hex) => {
+                    const activeHex =
+                      activeStyle.color.toLowerCase() === hex.toLowerCase();
+                    return (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => activeStyle.setColor(hex)}
+                        title={`Use ${hex}`}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: "50%",
+                          background: hex,
+                          border: activeHex
+                            ? `2px solid ${BLUE}`
+                            : "1px solid #cbd5e1",
+                          boxShadow: activeHex
+                            ? "0 0 0 2px #fff inset"
+                            : "0 1px 2px rgba(0,0,0,0.08)",
+                          cursor: "pointer",
+                          padding: 0,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-                  <div style={customRow}>
-                    {/* NAME */}
+            {/* STEP 2: GUESTS */}
+            <div className="wbg-editor-right">
+            <div>
+              <div
+                style={{
+                  ...stepHeaderStyle,
+                  justifyContent: "space-between",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={stepBadgeStyle}>2</span>
+                  <span>Guests ({guests.length})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={addGuest}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: 6,
+                    border: `1px solid ${BLUE}`,
+                    background: "#eff6ff",
+                    color: BLUE,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  + Add Guest
+                </button>
+              </div>
 
-                    <div style={{ flex: 1.3, minWidth: 160 }}>
-                      <label style={smallLabel}>
-                        Guest name
-                      </label>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                }}
+              >
+                {guests.map((row, i) => (
+                  <div
+                    key={row.id}
+                    className="wbg-guest-card"
+                    style={{
+                      padding: 11,
+                      border: "1px solid #e5e7eb",
+                      borderLeft: `3px solid ${BLUE}`,
+                      borderRadius: 8,
+                      background: "#f9fafb",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginBottom: 8,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                        <div
+                          style={{
+                            width: 19,
+                            height: 19,
+                            borderRadius: "50%",
+                            background: BLUE,
+                            color: "#fff",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: 10,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {i + 1}
+                        </div>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#374151" }}>
+                          Guest {i + 1}
+                        </span>
+                      </div>
 
+                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                        {guests.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => moveGuest(i, -1)}
+                              disabled={i === 0}
+                              title="Move up"
+                              style={{
+                                ...miniIconBtnStyle,
+                                opacity: i === 0 ? 0.35 : 1,
+                                cursor: i === 0 ? "default" : "pointer",
+                              }}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveGuest(i, 1)}
+                              disabled={i === guests.length - 1}
+                              title="Move down"
+                              style={{
+                                ...miniIconBtnStyle,
+                                opacity: i === guests.length - 1 ? 0.35 : 1,
+                                cursor:
+                                  i === guests.length - 1 ? "default" : "pointer",
+                              }}
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              className="wbg-remove-btn"
+                              onClick={() => removeGuest(row.id)}
+                              title="Remove guest"
+                              style={{
+                                ...miniIconBtnStyle,
+                                color: "#ef4444",
+                                borderColor: "transparent",
+                                background: "transparent",
+                              }}
+                            >
+                              ✕
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                       <input
                         className="wbg-input"
                         style={inputStyle}
                         value={row.name}
                         onChange={(e) =>
-                          updateGuest(
-                            row.id,
-                            "name",
-                            e.target.value
-                          )
+                          updateGuest(row.id, "name", e.target.value)
                         }
-                        placeholder="Guest name"
+                        placeholder="Guest full name (e.g. Mr. Rajesh Kumar)"
                       />
-                    </div>
 
-                    {/* DESIGNATION */}
-
-                    <div style={{ flex: 1.3, minWidth: 160 }}>
-                      <label style={smallLabel}>
-                        Designation
-                      </label>
-
-                      <input
-                        className="wbg-input"
-                        style={inputStyle}
-                        value={row.designation}
-                        onChange={(e) =>
-                          updateGuest(
-                            row.id,
-                            "designation",
-                            e.target.value
-                          )
-                        }
-                        placeholder="Guest designation"
-                      />
-                    </div>
-
-                    {/* STRETCH — applies to both this guest's lines */}
-
-                    <div style={{ flex: 0.8, minWidth: 100 }}>
-                      <label style={smallLabel}>
-                        Stretch
-                      </label>
-
-                      <div style={stretchInputWrap}>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          alignItems: "center",
+                        }}
+                      >
                         <input
-                          className="wbg-stretch-input"
-                          type="text" inputMode="decimal"
-                          min="40"
-                          max="300"
-                          step="5"
-                          value={getGuestStretchPercent(row.id)}
+                          className="wbg-input"
+                          style={{ ...inputStyle, flex: 1 }}
+                          value={row.designation}
                           onChange={(e) =>
-                            setGuestStretchPercent(
-                              row.id,
-                              Number(e.target.value)
-                            )
+                            updateGuest(row.id, "designation", e.target.value)
                           }
-                          style={stretchInputStyle}
+                          placeholder="Designation (e.g. Vice President)"
                         />
-                        <span style={stretchSuffixStyle}>%</span>
+
+                        <div
+                          title="Text width stretch %"
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            border: "1px solid #d1d5db",
+                            borderRadius: 7,
+                            background: "#fff",
+                            overflow: "hidden",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGuestStretchPercent(
+                                row.id,
+                                getGuestStretchPercent(row.id) - 5
+                              )
+                            }
+                            style={stepperBtnStyle}
+                            title="Narrow width (-5%)"
+                          >
+                            −
+                          </button>
+                          <input
+                            className="wbg-stretch-input"
+                            type="text"
+                            inputMode="decimal"
+                            value={getGuestStretchPercent(row.id)}
+                            onChange={(e) =>
+                              setGuestStretchPercent(
+                                row.id,
+                                Number(e.target.value) || 100
+                              )
+                            }
+                            style={{
+                              width: 38,
+                              border: "none",
+                              textAlign: "center",
+                              fontSize: 12,
+                              fontWeight: 600,
+                              color: "#111827",
+                              padding: "7px 0",
+                              outline: "none",
+                            }}
+                          />
+                          <span
+                            style={{
+                              fontSize: 11,
+                              color: "#9ca3af",
+                              paddingRight: 4,
+                              fontWeight: 600,
+                            }}
+                          >
+                            %
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGuestStretchPercent(
+                                row.id,
+                                getGuestStretchPercent(row.id) + 5
+                              )
+                            }
+                            style={stepperBtnStyle}
+                            title="Widen width (+5%)"
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-
-                  {/* REMOVE */}
-
-                  {guests.length > 1 && (
-                    <button
-                      type="button"
-                      className="wbg-remove-btn"
-                      onClick={() =>
-                        removeGuest(row.id)
-                      }
-                      style={{
-                        position: "absolute",
-
-                        top: 10,
-                        right: 10,
-
-                        border: "none",
-
-                        background:
-                          "transparent",
-
-                        color: "#ef4444",
-
-                        cursor: "pointer",
-
-                        fontSize: 12,
-
-                        fontWeight: 700,
-
-                        width: 22,
-                        height: 22,
-                        borderRadius: "50%",
-
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
-            {/* ADD GUEST */}
+            {/* STEP 3: COMPANY / CUSTOMER NAME */}
+            <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
+              <div style={stepHeaderStyle}>
+                <span style={stepBadgeStyle}>3</span>
+                <span>Company / Customer Name</span>
+              </div>
 
-            <button
-              type="button"
-              className="wbg-btn-dashed"
-              onClick={addGuest}
-              style={{
-                marginTop: 12,
-
-                width: "100%",
-
-                padding: "9px 0",
-
-                borderRadius: 8,
-
-                border: `1px dashed ${BLUE}`,
-
-                color: BLUE,
-
-                background: "transparent",
-
-                fontWeight: 700,
-
-                fontSize: 13,
-
-                cursor: "pointer",
-              }}
-            >
-              + Add Guest
-            </button>
+              <textarea
+                className="wbg-input"
+                rows={2}
+                style={{
+                  ...inputStyle,
+                  resize: "vertical",
+                  minHeight: 44,
+                  lineHeight: 1.35,
+                }}
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder="Enter company or customer name"
+              />
+              <div style={{ fontSize: 11, color: "#6b7280", marginTop: 5 }}>
+                Tip: Press <strong>Enter</strong> where you want text to continue on the next line.
+              </div>
+            </div>
+            </div>
+            </div>
           </div>
 
-          {/* =================================================
-              COMPANY
-          ================================================= */}
-
-          <Field label="Company / Customer Name">
-            <input
-              className="wbg-input"
-              style={inputStyle}
-              value={companyName}
-              onChange={(e) =>
-                setCompanyName(e.target.value)
-              }
-              placeholder=""
-            />
-          </Field>
-
-          {/* =================================================
-              CUSTOMIZATION
-          ================================================= */}
-
+          {/* -------------------------------------------------
+              LARGE FULL-WIDTH LIVE PREVIEW (OR FULLSCREEN)
+          ------------------------------------------------- */}
           <div
-            style={{
-              borderTop:
-                "1px solid #e5e7eb",
-
-              paddingTop: 16,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 13,
-
-                fontWeight: 700,
-
-                color: "#374151",
-
-                marginBottom: 14,
-              }}
-            >
-              Text Customization
-            </div>
-
-            {/* =================================================
-                GUEST NAME CUSTOMIZATION
-            ================================================= */}
-
-            <div
-              style={{
-                ...customizationSection,
-                borderLeft: `3px solid ${ORANGE}`,
-              }}
-            >
-              <div
-                style={sectionTitle}
-              >
-                Guest Name
-              </div>
-
-              <div
-                style={customRow}
-              >
-                {/* FONT SIZE */}
-
-                <div
-                  style={{
-                    flex: 1,
-                  }}
-                >
-                  <label
-                    style={smallLabel}
-                  >
-                    Font Size
-                  </label>
-
-                  <input
-                    className="wbg-input"
-                    type="text" inputMode="decimal"
-                    min="20"
-                    max="150"
-                    value={nameFontSize}
-                    onChange={(e) =>
-                      setNameFontSize(
-                        Number(
-                          e.target.value
-                        )
-                      )
-                    }
-                    style={inputStyle}
-                  />
-                </div>
-
-                {/* FONT STYLE */}
-
-                <div
-                  style={{
-                    flex: 1.4,
-                  }}
-                >
-                  <label style={smallLabel}>
-                    Font Style
-                  </label>
-
-                  <select
-                    className="wbg-select"
-                    value={nameFontFamily}
-                    onChange={(e) =>
-                      setNameFontFamily(e.target.value)
-                    }
-                    style={selectStyle}
-                  >
-                    {FONT_OPTIONS.map((font) => (
-                      <option
-                        key={font.label}
-                        value={font.value}
-                      >
-                        {font.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* COLOR */}
-
-                <div>
-                  <label
-                    style={smallLabel}
-                  >
-                    Color
-                  </label>
-
-                  <div className="wbg-color-wrap" style={colorWrapStyle}>
-                    <input
-                      type="color"
-                      value={nameColor}
-                      onChange={(e) =>
-                        setNameColor(
-                          e.target.value
-                        )
-                      }
-                      style={colorInputStyle}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* =================================================
-                DESIGNATION CUSTOMIZATION
-            ================================================= */}
-
-            <div
-              style={{
-                ...customizationSection,
-                borderLeft: `3px solid ${BLUE}`,
-              }}
-            >
-              <div
-                style={sectionTitle}
-              >
-                Designation
-              </div>
-
-              <div
-                style={customRow}
-              >
-                {/* FONT SIZE */}
-
-                <div
-                  style={{
-                    flex: 1,
-                  }}
-                >
-                  <label
-                    style={smallLabel}
-                  >
-                    Font Size
-                  </label>
-
-                  <input
-                    className="wbg-input"
-                    type="text" inputMode="decimal"
-                    min="20"
-                    max="120"
-                    value={
-                      designationFontSize
-                    }
-                    onChange={(e) =>
-                      setDesignationFontSize(
-                        Number(
-                          e.target.value
-                        )
-                      )
-                    }
-                    style={inputStyle}
-                  />
-                </div>
-
-                {/* FONT STYLE */}
-
-                <div
-                  style={{
-                    flex: 1.4,
-                  }}
-                >
-                  <label style={smallLabel}>
-                    Font Style
-                  </label>
-
-                  <select
-                    className="wbg-select"
-                    value={designationFontFamily}
-                    onChange={(e) =>
-                      setDesignationFontFamily(
-                        e.target.value
-                      )
-                    }
-                    style={selectStyle}
-                  >
-                    {FONT_OPTIONS.map((font) => (
-                      <option
-                        key={font.label}
-                        value={font.value}
-                      >
-                        {font.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* COLOR */}
-
-                <div>
-                  <label
-                    style={smallLabel}
-                  >
-                    Color
-                  </label>
-
-                  <div className="wbg-color-wrap" style={colorWrapStyle}>
-                    <input
-                      type="color"
-                      value={
-                        designationColor
-                      }
-                      onChange={(e) =>
-                        setDesignationColor(
-                          e.target.value
-                        )
-                      }
-                      style={colorInputStyle}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* =================================================
-                COMPANY CUSTOMIZATION
-            ================================================= */}
-
-            <div
-              style={{
-                ...customizationSection,
-                borderLeft: `3px solid ${BLUE}`,
-              }}
-            >
-              <div
-                style={sectionTitle}
-              >
-                Company / University
-              </div>
-
-              <div
-                style={customRow}
-              >
-                {/* FONT SIZE */}
-
-                <div
-                  style={{
-                    flex: 1,
-                  }}
-                >
-                  <label
-                    style={smallLabel}
-                  >
-                    Font Size
-                  </label>
-
-                  <input
-                    className="wbg-input"
-                    type="text" inputMode="decimal"
-                    min="20"
-                    max="120"
-                    value={companyFontSize}
-                    onChange={(e) =>
-                      setCompanyFontSize(
-                        Number(
-                          e.target.value
-                        )
-                      )
-                    }
-                    style={inputStyle}
-                  />
-                </div>
-
-                {/* FONT STYLE */}
-
-                <div
-                  style={{
-                    flex: 1.4,
-                  }}
-                >
-                  <label style={smallLabel}>
-                    Font Style
-                  </label>
-
-                  <select
-                    className="wbg-select"
-                    value={companyFontFamily}
-                    onChange={(e) =>
-                      setCompanyFontFamily(e.target.value)
-                    }
-                    style={selectStyle}
-                  >
-                    {FONT_OPTIONS.map((font) => (
-                      <option
-                        key={font.label}
-                        value={font.value}
-                      >
-                        {font.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* COLOR */}
-
-                <div>
-                  <label
-                    style={smallLabel}
-                  >
-                    Color
-                  </label>
-
-                  <div className="wbg-color-wrap" style={colorWrapStyle}>
-                    <input
-                      type="color"
-                      value={companyColor}
-                      onChange={(e) =>
-                        setCompanyColor(
-                          e.target.value
-                        )
-                      }
-                      style={colorInputStyle}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* STRETCH (width) — dedicated control for the company line */}
-
-              {/* <div
-                style={{
-                  marginTop: 12,
-                  background: "#f9fafb",
-                  border: "1px solid #eef0f3",
-                  borderRadius: 8,
-                  padding: "10px 12px",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    color: "#9ca3af",
-                    textTransform: "uppercase",
-                    letterSpacing: 0.5,
-                    marginBottom: 8,
-                  }}
-                >
-                  Width tuning
-                </div>
-
-                <div
-                  style={{
+            style={
+              isPreviewExpanded
+                ? {
+                    position: "fixed",
+                    inset: 0,
+                    zIndex: 1200,
+                    background: "rgba(15, 23, 42, 0.82)",
+                    backdropFilter: "blur(4px)",
+                    padding: "16px 20px",
                     display: "flex",
-                    alignItems: "flex-end",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div
-                    style={{
-                      flex: 1,
-                      minWidth: 90,
-                    }}
-                  >
-                    <label style={smallLabel}>
-                      Stretch
-                    </label>
-
-                    <div style={stretchInputWrap}>
-                      <input
-                        className="wbg-stretch-input"
-                        type="text" inputMode="decimal"
-                        min="40"
-                        max="300"
-                        step="5"
-                        value={getLineStretchPercent("company")}
-                        onChange={(e) =>
-                          setLineStretchPercent(
-                            "company",
-                            Number(e.target.value)
-                          )
-                        }
-                        style={stretchInputStyle}
-                      />
-                      <span style={stretchSuffixStyle}>%</span>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      flex: 2,
-                      minWidth: 140,
-                    }}
-                  >
-                    <input
-                      type="range"
-                      min="40"
-                      max="300"
-                      step="5"
-                      value={getLineStretchPercent("company")}
-                      onChange={(e) =>
-                        setLineStretchPercent(
-                          "company",
-                          Number(e.target.value)
-                        )
-                      }
-                      style={{
-                        width: "100%",
-                        cursor: "pointer",
-                        accentColor: BLUE,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div> */}
-            </div>
-
-            {/* =================================================
-                RESET
-            ================================================= */}
-
-            <button
-              type="button"
-              className="wbg-btn-outline"
-              onClick={resetCustomization}
-              style={resetButtonStyle}
-            >
-              Reset Customization
-            </button>
-          </div>
-
-          {/* =================================================
-              DOWNLOAD
-          ================================================= */}
-
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            disabled={isExporting}
-            style={{
-              marginTop: 4,
-
-              width: "100%",
-
-              padding: "12px 0",
-
-              borderRadius: 8,
-
-              border: "none",
-
-              background: isExporting
-                ? "#93a5c9"
-                : BLUE,
-
-              color: "#fff",
-
-              fontWeight: 700,
-
-              fontSize: 14,
-
-              cursor: isExporting
-                ? "default"
-                : "pointer",
-
-              transition:
-                "0.2s ease",
-            }}
+                    alignItems: "center",
+                    justifyContent: "center",
+                    overflowY: "auto",
+                  }
+                : undefined
+            }
           >
-            {isExporting
-              ? "Generating PDF…"
-              : "⬇ Download PDF"}
-          </button>
-        </div>
-
-        {/* ===================================================
-            PREVIEW (now full width, below the form)
-        =================================================== */}
-
-        <div
-          style={{
-            background: "#fff",
-            borderRadius: 12,
-            padding: 20,
-            boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-          }}
-        >
           <div
+            className="wbg-preview-col"
             style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 14,
-              flexWrap: "wrap",
-              gap: 10,
+              background: "#fff",
+              borderRadius: 12,
+              padding: isPreviewExpanded ? "14px 18px" : 20,
+              boxShadow: isPreviewExpanded
+                ? "0 20px 50px rgba(0,0,0,0.45)"
+                : "0 1px 3px rgba(0,0,0,0.08)",
+              width: "100%",
+              maxWidth: isPreviewExpanded
+                ? "min(96vw, calc((100vh - 135px) * 1.414))"
+                : "100%",
             }}
           >
-            <div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: "#374151",
-                }}
-              >
-                Live Preview
-              </div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "#9ca3af",
-                  marginTop: 2,
-                }}
-              >
-                Drag any line to nudge its position, or drag its ⇔ handle to stretch its width.
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="wbg-btn-outline"
-              onClick={resetPositions}
+            <div
               style={{
-                padding: "8px 14px",
-                borderRadius: 7,
-                border: "1px solid #d1d5db",
-                background: "#fff",
-                color: "#4b5563",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 12,
+                flexWrap: "wrap",
+                gap: 8,
               }}
             >
-              Reset Position &amp; Stretch
-            </button>
-          </div>
+              <div>
+                <div
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: "#111827",
+                  }}
+                >
+                  Live A3 Preview
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#6b7280",
+                    marginTop: 2,
+                  }}
+                >
+                  Drag any line to set its placement, or drag its <strong>⇔</strong> handle to stretch width.
+                </div>
+              </div>
 
-          <BoardPreview
-            boardRef={boardRef}
-            guests={guests}
-            companyName={companyName}
-            nameFontSize={nameFontSize}
-            nameColor={nameColor}
-            nameFontFamily={nameFontFamily}
-            designationFontSize={
-              designationFontSize
-            }
-            designationColor={
-              designationColor
-            }
-            designationFontFamily={designationFontFamily}
-            companyFontSize={companyFontSize}
-            companyColor={companyColor}
-            companyFontFamily={companyFontFamily}
-            linePositions={linePositions}
-            onLineDrag={updateLinePosition}
-            lineScales={lineScales}
-            onLineStretch={updateLineScale}
-          />
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <button
+                  type="button"
+                  className="wbg-btn-outline"
+                  onClick={() => setShowCenterGuide((prev) => !prev)}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: 7,
+                    border: showCenterGuide
+                      ? `1px solid ${BLUE}`
+                      : "1px solid #d1d5db",
+                    background: showCenterGuide ? "#eff6ff" : "#fff",
+                    color: showCenterGuide ? BLUE : "#4b5563",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {showCenterGuide ? "Hide Center Guide" : "Show Center Guide"}
+                </button>
+
+                <button
+                  type="button"
+                  className="wbg-btn-outline"
+                  onClick={resetPositions}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: 7,
+                    border: "1px solid #d1d5db",
+                    background: "#fff",
+                    color: "#4b5563",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Reset Position &amp; Stretch
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewExpanded((prev) => !prev)}
+                  style={{
+                    padding: "7px 13px",
+                    borderRadius: 7,
+                    border: `1px solid ${BLUE}`,
+                    background: isPreviewExpanded ? BLUE : "#eff6ff",
+                    color: isPreviewExpanded ? "#fff" : BLUE,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {isPreviewExpanded ? "✕ Exit Fullscreen" : "⛶ Fullscreen Placement"}
+                </button>
+              </div>
+            </div>
+
+            <BoardPreview
+              boardRef={boardRef}
+              templateSrc={activeTemplateSrc}
+              guests={guests}
+              companyName={companyName}
+              nameFontSize={nameFontSize}
+              nameColor={nameColor}
+              nameFontFamily={nameFontFamily}
+              designationFontSize={designationFontSize}
+              designationColor={designationColor}
+              designationFontFamily={designationFontFamily}
+              companyFontSize={companyFontSize}
+              companyColor={companyColor}
+              companyFontFamily={companyFontFamily}
+              linePositions={linePositions}
+              onLineDrag={updateLinePosition}
+              lineScales={lineScales}
+              onLineStretch={updateLineScale}
+              showEmptyHint={!hasAnyContent}
+              showCenterGuide={showCenterGuide}
+            />
+
+            <div
+              style={{
+                marginTop: 14,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
+              <span style={{ fontSize: 12, color: "#6b7280" }}>
+                Exports as print-ready A3 Landscape PDF (297 × 420 mm).
+              </span>
+
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={isExporting}
+                style={{
+                  padding: "10px 20px",
+                  borderRadius: 8,
+                  border: "none",
+                  background: isExporting ? "#93a5c9" : BLUE,
+                  color: "#fff",
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: isExporting ? "default" : "pointer",
+                  transition: "0.2s ease",
+                }}
+              >
+                {isExporting ? "Generating PDF…" : "⬇ Download PDF"}
+              </button>
+            </div>
+          </div>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-// =============================================================
-// FIELD COMPONENT
-// =============================================================
+const stepHeaderStyle = {
+  fontSize: 13,
+  fontWeight: 800,
+  color: "#1f2937",
+  marginBottom: 10,
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+};
 
-function Field({
-  label,
-  children,
-  small,
-}) {
-  return (
-    <label
-      style={{
-        display: "block",
-      }}
-    >
-      <div
-        style={{
-          fontSize: small
-            ? 11
-            : 12,
+const stepBadgeStyle = {
+  width: 20,
+  height: 20,
+  borderRadius: "50%",
+  background: BLUE,
+  color: "#fff",
+  fontSize: 11,
+  fontWeight: 800,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+};
 
-          fontWeight: 600,
+const miniIconBtnStyle = {
+  width: 24,
+  height: 24,
+  borderRadius: 6,
+  border: "1px solid #d1d5db",
+  background: "#fff",
+  color: "#4b5563",
+  fontSize: 12,
+  fontWeight: 700,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 0,
+};
 
-          color: "#6b7280",
-
-          marginBottom: 5,
-        }}
-      >
-        {label}
-      </div>
-
-      {children}
-    </label>
-  );
-}
+const stepperBtnStyle = {
+  width: 30,
+  height: 34,
+  border: "none",
+  background: "#f3f4f6",
+  color: "#374151",
+  fontSize: 15,
+  fontWeight: 700,
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+};
 
 // =============================================================
 // INPUT STYLE
@@ -1376,31 +1544,6 @@ const inputStyle = {
 };
 
 // =============================================================
-// STRETCH INPUT (with % suffix) STYLES
-// =============================================================
-
-const stretchInputWrap = {
-  position: "relative",
-};
-
-const stretchInputStyle = {
-  ...inputStyle,
-  padding: "7px 26px 7px 9px",
-  fontSize: 13,
-};
-
-const stretchSuffixStyle = {
-  position: "absolute",
-  right: 9,
-  top: "50%",
-  transform: "translateY(-50%)",
-  fontSize: 12,
-  fontWeight: 600,
-  color: "#9ca3af",
-  pointerEvents: "none",
-};
-
-// =============================================================
 // SELECT STYLE (font style dropdown)
 // =============================================================
 
@@ -1409,52 +1552,18 @@ const selectStyle = {
   cursor: "pointer",
 };
 
-// =============================================================
-// CUSTOMIZATION STYLES
-// =============================================================
-
-const customizationSection = {
-  marginBottom: 16,
-
-  padding: 12,
-
-  border:
-    "1px solid #e5e7eb",
-
-  borderRadius: 8,
-
-  background: "#f9fafb",
-};
-
-const sectionTitle = {
-  fontSize: 12,
-
-  fontWeight: 700,
-
-  color: "#374151",
-
-  marginBottom: 10,
-};
-
 const customRow = {
   display: "flex",
-
   alignItems: "flex-end",
-
   gap: 12,
-
   flexWrap: "wrap",
 };
 
 const smallLabel = {
   display: "block",
-
   fontSize: 11,
-
   fontWeight: 600,
-
   color: "#6b7280",
-
   marginBottom: 5,
 };
 
@@ -1468,37 +1577,11 @@ const colorWrapStyle = {
 
 const colorInputStyle = {
   width: 48,
-
   height: 38,
-
   padding: 3,
-
   border: "none",
-
   cursor: "pointer",
-
   background: "#fff",
-};
-
-const resetButtonStyle = {
-  width: "100%",
-
-  padding: "9px 0",
-
-  borderRadius: 7,
-
-  border:
-    "1px solid #d1d5db",
-
-  background: "#fff",
-
-  color: "#4b5563",
-
-  fontSize: 12,
-
-  fontWeight: 600,
-
-  cursor: "pointer",
 };
 
 // =============================================================
@@ -1664,6 +1747,7 @@ const StretchHandle = React.memo(function StretchHandle({ id, onStretch, stretch
 
 const BoardPreview = React.memo(function BoardPreview({
   boardRef,
+  templateSrc,
   guests,
   companyName,
   nameFontSize,
@@ -1679,6 +1763,8 @@ const BoardPreview = React.memo(function BoardPreview({
   onLineDrag,
   lineScales,
   onLineStretch,
+  showEmptyHint,
+  showCenterGuide,
 }) {
   const lines = [];
 
@@ -1746,7 +1832,7 @@ const BoardPreview = React.memo(function BoardPreview({
         containerType: "inline-size",
         position: "relative",
 
-        backgroundImage: `url(welcome-board-template.png)`,
+        backgroundImage: `url("${templateSrc || "template.png"}")`,
         backgroundSize: "100% 100%",
         backgroundRepeat: "no-repeat",
 
@@ -1754,6 +1840,37 @@ const BoardPreview = React.memo(function BoardPreview({
         overflow: "hidden",
       }}
     >
+      {showCenterGuide && (
+        <div
+          data-html2canvas-ignore="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            zIndex: 4,
+          }}
+        >
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: "28%",
+              bottom: "10%",
+              borderLeft: "1.5px dashed rgba(27,62,140,0.45)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: "59.5%",
+              left: "7%",
+              right: "7%",
+              borderTop: "1.5px dashed rgba(27,62,140,0.45)",
+            }}
+          />
+        </div>
+      )}
+
       <div
         style={{
           position: "absolute",
@@ -1783,6 +1900,25 @@ const BoardPreview = React.memo(function BoardPreview({
           overflow: "visible",
         }}
       >
+        {showEmptyHint && (
+          <div
+            data-html2canvas-ignore="true"
+            style={{
+              padding: "1.4cqw 2.4cqw",
+              borderRadius: "0.9cqw",
+              border: "0.18cqw dashed rgba(27,62,140,0.3)",
+              background: "rgba(255,255,255,0.68)",
+              color: "#475569",
+              fontSize: "1.7cqw",
+              fontWeight: 600,
+              textAlign: "center",
+              pointerEvents: "none",
+            }}
+          >
+            Enter guest name or company on the left to preview live
+          </div>
+        )}
+
         {lines.map((line) => {
           const finalFontSize =
             line.size * scaleFactor;
@@ -1827,7 +1963,10 @@ const BoardPreview = React.memo(function BoardPreview({
                   lineHeight:
                     line.type === "name"
                       ? 1.0
-                      : 1.05,
+                      : line.type === "company" &&
+                          line.text.includes("\n")
+                        ? 1.15
+                        : 1.05,
 
                   textAlign: "center",
 
@@ -1835,7 +1974,10 @@ const BoardPreview = React.memo(function BoardPreview({
                    * Allow long text to wrap instead
                    * of going outside the board.
                    */
-                  whiteSpace: "normal",
+                  whiteSpace:
+                    line.type === "company"
+                      ? "pre-wrap"
+                      : "normal",
 
                   overflowWrap: "break-word",
 
