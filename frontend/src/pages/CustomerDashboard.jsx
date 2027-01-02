@@ -403,7 +403,7 @@ const PAGE_SIZE = 30;
     chatCounts,
     chatCountsLoaded,
     "customer-dashboard",
-    "Customer Order",
+    (key) => key.startsWith("ORD_") ? "Customer Order" : "New Indent",
     loggedInUser,
     (key) => {
       const record = [...indentRequests, ...filteredOrders].find((x) => chatKeyOf(x) === key);
@@ -1660,7 +1660,7 @@ const PAGE_SIZE = 30;
     try {
       await axios.post(
         `${BASE_URL}/api/record-chat`,
-        { key: chatKeyOf(chatIndent), text: t, requestInfo: true },
+        { key: chatKeyOf(chatIndent), text: t, requestInfo: true, sourceModule: "customer-dashboard" },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       reloadChatCounts();

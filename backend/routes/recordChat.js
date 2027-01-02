@@ -90,12 +90,20 @@ async function ensureThread(key, claimUser = null) {
   return thread;
 }
 
-const canViewThread = (thread) => !!thread;
-const isOrderManagement = (user) => ["ORDER MANAGEMENT", "PURCHASE ORDER"].includes(
+const canViewThread = (thread, user) => !!thread && (
+  String(thread.ownerId) === String(user?._id || "") ||
+  (thread.counterpartId
+    ? String(thread.counterpartId) === String(user?._id || "")
+    : isOrderManagement(user))
+);
+const isOrderManagement = (user) => ["ADMIN", "ORDER MANAGEMENT", "PURCHASE ORDER"].includes(
   String(user?.role || "").trim().toUpperCase().replace(/[_-]+/g, " ")
 );
-const isThreadReviewer = (thread, user) => isOrderManagement(user) ||
-  String(thread?.counterpartId || "") === String(user?._id || "");
+const isThreadReviewer = (thread, user) => !!thread && (
+  thread.counterpartId
+    ? String(thread.counterpartId) === String(user?._id || "")
+    : isOrderManagement(user)
+);
 const canSendThread = (thread, user) => !!thread && (
   String(thread.ownerId) === String(user?._id) || isThreadReviewer(thread, user)
 );
@@ -111,7 +119,7 @@ router.get("/access", authMiddleware, async (req, res) => {
     if (!user) return res.status(401).json({ message: "User not found" });
     const thread = await ensureThread(key);
     if (!thread) return res.status(404).json({ message: "Record owner not found" });
-    res.status(200).json({ canSend: canSendThread(thread, user) });
+    res.status(200).json({ canView: canViewThread(thread, user), canSend: canSendThread(thread, user) });
   } catch (err) {
     console.error("RECORD CHAT ACCESS ERROR:", err);
     res.status(500).json({ message: "Could not load chat access" });
@@ -234,10 +242,10 @@ router.get("/file/:name", authMiddleware, async (req, res) => {
   const full = path.join(uploadDir, name);
   if (!name || !fs.existsSync(full)) return res.status(404).json({ message: "File not found" });
   try {
-    const user = await User.findById(req.user._id || req.user.id).select("name").lean();
+    const user = await User.findById(req.user._id || req.user.id).select("name role").lean();
     const message = await RecordChatMessage.findOne({ filePath: `/api/record-chat/file/${name}` }).select("key").lean();
     const thread = user && message ? await ensureThread(message.key) : null;
-    if (!canViewThread(thread)) return res.status(404).json({ message: "Chat not found" });
+    if (!canViewThread(thread, user)) return res.status(404).json({ message: "Chat not found" });
     res.sendFile(full);
   } catch (err) {
     console.error("RECORD CHAT FILE ERROR:", err);
@@ -250,11 +258,11 @@ router.get("/", authMiddleware, async (req, res) => {
   try {
     const key = cleanKey(req.query.key);
     if (!key) return res.status(400).json({ message: "key is required" });
-    const user = await User.findById(req.user._id || req.user.id).select("name").lean();
+    const user = await User.findById(req.user._id || req.user.id).select("name role").lean();
     if (!user) return res.status(401).json({ message: "User not found" });
     const thread = await ensureThread(key);
     if (!thread) return res.status(404).json({ message: "Record owner not found" });
-    if (!canViewThread(thread)) return res.status(404).json({ message: "Chat not found" });
+    if (!canViewThread(thread, user)) return res.status(404).json({ message: "Chat not found" });
     const readAt = new Date();
     await RecordChatMessage.updateMany(
       { key, byUserId: { $ne: user._id }, readAt: null },
@@ -290,7 +298,7 @@ router.post("/counts", authMiddleware, async (req, res) => {
     }));
     const allowed = keys.flatMap((key) => {
       const thread = threadsByKey.get(key);
-      if (!canViewThread(thread)) return [];
+      if (!canViewThread(thread, me)) return [];
       return [{ key, ids: null, match: { key } }];
     });
     if (!allowed.length) return res.status(200).json({});
@@ -307,12 +315,12 @@ router.post("/counts", authMiddleware, async (req, res) => {
     const rows = await RecordChatMessage.aggregate([
       { $match: { $or: allowed.map((x) => x.match) } },
       { $sort: { createdAt: 1 } },
-      { $group: { _id: "$key", n: { $sum: 1 }, lastAt: { $last: "$createdAt" }, lastBy: { $last: "$by" }, lastById: { $last: "$byUserId" } } }
+      { $group: { _id: "$key", n: { $sum: 1 }, lastAt: { $last: "$createdAt" }, lastBy: { $last: "$by" }, lastById: { $last: "$byUserId" }, lastSourceModule: { $last: "$sourceModule" } } }
     ]);
     const out = {};
     rows.forEach((r) => {
       const canNotify = canSendThread(threadsByKey.get(r._id), me);
-      out[r._id] = { n: r.n, unread: 0, canNotify, lastAt: r.lastAt, lastBy: r.lastBy, lastById: r.lastById };
+      out[r._id] = { n: r.n, unread: 0, canNotify, lastAt: r.lastAt, lastBy: r.lastBy, lastById: r.lastById, lastSourceModule: r.lastSourceModule };
     });
     const unreadMatch = allowed.map(({ key, ids }) => {
       const at = new Date(readAt[key] || 0);
@@ -341,6 +349,7 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
   try {
     const key = cleanKey(req.body?.key);
     const text = String(req.body?.text || "").trim().slice(0, 2000);
+    const sourceModule = ({ "new-indent": "New Indent", "customer-dashboard": "Order Management" })[String(req.body?.sourceModule || "")] || "";
     const requestInfo = req.body?.requestInfo === true || String(req.body?.requestInfo || "") === "true";
     const file = req.file;
     if (!key || (!text && !file)) {
@@ -383,15 +392,23 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
         return res.status(400).json({ message: "Indent already processed" });
       }
       infoRequestTargets = [indent];
-      if (indent.groupId) {
-        const siblings = await IndentRequest.find({
-          isArchived: { $ne: true },
-          groupId: indent.groupId,
-          _id: { $ne: indent._id },
-          status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] }
-        });
-        infoRequestTargets.push(...siblings);
+    } else if (!key.startsWith("ORD_") && isThreadReviewer(thread, me)) {
+      // Every Order Management message in an indent's record chat asks the
+      // indenter to respond before processing can continue.
+      const indent = await IndentRequest.findOne({ indentNo: key });
+      if (indent && ["PENDING_PO", "SAMPLE_REQUESTED"].includes(indent.status)) {
+        infoRequestTargets = [indent];
       }
+    }
+    if (infoRequestTargets.length && infoRequestTargets[0].groupId) {
+      const indent = infoRequestTargets[0];
+      const siblings = await IndentRequest.find({
+        isArchived: { $ne: true },
+        groupId: indent.groupId,
+        _id: { $ne: indent._id },
+        status: { $in: ["PENDING_PO", "SAMPLE_REQUESTED"] }
+      });
+      infoRequestTargets.push(...siblings);
     }
 
     const saved = await RecordChatMessage.create({
@@ -400,6 +417,7 @@ router.post("/", authMiddleware, uploadOne, async (req, res) => {
       by: me.name || "",
       byUserId: me._id,
       byRole: String(me.role || req.user.role || ""),
+      sourceModule,
       byLocation: Array.isArray(me.locations) ? me.locations.join(", ") : "",
       fileName: file ? file.originalname : "",
       filePath: file ? `/api/record-chat/file/${file.filename}` : "",

@@ -163,6 +163,7 @@ export function useRecordChatNotifications(counts, loaded, moduleKey, moduleLabe
       } else if ((!seenAt || lastAt > seenAt) && notifiedRef.current[key] !== lastAt) {
         const title = titleRef.current?.(key) || key;
         const toastId = `record-chat-${moduleKey}-${encodeURIComponent(key)}`;
+        const sourceLabel = value.lastSourceModule || (typeof moduleLabel === "function" ? moduleLabel(key) : moduleLabel);
         toastIdsRef.current.add(toastId);
         toast.custom((t) => (
           <button
@@ -170,7 +171,7 @@ export function useRecordChatNotifications(counts, loaded, moduleKey, moduleLabe
             onClick={() => { markRecordChatRead(moduleKey, key, value.lastAt, me); toastIdsRef.current.delete(t.id); toast.dismiss(t.id); openRef.current?.(key); }}
             style={{ cursor: "pointer", background: "#fff", color: "#17212b", border: "1px solid #d7dee7", borderLeft: "4px solid #e4572e", borderRadius: 10, padding: "12px 16px", boxShadow: "0 8px 24px rgba(0,0,0,.18)", textAlign: "left", maxWidth: 380 }}
           >
-            <span style={{ display: "block", fontWeight: 700 }}>{value.lastBy || "Someone"} replied in {moduleLabel}</span>
+            <span style={{ display: "block", fontWeight: 700 }}>{value.lastBy || "Someone"} replied in {sourceLabel}</span>
             <span style={{ display: "block", fontSize: 12, color: "#536171", marginTop: 3 }}>{title} · Click to open chat</span>
           </button>
         ), { id: toastId, duration: 5000, position: "top-right" });
@@ -256,6 +257,7 @@ export default function RecordChat({ chatKey, title, me, moduleKey, onClose, onS
       const fd = new FormData();
       fd.append("key", chatKey);
       fd.append("text", t);
+      fd.append("sourceModule", moduleKey);
       if (file) fd.append("file", file);
       const sent = await axios.post(`${BASE_URL}/api/record-chat`, fd, auth);
       setText("");

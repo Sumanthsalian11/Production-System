@@ -8,6 +8,7 @@ const recordChatMessageSchema = new mongoose.Schema(
     by: { type: String, default: "" },
     byUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     byRole: { type: String, default: "" },
+    sourceModule: { type: String, default: "" },
     byLocation: { type: String, default: "" },
     deliveredAt: { type: Date, default: null },
     readAt: { type: Date, default: null },
