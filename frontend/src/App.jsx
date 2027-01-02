@@ -145,6 +145,27 @@ const ProtectedRoute = ({ allowedRoles = [], ...props }) => {
 
 function App() {
   const location = useLocation();
+  const [initialLoading, setInitialLoading] = useState(
+    () => typeof document !== "undefined" && !document.getElementById("pre-loader-overlay")
+  );
+
+  useEffect(() => {
+    const pre = document.getElementById("pre-loader-overlay");
+    let removeTimer;
+    const timer = setTimeout(() => {
+      setInitialLoading(false);
+      if (pre) {
+        pre.style.transition = "opacity 0.25s ease";
+        pre.style.opacity = "0";
+        pre.style.pointerEvents = "none";
+        removeTimer = setTimeout(() => pre.remove(), 260);
+      }
+    }, 2000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(removeTimer);
+    };
+  }, []);
 
 
 
@@ -194,6 +215,7 @@ function App() {
 
   return (
     <>
+      {initialLoading && <LoadingOverlay />}
       <Toaster position="top-right" />
 
       <RolesCtx.Provider

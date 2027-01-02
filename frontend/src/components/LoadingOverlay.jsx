@@ -17,7 +17,8 @@ export default function LoadingOverlay() {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgb(0, 65, 187)",
+        background:
+          "radial-gradient(ellipse 68% 58% at 50% 44%, rgba(64, 156, 255, 0.36) 0%, rgba(0, 65, 187, 0.92) 48%, rgb(0, 32, 108) 100%), rgb(0, 65, 187)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
